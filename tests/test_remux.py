@@ -75,6 +75,65 @@ def test_add_mux_stream_video() -> None:
         assert result.streams.video[0].cctx.height == height
 
 
+def test_mux_from_encoder_context() -> None:
+    encoder = av.CodecContext.create("aac", "w")
+    encoder.sample_rate = 44100
+    encoder.time_base = Fraction(1, 44100)
+    encoder.layout = "stereo"
+    encoder.format = "fltp"
+    encoder.open()
+    assert encoder.extradata
+
+    buf = io.BytesIO()
+    with av.open(buf, "w", format="mp4") as output:
+        stream = output.add_mux_stream(encoder)
+        assert stream.cctx is None
+        assert stream.time_base == encoder.time_base
+        frame = av.AudioFrame.from_ndarray(
+            np.zeros((2, encoder.frame_size), dtype=np.float32),
+            format="fltp",
+            layout="stereo",
+        )
+        frame.sample_rate = encoder.sample_rate
+        for packet in encoder.encode(frame) + encoder.encode(None):
+            packet.stream = stream
+            output.mux(packet)
+
+    buf.seek(0)
+    with av.open(buf, "r") as result:
+        audio = result.streams.audio[0]
+        assert audio.cctx.extradata == encoder.extradata
+        decoded = next(result.decode(audio))
+        assert decoded.sample_rate == 44100
+        assert decoded.layout.name == "stereo"
+
+
+def test_mux_from_encoder_preserves_video_parameters() -> None:
+    encoder = av.CodecContext.create("mpeg4", "w")
+    encoder.width, encoder.height = 32, 48
+    encoder.pix_fmt = "yuv420p"
+    encoder.framerate = Fraction(25, 1)
+    encoder.time_base = Fraction(1, 25)
+    encoder.open()
+
+    buf = io.BytesIO()
+    with av.open(buf, "w", format="mp4") as output:
+        stream = output.add_mux_stream(encoder)
+        assert isinstance(stream, av.VideoStream)
+        assert stream.average_rate == encoder.framerate
+        frame = av.VideoFrame.from_ndarray(
+            np.zeros((48, 32, 3), dtype=np.uint8), format="rgb24"
+        )
+        for packet in encoder.encode(frame) + encoder.encode(None):
+            packet.stream = stream
+            output.mux(packet)
+
+    buf.seek(0)
+    with av.open(buf, "r") as result:
+        decoded = next(result.decode(video=0))
+        assert (decoded.width, decoded.height) == (32, 48)
+
+
 def test_add_mux_stream_no_codec_context() -> None:
     """add_mux_stream streams have no codec context and repr does not crash."""
     buf = io.BytesIO()

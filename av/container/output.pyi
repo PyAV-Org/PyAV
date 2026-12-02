@@ -4,6 +4,7 @@ from typing import Any, final, overload
 
 from av.audio import _AudioCodecName
 from av.audio.stream import AudioStream
+from av.codec.context import CodecContext
 from av.codec.hwaccel import HWAccel
 from av.packet import Packet
 from av.rational import AVRational
@@ -53,7 +54,7 @@ class OutputContainer(Container):
     ) -> VideoStream | AudioStream | SubtitleStream: ...
     def add_mux_stream(
         self,
-        codec_name: str,
+        codec_name: str | CodecContext,
         rate: AVRational | Fraction | int | None = None,
         **kwargs: Any,
     ) -> Stream: ...

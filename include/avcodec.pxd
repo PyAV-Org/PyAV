@@ -512,6 +512,8 @@ cdef extern from "libavcodec/avcodec.h" nogil:
         AVPacketSideData *coded_side_data
         int nb_coded_side_data
 
+    cdef AVCodecParameters *avcodec_parameters_alloc()
+    cdef void avcodec_parameters_free(AVCodecParameters **par)
     cdef int avcodec_parameters_copy(
         AVCodecParameters *dst, const AVCodecParameters *src
     )

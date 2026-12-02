@@ -273,15 +273,20 @@ class OutputContainer(Container):
 
         return py_stream
 
-    def add_mux_stream(self, codec_name: str, rate=None, **kwargs) -> Stream:
+    def add_mux_stream(
+        self, codec_name: str | CodecContext, rate=None, **kwargs
+    ) -> Stream:
         """add_mux_stream(codec_name, rate=None)
 
         Creates a new stream for muxing pre-encoded data without creating a
         :class:`.CodecContext`. Use this when you want to mux packets that were
         already encoded externally and no encoding/decoding is needed.
 
-        :param codec_name: The name of a codec.
-        :type codec_name: str
+        :param codec_name: A codec name or a codec context whose parameters
+            should be copied. Pass an opened encoder to include its headers,
+            channel layout and other encoding parameters. The encoder remains
+            owned by the caller.
+        :type codec_name: str or CodecContext
         :param \\**kwargs: Set attributes for the stream (e.g. ``width``, ``height``,
             ``time_base``).
         :rtype: The new :class:`~av.stream.Stream`.
@@ -289,29 +294,33 @@ class OutputContainer(Container):
         """
         self._assert_open()
 
-        # Find the codec to get its id and type (try encoder first, then decoder).
-        codec_name_bytes: bytes = codec_name.encode()
-        codec: cython.pointer[cython.const[lib.AVCodec]] = (
-            lib.avcodec_find_encoder_by_name(codec_name_bytes)
+        source: CodecContext = (
+            codec_name if isinstance(codec_name, CodecContext) else None
         )
-        codec_descriptor: cython.pointer[cython.const[lib.AVCodecDescriptor]] = (
-            cython.NULL
-        )
-        if codec == cython.NULL:
-            codec = lib.avcodec_find_decoder_by_name(codec_name_bytes)
-        if codec == cython.NULL:
-            codec_descriptor = lib.avcodec_descriptor_get_by_name(codec_name_bytes)
-            if codec_descriptor == cython.NULL:
-                raise ValueError(f"Unknown codec: {codec_name!r}")
-
         codec_id: lib.AVCodecID
         codec_type: lib.AVMediaType
-        if codec != cython.NULL:
-            codec_id = codec.id
-            codec_type = codec.type
+        codec: cython.pointer[cython.const[lib.AVCodec]]
+        descriptor: cython.pointer[cython.const[lib.AVCodecDescriptor]]
+        codec_name_bytes: bytes
+        if source is not None:
+            codec_id = source.ptr.codec_id
+            codec_type = source.ptr.codec_type
         else:
-            codec_id = codec_descriptor.id
-            codec_type = codec_descriptor.type
+            if not isinstance(codec_name, str):
+                raise TypeError("codec_name must be a str or CodecContext")
+            codec_name_bytes = codec_name.encode()
+            codec = lib.avcodec_find_encoder_by_name(codec_name_bytes)
+            if codec == cython.NULL:
+                codec = lib.avcodec_find_decoder_by_name(codec_name_bytes)
+            if codec != cython.NULL:
+                codec_id = codec.id
+                codec_type = codec.type
+            else:
+                descriptor = lib.avcodec_descriptor_get_by_name(codec_name_bytes)
+                if descriptor == cython.NULL:
+                    raise ValueError(f"Unknown codec: {codec_name!r}")
+                codec_id = descriptor.id
+                codec_type = descriptor.type
 
         # Assert that this format supports the requested codec.
         if not lib.avformat_query_codec(
@@ -327,18 +336,35 @@ class OutputContainer(Container):
         if codec_type == lib.AVMEDIA_TYPE_VIDEO:
             if rate is not None:
                 to_avrational(rate, cython.address(c_rate))
-            c_width = kwargs.pop("width", 0)
-            c_height = kwargs.pop("height", 0)
+            c_width = kwargs.pop("width", source.ptr.width if source is not None else 0)
+            c_height = kwargs.pop(
+                "height", source.ptr.height if source is not None else 0
+            )
         elif codec_type == lib.AVMEDIA_TYPE_AUDIO:
             if rate is not None and type(rate) is not int:
                 raise TypeError("audio stream `rate` must be: int | None")
 
-        # Create stream with no codec context.
-        stream: cython.pointer[lib.AVStream] = lib.avformat_new_stream(
-            self.ptr, cython.NULL
-        )
-        if stream == cython.NULL:
-            raise MemoryError("Could not allocate stream")
+        # Copy before adding a stream so a failed allocation leaves the output intact.
+        params: cython.pointer[lib.AVCodecParameters] = cython.NULL
+        stream: cython.pointer[lib.AVStream]
+        try:
+            if source is not None:
+                params = lib.avcodec_parameters_alloc()
+                if params == cython.NULL:
+                    raise MemoryError("Could not allocate codec parameters")
+                err_check(lib.avcodec_parameters_from_context(params, source.ptr))
+            stream = lib.avformat_new_stream(self.ptr, cython.NULL)
+            if stream == cython.NULL:
+                raise MemoryError("Could not allocate stream")
+            if source is not None:
+                lib.avcodec_parameters_free(cython.address(stream.codecpar))
+                stream.codecpar = params
+                params = cython.NULL
+                stream.time_base = source.ptr.time_base
+                if codec_type == lib.AVMEDIA_TYPE_VIDEO:
+                    stream.avg_frame_rate = source.ptr.framerate
+        finally:
+            lib.avcodec_parameters_free(cython.address(params))
 
         stream.codecpar.codec_id = codec_id
         stream.codecpar.codec_type = codec_type
