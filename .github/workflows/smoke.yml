@@ -38,6 +38,7 @@ jobs:
             {"os": "ubuntu-24.04", "ffmpeg": "9.0.3", "extras": True},
             {"os": "ubuntu-24.04", "ffmpeg": "8.1.4"},
             {"os": "ubuntu-24.04", "ffmpeg": "9.0.3"},
+            {"os": "ubuntu-24.04", "ffmpeg": "9.1"},
             # riscv64 wheels (e.g. Pillow) are often missing on PyPI; RISE
             # mirrors prebuilt wheels for it so uv doesn't have to build them
             # from source. It also uses a pyav-ffmpeg prebuilt to speed up
