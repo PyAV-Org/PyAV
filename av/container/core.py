@@ -254,10 +254,18 @@ class Container:
         if not writeable and not isinstance(self, InputContainer):
             raise RuntimeError("Container cannot be directly extended.")
 
-        if isinstance(file_, str):
-            self.name = file_
+        url: str
+        is_path: cython.bint = isinstance(file_, Path)
+        if is_path:
+            # A Path names a file: keep FFmpeg from reading what comes before a
+            # colon as a protocol.
+            self.name = os.fspath(file_)
+            url = "file:" + self.name
+            file_ = self.name
+        elif isinstance(file_, str):
+            self.name = url = file_
         else:
-            self.name = str(getattr(file_, "name", "<none>"))
+            self.name = url = str(getattr(file_, "name", "<none>"))
 
         self.options = dict(options or ())
         self.container_options = dict(container_options or ())
@@ -274,7 +282,7 @@ class Container:
             self.format = ContainerFormat(format_name)
 
         res: cython.int
-        name_obj: bytes = os.fsencode(self.name)
+        name_obj: bytes = os.fsencode(url)
         name: cython.p_char = name_obj
         ofmt: cython.pointer[cython.const[lib.AVOutputFormat]]
 
@@ -334,6 +342,9 @@ class Container:
         if not writeable:
             ifmt = self.format.iptr if self.format else cython.NULL
             c_options = Dictionary(self.options, self.container_options)
+            if is_path and "pattern_type" not in c_options:
+                # A Path is one file, not an image sequence numbered by `%d`.
+                c_options["pattern_type"] = "none"
 
             self.set_timeout(self.open_timeout)
             self.start_timeout()
@@ -501,7 +512,10 @@ def open(
 
     Main entrypoint to opening files/streams.
 
-    :param str file: The file to open, which can be either a string or a file-like object.
+    :param file: The file to open: a URL string, a :class:`~pathlib.Path`, or a
+        file-like object. A string is passed to FFmpeg as is, so a prefix like
+        ``http:`` or ``pipe:`` picks a protocol, and ``%d`` in an input name opens
+        an image sequence. A ``Path`` is always opened as the file it names.
     :param str mode: ``"r"`` for reading and ``"w"`` for writing.
     :param str format: Specific format to use. Defaults to autodect.
     :param dict options: Options to pass to the container and all streams.
@@ -545,6 +559,12 @@ def open(
 
         >>> av.open("customprotocol://manifest.mpd", "w", io_open=custom_io) # doctest: +SKIP
 
+    A string from an untrusted source can make FFmpeg connect to the network or
+    read other files. Pass it as a ``Path``, and limit the protocols any nested
+    open may use, e.g.::
+
+        >>> av.open(Path(name), options={"protocol_whitelist": "file"}) # doctest: +SKIP
+
     .. seealso:: :ref:`garbage_collection`
 
     More information on using input and output devices is available on the
@@ -554,10 +574,8 @@ def open(
     if not (mode is None or (isinstance(mode, str) and mode == "r" or mode == "w")):
         raise ValueError(f"mode must be 'r', 'w', or None, got: {mode}")
 
-    if isinstance(file, str):
+    if isinstance(file, (str, Path)):
         pass
-    elif isinstance(file, Path):
-        file = f"{file}"
     elif mode is None:
         mode = getattr(file, "mode", None)
 

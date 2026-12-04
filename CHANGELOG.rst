@@ -47,6 +47,7 @@ Features:
 Fixes:
 
 - Support slicing ``Container.streams``, which raised ``TypeError`` despite being typed.
+- ``av.open()`` now opens a ``Path`` as the file it names: a name with a colon, such as ``a:b.mp4``, is no longer taken for a protocol, and on input ``%d`` is no longer read as an image sequence.
 - Hardware decoding now works for AV1 when FFmpeg also provides libdav1d: with ``allow_software_fallback=False``, ``av.open(..., hwaccel=...)`` picks a decoder that supports the requested device. The hardware pixel format is also no longer set before the decoder is opened.
 - ``AssSubtitle.dialogue`` now strips override tags such as ``{\b1}``, turns ``\n`` and ``\h`` into spaces, and keeps a ``{`` with no closing ``}`` instead of dropping the rest of the line.
 - ``HWConfig.methods`` no longer raises ``ValueError`` for configs that support several methods; ``HWConfigMethod`` is now an ``IntFlag``.

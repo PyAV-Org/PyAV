@@ -93,3 +93,41 @@ def test_output_container_is_closed_after_close(tmp_path: Path) -> None:
             call()
 
     container.close()  # idempotent
+
+
+def _write_png(path: str) -> None:
+    with av.open(path, "w", format="image2") as container:
+        stream = container.add_stream("png")
+        stream.width = stream.height = 8
+        stream.pix_fmt = "rgb24"
+        container.mux(stream.encode(av.VideoFrame(8, 8, "rgb24")))
+
+
+def test_path_with_colon(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    path = Path("pipe:x.png")
+
+    _write_png(f"file:{path}")
+    with av.open(path) as container:
+        assert container.name == "pipe:x.png"
+        assert len(list(container.decode(video=0))) == 1
+
+    with av.open(path, "w") as container:
+        assert container.name == "pipe:x.png"
+        stream = container.add_stream("png")
+        stream.width = stream.height = 8
+        stream.pix_fmt = "rgb24"
+        container.mux(stream.encode(av.VideoFrame(8, 8, "rgb24")))
+
+
+def test_path_is_not_pattern(tmp_path: Path) -> None:
+    for i in range(3):
+        _write_png(str(tmp_path / f"shot{i}.png"))
+
+    with av.open(str(tmp_path / "shot%d.png")) as container:
+        assert len(list(container.decode(video=0))) == 3
+
+    # A name with `%d` picks the image demuxer without opening the file.
+    with pytest.raises(FileNotFoundError):
+        with av.open(tmp_path / "shot%d.png") as container:
+            next(container.decode(video=0))
