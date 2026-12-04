@@ -1,3 +1,4 @@
+import re
 import warnings
 from fractions import Fraction
 from pathlib import Path
@@ -96,3 +97,17 @@ def test_unused_decoder_option() -> None:
         container.streams.video[0].codec_context.options["skip_framee"] = "nokey"
         with pytest.warns(av.UnusedOptionWarning, match=r"h264 decoder .*skip_framee"):
             next(container.decode(video=0))
+
+
+@pytest.mark.parametrize(
+    "key, hint",
+    [
+        ("qscale", "'qscale' is an ffmpeg command-line flag: for a fixed quantizer"),
+        ("q:v", "'q:v' is an ffmpeg command-line flag: for a fixed quantizer"),
+        ("b:v", "drop it and use 'b'"),
+        ("vf", "av.filter.Graph"),
+    ],
+)
+def test_unused_option_hint(tmp_path: Path, key: str, hint: str) -> None:
+    with pytest.warns(av.UnusedOptionWarning, match=re.escape(hint)):
+        _encode(tmp_path / "out.mp4", stream_options={key: "1"})

@@ -6,14 +6,48 @@ from cython.cimports.av.error import err_check
 
 from av.error import UnusedOptionWarning
 
+# ffmpeg command-line flags that are not FFmpeg options, and what to use in
+# PyAV instead.
+_QUANTIZER = "for a fixed quantizer, set qmin and qmax"
+_CLI_HINTS = {
+    "q": _QUANTIZER,
+    "qscale": _QUANTIZER,
+    "c": "choose the codec with add_stream()",
+    "codec": "choose the codec with add_stream()",
+    "vcodec": "choose the codec with add_stream()",
+    "acodec": "choose the codec with add_stream()",
+    "r": "set the frame rate with add_stream(rate=...)",
+    "s": "set the stream's width and height",
+    "pix_fmt": "set the stream's pix_fmt",
+    "f": "choose the format with av.open(format=...)",
+    "vf": "filter frames with av.filter.Graph",
+    "af": "filter frames with av.filter.Graph",
+    "filter_complex": "filter frames with av.filter.Graph",
+    "ss": "seek with container.seek()",
+    "map": "choose streams with container.streams",
+    "loglevel": "set the level with av.logging.set_level()",
+}
+
+
+def _option_hint(key: str) -> str | None:
+    base, _, specifier = key.partition(":")
+    if base in _CLI_HINTS:
+        return f"{key!r} is an ffmpeg command-line flag: {_CLI_HINTS[base]}"
+    if specifier:
+        # e.g. "b:v": options given to a stream are for that stream already.
+        return f"{key!r} has an ffmpeg stream specifier; drop it and use {base!r}"
+    return None
+
 
 def warn_unused_options(user: str, unused: dict) -> None:
     """Warn that `user` (e.g. "The muxer") left the `unused` options."""
     if unused:
+        message = f"{user} did not use these options: {unused}"
+        hints = [hint for key in unused if (hint := _option_hint(key)) is not None]
+        if hints:
+            message += ". " + ". ".join(hints)
         # Cython adds no frames of its own, so this points at the caller's line.
-        warnings.warn(
-            f"{user} did not use these options: {unused}", UnusedOptionWarning
-        )
+        warnings.warn(message, UnusedOptionWarning)
 
 
 @cython.cfunc

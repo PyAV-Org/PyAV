@@ -14,8 +14,6 @@ cdef class CodecContext:
     cdef lib.AVCodecContext *ptr
     cdef lib.AVCodecParserContext *parser
     cdef public dict options
-    # Keys of `options` that an output container copied in from its own, which
-    # it checks for use itself.
     cdef object _shared_options
     cdef HWAccel hwaccel_ctx
     cdef Frame _next_frame
