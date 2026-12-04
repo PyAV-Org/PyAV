@@ -1554,9 +1554,12 @@ def test_save_options(tmp_path: Path) -> None:
     # pred="none" skips the row filter: much faster, much bigger.
     assert unfiltered.stat().st_size > 4 * default.stat().st_size
 
-    # Non-str values are coerced.
-    frame.save(tmp_path / "q.jpg", qscale=2)
-    assert (tmp_path / "q.jpg").stat().st_size > 0
+    # Non-str values are coerced. The coarsest quantizer makes a smaller file.
+    frame.save(tmp_path / "default.jpg")
+    frame.save(tmp_path / "q.jpg", qmin=31, qmax=31)
+    assert (tmp_path / "q.jpg").stat().st_size < (
+        tmp_path / "default.jpg"
+    ).stat().st_size
 
 
 def test_crop_fields_from_decoder() -> None:
