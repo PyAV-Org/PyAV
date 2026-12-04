@@ -63,7 +63,7 @@ class TestTimeout(TestCase):
         assert duration > DELAY
 
     def test_open_timeout(self) -> None:
-        with self.assertRaises(av.ExitError):
+        with self.assertRaises(TimeoutError) as raised:
             start = time.time()
             av.open(
                 f"http://localhost:{self.port}/mpeg2_field_encoding.ts", timeout=TIMEOUT
@@ -71,9 +71,11 @@ class TestTimeout(TestCase):
 
         duration = time.time() - start
         assert duration < DELAY
+        # Still an ExitError, which is how timeouts were raised before.
+        assert isinstance(raised.exception, av.ExitError)
 
     def test_open_timeout_2(self) -> None:
-        with self.assertRaises(av.ExitError):
+        with self.assertRaises(TimeoutError) as raised:
             start = time.time()
             av.open(
                 f"http://localhost:{self.port}/mpeg2_field_encoding.ts",
@@ -82,3 +84,5 @@ class TestTimeout(TestCase):
 
         duration = time.time() - start
         assert duration < DELAY
+        # Still an ExitError, which is how timeouts were raised before.
+        assert isinstance(raised.exception, av.ExitError)

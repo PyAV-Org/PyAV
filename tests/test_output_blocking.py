@@ -130,6 +130,7 @@ class TestOutputBlocking(TestCase):
         thread.join(WINDOW * 8)
         assert not thread.is_alive(), "timeout did not interrupt the handshake"
         assert raised, "the handshake returned instead of timing out"
+        assert isinstance(raised[0], TimeoutError), raised[0]
 
     def test_close_refuses_to_free_a_container_in_use(self) -> None:
         containers: list[av.container.OutputContainer] = []
@@ -224,7 +225,7 @@ class TestOutputWriteTimeout(TestCase):
     def test_mux_honours_the_timeout(self) -> None:
         container = self._open()
         start = time.monotonic()
-        with pytest.raises(av.error.ExitError):
+        with pytest.raises(TimeoutError):
             self._fill(container)
         assert time.monotonic() - start >= WINDOW, "the write gave up early"
 
