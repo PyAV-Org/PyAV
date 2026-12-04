@@ -9,7 +9,6 @@ cdef int pyio_close_gil(lib.AVIOContext *pb)
 cdef int pyio_close_custom_gil(lib.AVIOContext *pb)
 
 cdef class PyIOFile:
-    # File-like source.
     cdef readonly object file
     cdef object fread
     cdef object fwrite
@@ -17,7 +16,6 @@ cdef class PyIOFile:
     cdef object ftell
     cdef object fclose
 
-    # Custom IO for above.
     cdef lib.AVIOContext *iocontext
     cdef unsigned char *buffer
     cdef int64_t pos

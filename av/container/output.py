@@ -448,7 +448,9 @@ class OutputContainer(Container):
 
         # Construct the user-land stream, which takes ownership of ctx.
         py_codec_context: CodecContext = wrap_codec_context(ctx, codec, None)
-        py_codec_context._ctxflags |= 1  # _template_initialized = True
+        # template_initialized: start_encoding() skips avcodec_open2(), and
+        # encode() or decode() open the codec lazily if needed.
+        py_codec_context._ctxflags |= 1
         py_stream: Stream = wrap_stream(self, stream, py_codec_context)
         self.streams.add_stream(py_stream)
 
@@ -753,9 +755,10 @@ class OutputContainer(Container):
 
     def close(self):
         if self._blocking_depth:
-            # Another thread is inside libav without the GIL, so freeing the
-            # context here would be a use-after-free. Pass ``timeout`` to
-            # :func:`av.open` to give up on an open that never connects.
+            # _blocking_depth counts the libav calls in flight without the GIL.
+            # Another thread is inside one, so freeing the context here would
+            # be a use-after-free. Pass ``timeout`` to :func:`av.open` to give
+            # up on an open that never connects.
             raise RuntimeError(
                 "Cannot close an OutputContainer while another thread is writing to it"
             )

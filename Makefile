@@ -32,6 +32,7 @@ lint:
 	ruff format --check av examples tests setup.py
 	isort --check-only --diff av examples tests
 	mypy av tests
+	$(PYTHON) scripts/check-pxd-comments.py av include
 
 pxdpad-build:
 	nim c -d:danger --hints:off -o:tools/pxdpad/bin/pxdpad tools/pxdpad/src/main.nim

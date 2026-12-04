@@ -20,6 +20,9 @@ def _template_ctx(template):
     return getattr(template, "cctx", template)
 
 
+# The fields in graph.pxd are ordered pointers first, then the two ints
+# together, so there are no padding holes between them. `make pxdpad` checks
+# this.
 @cython.final
 @cython.cclass
 class Graph:

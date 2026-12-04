@@ -26,6 +26,8 @@ class VideoPlane(Plane):
 
     @cython.cfunc
     def _refresh(self) -> cython.void:
+        # Recompute the geometry derived from the frame. Called whenever the
+        # frame's dimensions or data pointer change, e.g. after apply_cropping().
         frame: VideoFrame = self.frame
         index: cython.int = self.index
         linesize: cython.int = frame.ptr.linesize[index]

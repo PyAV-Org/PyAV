@@ -185,6 +185,9 @@ class VideoStream(Stream):
 
     @cython.cfunc
     def _apply_display_matrix(self) -> cython.void:
+        # Write _display_matrix (9 int32, native-endian) as
+        # AV_PKT_DATA_DISPLAYMATRIX coded side data. Only called at mux time
+        # when _has_display_matrix is set.
         n: cython.int = 9 * cython.sizeof(int32_t)
         sd: cython.pointer[lib.AVPacketSideData] = lib.av_packet_side_data_new(
             cython.address(self.ptr.codecpar.coded_side_data),
