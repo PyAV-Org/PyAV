@@ -1,5 +1,3 @@
-import os
-
 import cython
 from cython.cimports import libav as lib
 from cython.cimports.av.bitstream import BitStreamFilterContext
@@ -625,8 +623,7 @@ class OutputContainer(Container):
             stream._finalize_for_output()
 
         # Open the output file, if needed.
-        name_obj: bytes = os.fsencode(self.name if self.file is None else "")
-        name: cython.p_char = name_obj
+        name: cython.p_char = self.ptr.url
         ret: cython.int
         opened_pb: cython.bint = False
         all_options: Dictionary

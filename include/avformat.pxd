@@ -163,6 +163,7 @@ cdef extern from "libavformat/avformat.h" nogil:
         const AVInputFormat *iformat
         const AVOutputFormat *oformat
         AVIOContext *pb
+        char *url
         AVIOInterruptCB interrupt_callback
         AVDictionary *metadata
         int64_t start_time
