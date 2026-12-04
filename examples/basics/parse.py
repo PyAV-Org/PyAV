@@ -1,26 +1,23 @@
 import os
-import subprocess
 
 import av
 import av.datasets
+from av.bitstream import BitStreamFilterContext
 
 # We want an H.264 stream in the Annex B byte-stream format.
-# We haven't exposed bitstream filters yet, so we're gonna use the `ffmpeg` CLI.
 h264_path = "night-sky.h264"
 if not os.path.exists(h264_path):
-    subprocess.check_call(
-        [
-            "ffmpeg",
-            "-i",
-            av.datasets.curated("pexels/time-lapse-video-of-night-sky-857195.mp4"),
-            "-vcodec",
-            "copy",
-            "-an",
-            "-bsf:v",
-            "h264_mp4toannexb",
-            h264_path,
-        ]
-    )
+    with (
+        av.open(
+            av.datasets.curated("pexels/time-lapse-video-of-night-sky-857195.mp4")
+        ) as container,
+        open(h264_path, "wb") as out,
+    ):
+        stream = container.streams.video[0]
+        bsf = BitStreamFilterContext("h264_mp4toannexb", stream)
+        for packet in container.demux(stream):
+            for filtered in bsf.filter(packet):
+                out.write(bytes(filtered))
 
 
 fh = open(h264_path, "rb")

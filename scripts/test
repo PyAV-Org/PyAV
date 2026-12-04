@@ -25,15 +25,32 @@ if istest main; then
 fi
 
 if istest examples; then
-    for name in $(find examples -name '*.py'); do
+    failed=()
+    for name in $(find examples -name '*.py' | sort); do
         echo
         echo === $name
+        case $name in
+            # These record from a camera or the screen.
+            */record_*.py)
+                echo Skipped: needs a capture device
+                continue
+                ;;
+        esac
         cd "$PYAV_ROOT"
         mkdir -p "sandbox/$1"
         cd "sandbox/$1"
-        if ! python "$PYAV_ROOT/$name"; then
-            echo FAILED $name with code $?
-            exit $?
+        if "$PYAV_PYTHON" "$PYAV_ROOT/$name"; then
+            :
+        else
+            code=$?
+            echo FAILED $name with code $code
+            failed+=("$name")
         fi
     done
+    cd "$PYAV_ROOT"
+    if (( ${#failed[@]} )); then
+        echo
+        echo "Failed examples: ${failed[*]}"
+        exit 1
+    fi
 fi
