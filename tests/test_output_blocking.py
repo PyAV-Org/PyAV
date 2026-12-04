@@ -144,7 +144,12 @@ class TestOutputBlocking(TestCase):
 
         with pytest.raises(RuntimeError, match="another thread"):
             containers[0].close()
+
+        # Hanging up ends the handshake, so the test need not wait out the timeout.
+        for conn in self.server.accepted:
+            conn.close()
         thread.join(WINDOW * 8)
+        assert not thread.is_alive(), "hanging up did not end the handshake"
 
 
 class TestFailedHeaderWrite(TestCase):
@@ -182,12 +187,12 @@ class TestOutputWriteTimeout(TestCase):
     def tearDown(self) -> None:
         self.server.close()
 
-    def _open(self) -> av.container.OutputContainer:
+    def _open(self, timeout: float = WINDOW) -> av.container.OutputContainer:
         container = av.open(
             f"tcp://127.0.0.1:{self.server.port}",
             "w",
             format="mpegts",
-            timeout=WINDOW,
+            timeout=timeout,
         )
         # Closing from __del__ instead would write the trailer at collection
         # time, where the failure surfaces as an unraisable exception.
@@ -224,7 +229,8 @@ class TestOutputWriteTimeout(TestCase):
         assert time.monotonic() - start >= WINDOW, "the write gave up early"
 
     def test_close_frees_the_container_after_a_stalled_write(self) -> None:
-        container = self._open()
+        # Only the teardown is under test here, so the stall can be short.
+        container = self._open(WINDOW / 10)
         with pytest.raises(av.error.ExitError):
             self._fill(container)
 
