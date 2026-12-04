@@ -541,8 +541,11 @@ def copy_bytes_to_plane(
 def copy_array_to_plane(
     array, plane: VideoPlane, bytes_per_pixel: cython.uint
 ) -> cython.void:
-    imgbytes: bytes = array.tobytes()
-    copy_bytes_to_plane(imgbytes, plane, bytes_per_pixel, False, False)
+    if not array.flags.c_contiguous:
+        array = array.copy()
+    copy_bytes_to_plane(
+        memoryview(array).cast("B"), plane, bytes_per_pixel, False, False
+    )
 
 
 @cython.cfunc
@@ -1027,29 +1030,18 @@ class VideoFrame(Frame):
 
         plane: VideoPlane = self.reformat(format="rgb24", **kwargs).planes[0]
 
-        i_buf: cython.const[uint8_t][:] = plane
+        # The raw decoder skips the row padding itself. For bottom-up frames
+        # (negative line_size) the buffer protocol exposes rows from the lowest
+        # address, which is orientation -1 to the decoder.
         line_size: cython.int = plane.line_size
-        i_stride: cython.size_t = abs(line_size)
-
-        o_pos: cython.size_t = 0
-        o_stride: cython.size_t = plane.width * 3
-        o_size: cython.size_t = plane.height * o_stride
-        o_buf: bytearray = bytearray(o_size)
-
-        # For bottom-up frames (negative line_size) the buffer protocol exposes
-        # rows from the lowest address, so the top display row is at the far end.
-        i_pos: cython.size_t = (plane.height - 1) * i_stride if line_size < 0 else 0
-
-        while o_pos < o_size:
-            o_buf[o_pos : o_pos + o_stride] = i_buf[i_pos : i_pos + o_stride]
-            if line_size < 0:
-                i_pos -= i_stride
-            else:
-                i_pos += i_stride
-            o_pos += o_stride
-
         return Image.frombytes(
-            "RGB", (plane.width, plane.height), bytes(o_buf), "raw", "RGB", 0, 1
+            "RGB",
+            (plane.width, plane.height),
+            plane,
+            "raw",
+            "RGB",
+            abs(line_size),
+            -1 if line_size < 0 else 1,
         )
 
     @cython.cdivision(True)
@@ -1176,7 +1168,7 @@ class VideoFrame(Frame):
         if img.mode != "RGB":
             img = img.convert("RGB")
 
-        copy_array_to_plane(img, self.planes[0], 3)
+        copy_bytes_to_plane(img.tobytes(), self.planes[0], 3, False, False)
 
     @staticmethod
     def from_image(img):
@@ -1658,10 +1650,8 @@ class VideoFrame(Frame):
             frame = VideoFrame(width, height, format)
             copy_array_to_plane(array[0], frame.planes[0], 2)
             # Subsample U and V by taking every other column
-            u = array[1, :, ::2].copy()  # Need copy to ensure C-contiguous
-            v = array[2, :, ::2].copy()  # Need copy to ensure C-contiguous
-            copy_array_to_plane(u, frame.planes[1], 2)
-            copy_array_to_plane(v, frame.planes[2], 2)
+            copy_array_to_plane(array[1, :, ::2], frame.planes[1], 2)
+            copy_array_to_plane(array[2, :, ::2], frame.planes[2], 2)
             return frame
         elif format == "yuyv422":
             check_ndarray(array, "uint8", 3)
