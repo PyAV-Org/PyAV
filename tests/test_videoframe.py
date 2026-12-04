@@ -14,7 +14,7 @@ from av.frame import DecodeError
 from av.video.frame import supported_np_pix_fmts
 from av.video.reformatter import Colorspace, Interpolation
 
-from .common import assertNdarraysEqual, fate_png, fate_suite
+from .common import assertNdarraysEqual, fate_png, fate_suite, has_pillow
 
 
 def assertPixelValue16(
@@ -276,6 +276,19 @@ def test_negative_linesize_to_ndarray(format: str) -> None:
     assertNdarraysEqual(result, array[::-1])
     # Fully materializing the array used to segfault on a bottom-up frame.
     assert result.copy().sum() == int(array.sum())
+
+
+@pytest.mark.skipif(not has_pillow, reason="Pillow is not installed")
+def test_to_image_padded_and_bottom_up() -> None:
+    # 33 pixels wide leaves padding at the end of each row.
+    array = numpy.random.randint(0, 256, size=(17, 33, 3), dtype=numpy.uint8)
+    frame = VideoFrame.from_ndarray(array, format="rgb24")
+    assert frame.planes[0].line_size > 33 * 3
+    assertNdarraysEqual(numpy.asarray(frame.to_image()), array)
+
+    frame = _vflip(frame)
+    assert frame.planes[0].line_size < 0
+    assertNdarraysEqual(numpy.asarray(frame.to_image()), array[::-1])
 
 
 def test_ndarray_gray() -> None:
