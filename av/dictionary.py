@@ -1,5 +1,38 @@
+import numbers
+import warnings
+
 import cython
 from cython.cimports.av.error import err_check
+
+from av.error import UnusedOptionWarning
+
+
+def warn_unused_options(user: str, unused: dict) -> None:
+    """Warn that `user` (e.g. "The muxer") left the `unused` options."""
+    if unused:
+        # Cython adds no frames of its own, so this points at the caller's line.
+        warnings.warn(
+            f"{user} did not use these options: {unused}", UnusedOptionWarning
+        )
+
+
+@cython.cfunc
+def value_to_str(value) -> str:
+    """The string FFmpeg's option parser reads for `value`."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, numbers.Integral):
+        return str(int(value))
+    if isinstance(value, numbers.Rational):  # Fraction, AVRational
+        return f"{value.numerator}/{value.denominator}"
+    if isinstance(value, numbers.Real):
+        return repr(float(value))
+    raise TypeError(
+        "values must be str, bool, int, float, or a fraction, "
+        f"not {type(value).__name__}"
+    )
 
 
 @cython.final
@@ -23,8 +56,12 @@ class Dictionary:
             raise KeyError(key)
         return element.value
 
-    def __setitem__(self, key: cython.str, value: cython.str):
-        err_check(lib.av_dict_set(cython.address(self.ptr), key, value, 0))
+    def __setitem__(self, key: cython.str, value):
+        """Set `key`. A number or bool `value` is converted to the string FFmpeg
+        would read for it."""
+        err_check(
+            lib.av_dict_set(cython.address(self.ptr), key, value_to_str(value), 0)
+        )
 
     def __delitem__(self, key: cython.str):
         err_check(lib.av_dict_set(cython.address(self.ptr), key, cython.NULL, 0))

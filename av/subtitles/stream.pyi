@@ -1,6 +1,7 @@
 from typing import Any, final
 
 from av.codec.codec import Codec
+from av.dictionary import OptionValue
 from av.packet import Packet
 from av.stream import Stream
 from av.subtitles.subtitle import AssSubtitle, BitmapSubtitle, SubtitleSet
@@ -20,7 +21,7 @@ class SubtitleStream(Stream):
     @property
     def codec(self) -> Codec: ...
     codec_tag: str
-    options: dict[str, str]
+    options: dict[str, OptionValue]
     def decode(
         self, packet: Packet[Any] | None = None
     ) -> list[AssSubtitle] | list[BitmapSubtitle]: ...

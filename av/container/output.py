@@ -14,6 +14,8 @@ from cython.cimports.libc.limits import INT_MAX
 from cython.cimports.libc.stdint import int64_t, uint8_t
 from cython.cimports.libc.string import memcpy, memset
 
+from av.dictionary import warn_unused_options
+
 
 @cython.cfunc
 def _set_codecpar_extradata(
@@ -61,6 +63,19 @@ def arm_write_timeout(self: OutputContainer) -> cython.void:
         return
     self.set_timeout(self.read_timeout)
     self.start_timeout()
+
+
+@cython.cfunc
+def _share_options(self: OutputContainer, ctx: CodecContext) -> cython.void:
+    """Give a new stream's codec the container's `options`.
+
+    Done when the stream is added, as encode() opens the codec on the first
+    frame, before the header is written. The codec does not report which of
+    them it leaves unused: start_encoding() does, across all their users.
+    """
+    for k, v in self.options.items():
+        ctx.options.setdefault(k, v)
+    ctx._shared_options = set(self.options)
 
 
 @cython.cfunc
@@ -266,6 +281,7 @@ class OutputContainer(Container):
 
         if options:
             py_stream.options.update(options)
+        _share_options(self, py_codec_context)
 
         _set_stream_attrs(py_stream, py_codec_context, kwargs)
 
@@ -590,6 +606,8 @@ class OutputContainer(Container):
 
         if options:
             py_stream.options.update(options)
+        if py_codec_context is not None:
+            _share_options(self, py_codec_context)
 
         return py_stream
 
@@ -608,17 +626,13 @@ class OutputContainer(Container):
         # Finalize and open all streams.
         for stream in self.streams:
             ctx = stream.cctx
-            if ctx is not None and not ctx.is_open:
-                for k, v in self.options.items():
-                    ctx.options.setdefault(k, v)
-
-                if not (ctx._ctxflags & 1):  # template_initialized
-                    ctx.open()
-
-                    # Track option consumption.
-                    for k in self.options:
-                        if k not in ctx.options:
-                            used_options.add(k)
+            if ctx is not None and not (ctx._ctxflags & 1):  # template_initialized
+                # encode() may have opened it already; either way, what it
+                # left in its options it did not use.
+                ctx.open(strict=False)
+                for k in self.options:
+                    if k not in ctx.options:
+                        used_options.add(k)
 
             stream._finalize_for_output()
 
@@ -679,14 +693,14 @@ class OutputContainer(Container):
                 used_options.add(k)
 
         # ... and warn if any weren't used.
-        unused_options = {
-            k: v for k, v in self.options.items() if k not in used_options
-        }
-        if unused_options:
-            import logging
-
-            log = logging.getLogger(__name__)
-            log.warning(f"Some options were not used: {unused_options}")
+        warn_unused_options(
+            "No encoder or the muxer",
+            {k: v for k, v in self.options.items() if k not in used_options},
+        )
+        warn_unused_options(
+            "The muxer",
+            {k: v for k, v in self.container_options.items() if k in options},
+        )
 
         self._myflag |= 4
 

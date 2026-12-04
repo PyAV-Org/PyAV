@@ -8,6 +8,7 @@ from typing_extensions import disjoint_base
 
 from av.audio import _AudioCodecName
 from av.audio.codeccontext import AudioCodecContext
+from av.dictionary import OptionValue
 from av.frame import Frame
 from av.packet import Packet, PktSideDataT
 from av.rational import AVRational
@@ -129,7 +130,7 @@ class CodecContext:
     def type(
         self,
     ) -> Literal["video", "audio", "data", "subtitle", "attachment", "unknown"]: ...
-    options: dict[str, str]
+    options: dict[str, OptionValue]
     @property
     def supported_options(self) -> CodecOptionSet: ...
     profile: str | None

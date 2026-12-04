@@ -4,6 +4,7 @@ from typing import Any, Literal, final
 from typing_extensions import deprecated
 
 from av.codec.codec import Codec
+from av.dictionary import OptionValue
 from av.packet import Packet
 from av.stream import Stream
 
@@ -30,7 +31,7 @@ class AudioStream(Stream):
     @property
     def codec(self) -> Codec: ...
     codec_tag: str
-    options: dict[str, str]
+    options: dict[str, OptionValue]
     @property
     def frame_size(self) -> int: ...
     sample_rate: int

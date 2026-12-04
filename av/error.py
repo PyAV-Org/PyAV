@@ -294,6 +294,17 @@ ContainerTimeoutError = type(
 __all__.append("ContainerTimeoutError")
 
 
+class UnusedOptionWarning(UserWarning):
+    """FFmpeg did not use some of the options it was given.
+
+    Usually the option is misspelled, or meant for a different codec or format.
+    ``warnings.simplefilter("error", av.UnusedOptionWarning)`` makes it an error.
+    """
+
+
+__all__.append("UnusedOptionWarning")
+
+
 # Storage for stashing.
 _local = cython.declare(object, local())
 _err_count = cython.declare(cython.int, 0)

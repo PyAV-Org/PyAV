@@ -1,10 +1,11 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any, final, overload
 
 from av.audio import _AudioCodecName
 from av.audio.stream import AudioStream
 from av.codec.hwaccel import HWAccel
+from av.dictionary import OptionValue
 from av.packet import Packet
 from av.rational import AVRational
 from av.stream import AttachmentStream, DataStream, Stream
@@ -22,7 +23,7 @@ class OutputContainer(Container):
         self,
         codec_name: _AudioCodecName,
         rate: int | None = None,
-        options: dict[str, str] | None = None,
+        options: Mapping[str, OptionValue] | None = None,
         **kwargs: Any,
     ) -> AudioStream: ...
     @overload
@@ -30,7 +31,7 @@ class OutputContainer(Container):
         self,
         codec_name: _VideoCodecName,
         rate: AVRational | Fraction | int | None = None,
-        options: dict[str, str] | None = None,
+        options: Mapping[str, OptionValue] | None = None,
         hwaccel: HWAccel | None = None,
         **kwargs: Any,
     ) -> VideoStream: ...
@@ -39,7 +40,7 @@ class OutputContainer(Container):
         self,
         codec_name: _SubtitleCodecName,
         rate: AVRational | Fraction | int | None = None,
-        options: dict[str, str] | None = None,
+        options: Mapping[str, OptionValue] | None = None,
         **kwargs: Any,
     ) -> SubtitleStream: ...
     @overload
@@ -47,7 +48,7 @@ class OutputContainer(Container):
         self,
         codec_name: str,
         rate: AVRational | Fraction | int | None = None,
-        options: dict[str, str] | None = None,
+        options: Mapping[str, OptionValue] | None = None,
         hwaccel: HWAccel | None = None,
         **kwargs: Any,
     ) -> VideoStream | AudioStream | SubtitleStream: ...
@@ -64,7 +65,9 @@ class OutputContainer(Container):
         self, name: str, mimetype: str, data: bytes
     ) -> AttachmentStream: ...
     def add_data_stream(
-        self, codec_name: str | None = None, options: dict[str, str] | None = None
+        self,
+        codec_name: str | None = None,
+        options: Mapping[str, OptionValue] | None = None,
     ) -> DataStream: ...
     def start_encoding(self) -> None: ...
     def mux(self, packets: Packet[Any] | Sequence[Packet[Any]]) -> None: ...
