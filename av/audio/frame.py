@@ -190,8 +190,14 @@ class AudioFrame(Frame):
     def rate(self, value):
         self.ptr.sample_rate = value
 
-    def to_ndarray(self):
+    def to_ndarray(self, copy=None):
         """Get a numpy array of this frame.
+
+        :param copy: Whether the array may share memory with this frame, as for
+            :func:`numpy.asarray`. ``None`` (the default) and ``True`` return an
+            array of its own. ``False`` returns a view, which needs all samples
+            in one plane: packed audio, or planar audio with one channel. It
+            raises :class:`ValueError` otherwise.
 
         .. note:: Numpy must be installed.
 
@@ -210,6 +216,13 @@ class AudioFrame(Frame):
         else:
             count = self.samples * self.layout.nb_channels
 
-        return np.vstack(
-            [np.frombuffer(x, dtype=dtype, count=count) for x in self.planes]
-        )
+        planes = self.planes
+        if copy is False:
+            if len(planes) != 1:
+                raise ValueError(
+                    f"Cannot view {len(planes)} planes of {self.format.name} audio "
+                    "as one array; pass copy=None or copy=True"
+                )
+            return np.frombuffer(planes[0], dtype=dtype, count=count).reshape(1, -1)
+
+        return np.vstack([np.frombuffer(x, dtype=dtype, count=count) for x in planes])

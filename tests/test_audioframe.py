@@ -111,6 +111,28 @@ def test_basic_to_ndarray() -> None:
     assert array.shape == (2, 160)
 
 
+def test_ndarray_copy() -> None:
+    frame = AudioFrame("s16", "stereo", samples=16)
+    frame.planes[0].update(bytes(frame.planes[0].buffer_size))
+
+    # The default is an array of its own.
+    frame.to_ndarray()[0, 0] = 1
+    assert np.frombuffer(frame.planes[0], np.int16)[0] == 0
+
+    # Packed audio is one plane, so it can be viewed.
+    view = frame.to_ndarray(copy=False)
+    assert view.shape == (1, 32)
+    view[0, 0] = 2
+    assert np.frombuffer(frame.planes[0], np.int16)[0] == 2
+
+    assert AudioFrame("s16p", "mono", samples=16).to_ndarray(copy=False).shape == (
+        1,
+        16,
+    )
+    with pytest.raises(ValueError, match="2 planes"):
+        AudioFrame("s16p", "stereo", samples=16).to_ndarray(copy=False)
+
+
 def test_ndarray_dbl() -> None:
     layouts = [
         ("dbl", "mono", (1, 160)),
