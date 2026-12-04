@@ -496,6 +496,18 @@ def byteswap_array(array, big_endian: cython.bint):
     return array
 
 
+# Planar RGB that swscale packs without changing a value, several times faster
+# than numpy interleaves the planes. Not 9 to 14 bit, which it rescales to 16.
+_packed_rgb = {
+    "gbrp": "rgb24",
+    "gbrap": "rgba",
+    "gbrp16le": "rgb48le",
+    "gbrp16be": "rgb48be",
+    "gbrap16le": "rgba64le",
+    "gbrap16be": "rgba64be",
+}
+
+
 @cython.cfunc
 def copy_bytes_to_plane(
     img_bytes,
@@ -1084,6 +1096,10 @@ class VideoFrame(Frame):
 
         # check size
         format_name = frame.format.name
+        packed = _packed_rgb.get(format_name)
+        if packed is not None:
+            return frame.reformat(format=packed).to_ndarray()
+
         planes: tuple[VideoPlane, ...] = frame.planes
         # cases planes are simply concatenated in shape (height, width, channels)
         if format_name in _np_pix_fmt_dtypes:
@@ -1096,19 +1112,29 @@ class VideoFrame(Frame):
             if num_planes == 1:  # shortcut, avoid memory copy
                 array = useful_array(planes[0], itemsize, dtype)
             else:  # general case
+                # Copying whole planes is far cheaper than interleaving them, so
+                # channel-first output is built in that order.
+                channel_first: cython.bint = not channel_last and format_name in {
+                    "yuv444p",
+                    "yuvj444p",
+                }
+                h: cython.size_t = frame.ptr.height
+                w: cython.size_t = frame.ptr.width
                 array = np.empty(
-                    (frame.ptr.height, frame.ptr.width, num_planes), dtype=dtype
+                    (num_planes, h, w) if channel_first else (h, w, num_planes),
+                    dtype=dtype,
                 )
                 if format_name.startswith("gbr"):
                     plane_indices = (2, 0, 1, *range(3, num_planes))
                 else:
                     plane_indices = range(num_planes)
                 for i, p_idx in enumerate(plane_indices):
-                    array[:, :, i] = useful_array(planes[p_idx], itemsize, dtype)
-            array = byteswap_array(array, format_name.endswith("be"))
-            if not channel_last and format_name in {"yuv444p", "yuvj444p"}:
-                array = np.moveaxis(array, 2, 0)
-            return array
+                    plane_array = useful_array(planes[p_idx], itemsize, dtype)
+                    if channel_first:
+                        array[i] = plane_array
+                    else:
+                        array[:, :, i] = plane_array
+            return byteswap_array(array, format_name.endswith("be"))
 
         # special cases
         if format_name in {"yuv420p", "yuvj420p", "yuv422p", "yuv420p10le"}:
