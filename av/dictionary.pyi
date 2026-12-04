@@ -1,13 +1,21 @@
 from collections.abc import Iterable, Iterator, Mapping
-from typing import Self, final
+from fractions import Fraction
+from typing import Self, TypeAlias, final
+
+from av.rational import AVRational
+
+# What an option value may be. Anything but a str is converted to one.
+OptionValue: TypeAlias = str | bool | int | float | Fraction | AVRational
 
 @final
 class Dictionary:
     def __new__(
-        cls, *args: Mapping[str, str] | Iterable[tuple[str, str]], **kwargs: str
+        cls,
+        *args: Mapping[str, OptionValue] | Iterable[tuple[str, OptionValue]],
+        **kwargs: OptionValue,
     ) -> Self: ...
     def __getitem__(self, key: str, /) -> str: ...
-    def __setitem__(self, key: str, value: str, /) -> None: ...
+    def __setitem__(self, key: str, value: OptionValue, /) -> None: ...
     def __delitem__(self, key: str, /) -> None: ...
     def __len__(self) -> int: ...
     def __iter__(self) -> Iterator[str]: ...
@@ -16,5 +24,8 @@ class Dictionary:
     def copy(self) -> Dictionary: ...
     def pop(self, key: str) -> str: ...
     def update(
-        self, other: Mapping[str, str] | Iterable[tuple[str, str]] = (), /, **kwds: str
+        self,
+        other: Mapping[str, OptionValue] | Iterable[tuple[str, OptionValue]] = (),
+        /,
+        **kwds: OptionValue,
     ) -> None: ...

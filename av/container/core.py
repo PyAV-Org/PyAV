@@ -9,6 +9,7 @@ from cython.cimports.av.container.core import timeout_info
 from cython.cimports.av.container.input import InputContainer
 from cython.cimports.av.container.output import OutputContainer
 from cython.cimports.av.container.pyio import pyio_close_custom_gil, pyio_close_gil
+from cython.cimports.av.dictionary import value_to_str
 from cython.cimports.av.error import err_check, stash_exception
 from cython.cimports.av.format import build_container_format
 from cython.cimports.av.rational import from_avrational
@@ -20,10 +21,12 @@ from cython.cimports.av.utils import (
 from cython.cimports.libc.stdint import int64_t
 from cython.operator import dereference
 
+from av.dictionary import warn_unused_options
 from av.error import ContainerTimeoutError, ExitError
 from av.logging import Capture as LogCapture
 
 _cinit_sentinel = cython.declare(object, object())
+
 
 AVChapterPtrPtr = cython.typedef(cython.pointer[cython.pointer[lib.AVChapter]])
 
@@ -268,8 +271,10 @@ class Container:
         else:
             self.name = url = str(getattr(file_, "name", "<none>"))
 
-        self.options = dict(options or ())
-        self.container_options = dict(container_options or ())
+        self.options = {k: value_to_str(v) for k, v in dict(options or ()).items()}
+        self.container_options = {
+            k: value_to_str(v) for k, v in dict(container_options or ()).items()
+        }
         self.hwaccel = hwaccel
         self.open_timeout = open_timeout
         self.read_timeout = read_timeout
@@ -356,6 +361,13 @@ class Container:
             self.set_timeout(None)
             self.err_check(res)
             self._myflag |= 2  # enum.input_was_opened = True
+
+            # `options` also go to the streams' decoders, so only these can be
+            # known to be unused now.
+            warn_unused_options(
+                "The demuxer",
+                {k: v for k, v in self.container_options.items() if k in c_options},
+            )
 
         if format_name is None:
             self.format = build_container_format(self.ptr.iformat, self.ptr.oformat)

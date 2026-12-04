@@ -18,6 +18,7 @@ from cython.cimports.libc.errno import EAGAIN
 from cython.cimports.libc.stdint import uint8_t
 from cython.cimports.libc.string import memcpy, memset, strcmp
 
+from av.dictionary import warn_unused_options
 from av.error import InvalidDataError
 from av.packet import packet_sidedata_type_to_literal
 
@@ -464,6 +465,15 @@ class CodecContext:
         if ret < 0:
             self.ptr.codec = codec
         err_check(ret, f'avcodec_open2("{codec.name}", {self.options})')
+        shared = self._shared_options or ()
+        warn_unused_options(
+            f"The {codec.name} {'encoder' if self.is_encoder else 'decoder'}",
+            {
+                k: v
+                for k, v in (self.options or {}).items()
+                if k in options and k not in shared
+            },
+        )
         self.options = dict(options)
 
     def __dealloc__(self):

@@ -5,6 +5,7 @@ from typing_extensions import deprecated
 
 from av.codec.codec import Codec
 from av.codec.context import ThreadType
+from av.dictionary import OptionValue
 from av.packet import Packet
 from av.rational import AVRational
 from av.stream import Stream
@@ -52,7 +53,7 @@ class VideoStream(Stream):
     @property
     def codec(self) -> Codec: ...
     codec_tag: str
-    options: dict[str, str]
+    options: dict[str, OptionValue]
     @property
     @deprecated("Use VideoStream.cctx.format instead")
     def format(self) -> VideoFormat | None: ...

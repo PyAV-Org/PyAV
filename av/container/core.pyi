@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from enum import Flag, IntEnum
 from fractions import Fraction
 from pathlib import Path
@@ -17,6 +17,7 @@ from typing import (
 from typing_extensions import disjoint_base
 
 from av.codec.hwaccel import HWAccel
+from av.dictionary import OptionValue
 from av.format import ContainerFormat
 from av.rational import AVRational
 
@@ -142,8 +143,8 @@ def open(
     file: str | Path | _ReadableFile,
     mode: Literal["r"],
     format: str | None = None,
-    options: dict[str, str] | None = None,
-    container_options: dict[str, str] | None = None,
+    options: Mapping[str, OptionValue] | None = None,
+    container_options: Mapping[str, OptionValue] | None = None,
     buffer_size: int = 32768,
     timeout: _Real | None | tuple[_Real | None, _Real | None] = None,
     io_open: _IOOpen | None = None,
@@ -154,8 +155,8 @@ def open(
     file: str | Path,
     mode: Literal["r"] | None = None,
     format: str | None = None,
-    options: dict[str, str] | None = None,
-    container_options: dict[str, str] | None = None,
+    options: Mapping[str, OptionValue] | None = None,
+    container_options: Mapping[str, OptionValue] | None = None,
     buffer_size: int = 32768,
     timeout: _Real | None | tuple[_Real | None, _Real | None] = None,
     io_open: _IOOpen | None = None,
@@ -166,8 +167,8 @@ def open(
     file: str | Path | _WritableFile,
     mode: Literal["w"],
     format: str | None = None,
-    options: dict[str, str] | None = None,
-    container_options: dict[str, str] | None = None,
+    options: Mapping[str, OptionValue] | None = None,
+    container_options: Mapping[str, OptionValue] | None = None,
     buffer_size: int = 32768,
     timeout: _Real | None | tuple[_Real | None, _Real | None] = None,
     io_open: _IOOpen | None = None,
@@ -178,8 +179,8 @@ def open(
     file: str | Path | _ReadableFile | _WritableFile,
     mode: Literal["r", "w"] | None = None,
     format: str | None = None,
-    options: dict[str, str] | None = None,
-    container_options: dict[str, str] | None = None,
+    options: Mapping[str, OptionValue] | None = None,
+    container_options: Mapping[str, OptionValue] | None = None,
     buffer_size: int = 32768,
     timeout: _Real | None | tuple[_Real | None, _Real | None] = None,
     io_open: _IOOpen | None = None,
