@@ -256,6 +256,8 @@ class Packet(Buffer):
             size = source.length
             if size:
                 # Create a buffer that references the source data directly.
+                # _readonly is set when that data is borrowed from a read-only
+                # Python object.
                 self._readonly = not source.has_view or source.view.readonly
                 Py_INCREF(source)
                 buf = lib.av_buffer_create(

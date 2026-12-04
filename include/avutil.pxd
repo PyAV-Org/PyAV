@@ -125,10 +125,8 @@ cdef extern from "libavutil/buffer.h" nogil:
         size_t size
 
 cdef extern from "libavutil/dict.h" nogil:
-    # See: http://ffmpeg.org/doxygen/trunk/structAVDictionary.html
     ctypedef struct AVDictionary:
         pass
-    # See: http://ffmpeg.org/doxygen/trunk/structAVDictionaryEntry.html
     ctypedef struct AVDictionaryEntry:
         char *key
         char *value
@@ -359,7 +357,6 @@ cdef extern from "libavutil/parseutils.h" nogil:
     )
 
 cdef extern from "libavutil/pixdesc.h" nogil:
-    # See: http://ffmpeg.org/doxygen/trunk/structAVComponentDescriptor.html
     cdef struct AVComponentDescriptor:
         int plane
         int step
@@ -374,7 +371,6 @@ cdef extern from "libavutil/pixdesc.h" nogil:
         AV_PIX_FMT_FLAG_RGB
         AV_PIX_FMT_FLAG_BAYER
 
-    # See: http://ffmpeg.org/doxygen/trunk/structAVPixFmtDescriptor.html
     cdef struct AVPixFmtDescriptor:
         const char *name
         uint8_t nb_components

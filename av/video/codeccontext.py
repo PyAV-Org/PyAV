@@ -70,6 +70,9 @@ class VideoCodecContext(CodecContext):
             # get_format. FFmpeg's AV1 decoder skips that negotiation, and with it the
             # hwaccel setup, when pix_fmt already holds a hardware format.
             self.ptr.get_format = _get_hw_format
+            # The decoder calls get_format to pick a format out of a list, and
+            # the callback has no argument for the one we want. So it is stored
+            # in _private_data, which the context's opaque field points at.
             self._private_data.hardware_pix_fmt = self.hwaccel_ctx.config.ptr.pix_fmt
             self._private_data.allow_software_fallback = (
                 self.hwaccel_ctx.allow_software_fallback

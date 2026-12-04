@@ -236,6 +236,8 @@ class AudioCodec(IntEnum):
 # fmt: on
 
 
+# Container._myflag bits: 1 writeable, 2 input_was_opened, 4 started, 8 done,
+# 16 extradata_planned.
 @cython.cclass
 class Container:
     def __cinit__(
@@ -410,6 +412,7 @@ class Container:
 
     @cython.cfunc
     def set_timeout(self, timeout) -> cython.void:
+        # interrupt_callback_info holds its times in seconds.
         if timeout is None:
             self.interrupt_callback_info.timeout = -1.0
         else:

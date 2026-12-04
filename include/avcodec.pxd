@@ -368,7 +368,6 @@ cdef extern from "libavcodec/avcodec.h" nogil:
         size_t size
         AVDictionary *metadata
 
-    # See: http://ffmpeg.org/doxygen/trunk/structAVFrame.html
     cdef struct AVFrame:
         uint8_t *data[8]
         int linesize[8]
@@ -376,7 +375,7 @@ cdef extern from "libavcodec/avcodec.h" nogil:
         int width
         int height
         int nb_samples
-        int format  # -1 if unknown, AVPixelFormat or AVSampleFormat
+        int format
         AVPictureType pict_type
         int repeat_pict
 

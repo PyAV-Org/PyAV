@@ -52,7 +52,6 @@ cdef extern from "libavformat/avformat.h" nogil:
         AVRational time_base
         AVDictionary *metadata
 
-    # http://ffmpeg.org/doxygen/trunk/structAVIOContext.html
     cdef struct AVIOContext:
         unsigned char* buffer
         int buffer_size
@@ -61,7 +60,6 @@ cdef extern from "libavformat/avformat.h" nogil:
         int max_packet_size
         void *opaque
 
-    # http://ffmpeg.org/doxygen/trunk/structAVIOInterruptCB.html
     cdef struct AVIOInterruptCB:
         int (*callback)(void*)
         void *opaque
@@ -79,7 +77,6 @@ cdef extern from "libavformat/avformat.h" nogil:
         int64_t(*seek)(void *opaque, int64_t offset, int whence)
     )
 
-    # https://ffmpeg.org/doxygen/trunk/structAVInputFormat.html
     cdef struct AVInputFormat:
         const char *name
         const char *long_name
@@ -87,7 +84,6 @@ cdef extern from "libavformat/avformat.h" nogil:
         int flags
         const AVClass *priv_class
 
-    # https://ffmpeg.org/doxygen/trunk/structAVOutputFormat.html
     cdef struct AVOutputFormat:
         const char *name
         const char *long_name
@@ -98,7 +94,6 @@ cdef extern from "libavformat/avformat.h" nogil:
         int flags
         const AVClass *priv_class
 
-    # AVInputFormat.flags and AVOutputFormat.flags
     cdef enum:
         AVFMT_NOFILE
         AVFMT_NEEDNUMBER
@@ -118,7 +113,6 @@ cdef extern from "libavformat/avformat.h" nogil:
         AVFMT_TS_NEGATIVE
         AVFMT_SEEK_TO_PTS
 
-    # AVFormatContext.flags
     cdef enum:
         AVFMT_FLAG_GENPTS
         AVFMT_FLAG_IGNIDX
@@ -151,7 +145,6 @@ cdef extern from "libavformat/avformat.h" nogil:
 
     cdef const AVInputFormat* av_find_input_format(const char *name)
 
-    # http://ffmpeg.org/doxygen/trunk/structAVFormatContext.html
     cdef struct AVFormatContext:
         const AVClass *av_class
         unsigned int nb_streams

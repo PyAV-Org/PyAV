@@ -1518,6 +1518,7 @@ class VideoFrame(Frame):
         py_buf = cython.cast(object, buffer)
         Py_INCREF(py_buf)
 
+        # The data is borrowed from the array, which may be read-only.
         self._readonly = not buffer.flags.writeable
         self.ptr.buf[0] = lib.av_buffer_create(
             c_ptr,

@@ -240,6 +240,8 @@ def _get_supported_options(obj: cython.p_void):
     return tuple(options)
 
 
+# The fields in context.pxd are ordered pointers first, then the small scalars,
+# so there are no padding holes between them. `make pxdpad` checks this.
 @cython.cclass
 class CodecContext:
     @staticmethod
@@ -465,6 +467,8 @@ class CodecContext:
         if ret < 0:
             self.ptr.codec = codec
         err_check(ret, f'avcodec_open2("{codec.name}", {self.options})')
+        # Options an output container copied in from its own: it reports
+        # those itself, across all their users.
         shared = self._shared_options or ()
         warn_unused_options(
             f"The {codec.name} {'encoder' if self.is_encoder else 'decoder'}",
@@ -592,6 +596,11 @@ class CodecContext:
         """
         return self.hwaccel_ctx is not None
 
+    # The generic send/recv API. Nothing can be sent without receiving, because
+    # _prepare_frames_for_encode() may expand a frame into several (e.g. when
+    # resampling audio to a higher rate with a fixed frame size), and the
+    # send/recv buffer may hold only one frame. So it is emptied as often as
+    # possible.
     def _send_frame_and_recv(self, frame: Frame | None):
         packet: Packet
         res: cython.int

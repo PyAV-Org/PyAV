@@ -8,7 +8,6 @@ from av.dictionary cimport Dictionary
 from av.format cimport ContainerFormat
 from av.stream cimport Stream
 
-# Interrupt callback information, times are in seconds.
 ctypedef struct timeout_info:
     double start_time
     double timeout
@@ -32,7 +31,7 @@ cdef class Container:
 
     cdef timeout_info interrupt_callback_info
     cdef int buffer_size
-    cdef uint8_t _myflag  # enum: writeable, input_was_opened, started, done, extradata_planned
+    cdef uint8_t _myflag
 
     cdef void _assert_open(self)
     cdef void set_timeout(self, object)

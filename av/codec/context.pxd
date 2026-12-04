@@ -9,21 +9,15 @@ from av.packet cimport Packet
 
 
 cdef class CodecContext:
-    # Fields are laid out in declaration order: pointers first, then the small
-    # scalars, so there are no padding holes between them.
     cdef lib.AVCodecContext *ptr
     cdef lib.AVCodecParserContext *parser
     cdef public dict options
-    # Keys of `options` that an output container copied in from its own, which
-    # it checks for use itself.
     cdef object _shared_options
     cdef HWAccel hwaccel_ctx
     cdef Frame _next_frame
-    cdef bytes _stats_in  # keeps the buffer ptr.stats_in points at alive
+    cdef bytes _stats_in
 
-    cdef uint8_t _ctxflags  # ctxEnum: template_initialized
-    # True when created via add_stream_from_template(); start_encoding() skips
-    # avcodec_open2() and lets encode()/decode() open the codec lazily if needed.
+    cdef uint8_t _ctxflags
 
     cdef void _init(self, lib.AVCodecContext *ptr, const lib.AVCodec *codec, HWAccel hwaccel)
     cdef void _assert_not_open(self, name)
@@ -39,12 +33,6 @@ cdef class CodecContext:
     cdef void _setup_encoded_packet(self, Packet)
     cdef void _setup_decoded_frame(self, Frame, Packet)
 
-    # Implemented by base for the generic send/recv API.
-    # Note that the user cannot send without receiving. This is because
-    # `_prepare_frames_for_encode` may expand a frame into multiple (e.g. when
-    # resampling audio to a higher rate but with fixed size frames), and the
-    # send/recv buffer may be limited to a single frame. Ergo, we need to flush
-    # the buffer as often as possible.
     cdef _recv_packet(self)
     cdef _recv_frame(self)
     cdef _transfer_hwframe(self, Frame frame)

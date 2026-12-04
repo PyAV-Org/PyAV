@@ -5,8 +5,6 @@ from av.filter.context cimport FilterContext
 
 
 cdef class Graph:
-    # Fields are laid out in declaration order: pointers first, then the two
-    # ints paired up, so there are no padding holes between them.
     cdef object __weakref__
     cdef lib.AVFilterGraph *ptr
     cdef HWDevice _hw_device

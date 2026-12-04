@@ -69,6 +69,7 @@ class AudioFrame(Frame):
                     cython.NULL, self.layout.nb_channels, nb_samples, format, align
                 )
             )
+            # Raw storage for the frame's data. Nothing else may touch it.
             self._buffer = cython.cast(
                 cython.pointer[uint8_t], lib.av_malloc(self._buffer_size)
             )
