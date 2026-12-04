@@ -122,6 +122,9 @@ class VideoStream(Stream):
         """
         Encode an :class:`.VideoFrame` and return a list of :class:`.Packet`.
 
+        After the last frame, call :meth:`drain` (or pass ``None``) for the
+        packets the encoder is still holding.
+
         :rtype: list[Packet]
 
         .. seealso:: This is mostly a passthrough to :meth:`.CodecContext.encode`.
@@ -133,6 +136,17 @@ class VideoStream(Stream):
             packet._stream = self
             packet.ptr.stream_index = self.ptr.index
         return packets
+
+    def drain(self):
+        """
+        Finish encoding and return the packets the encoder is still holding.
+
+        Call it once, after the last frame, then mux what it returns. The same
+        as ``encode(None)``.
+
+        :rtype: list[Packet]
+        """
+        return self.encode(None)
 
     def encode_lazy(self, frame: VideoFrame | None = None):
         """

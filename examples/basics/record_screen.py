@@ -35,8 +35,7 @@ try:
 except KeyboardInterrupt:
     print("Recording stopped by user")
 
-packet = output_stream.encode(None)
-output.mux(packet)
+output.mux(output_stream.drain())
 
 input_.close()
 output.close()

@@ -25,9 +25,8 @@ for frame_i in range(total_frames):
     for packet in stream.encode(frame):
         container.mux(packet)
 
-# Flush stream
-for packet in stream.encode():
-    container.mux(packet)
+# Mux what the encoder still holds
+container.mux(stream.drain())
 
 # Close the file
 container.close()

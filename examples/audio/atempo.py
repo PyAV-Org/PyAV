@@ -24,9 +24,8 @@ for frame in input_file.decode(input_stream):
         except (av.BlockingIOError, av.EOFError):
             break
 
-# Flush the stream
-for packet in output_stream.encode(None):
-    output_file.mux(packet)
+# Mux what the encoder still holds
+output_file.mux(output_stream.drain())
 
 input_file.close()
 output_file.close()
