@@ -291,6 +291,42 @@ def test_to_image_padded_and_bottom_up() -> None:
     assertNdarraysEqual(numpy.asarray(frame.to_image()), array[::-1])
 
 
+def test_ndarray_copy() -> None:
+    frame = VideoFrame(64, 48, "rgb24")
+    frame.planes[0].update(bytes(frame.planes[0].buffer_size))
+
+    # The default views the frame when the format allows it.
+    frame.to_ndarray()[0, 0, 0] = 1
+    assert bytes(frame.planes[0])[0] == 1
+
+    copied = frame.to_ndarray(copy=True)
+    copied[0, 0, 0] = 2
+    assert bytes(frame.planes[0])[0] == 1
+
+    frame.to_ndarray(copy=False)[0, 0, 0] = 3
+    assert bytes(frame.planes[0])[0] == 3
+
+    # Formats and options that need the data converted cannot be views.
+    with pytest.raises(ValueError, match="copy=None or copy=True"):
+        VideoFrame(64, 48, "yuv420p").to_ndarray(copy=False)
+    with pytest.raises(ValueError):
+        frame.to_ndarray(copy=False, format="bgr24")
+    assert VideoFrame(64, 48, "yuv420p").to_ndarray(copy=True).shape == (72, 64)
+
+
+def test_ndarray_copy_pal8() -> None:
+    frame = VideoFrame(8, 8, "pal8")
+    frame.planes[0].update(bytes(frame.planes[0].buffer_size))
+
+    image, _ = frame.to_ndarray(copy=True)
+    image[0, 0] = 1
+    assert bytes(frame.planes[0])[0] == 0
+
+    # The palette is always byteswapped into a new array.
+    with pytest.raises(ValueError):
+        frame.to_ndarray(copy=False)
+
+
 def test_ndarray_gray() -> None:
     array = numpy.random.randint(0, 256, size=(480, 640), dtype=numpy.uint8)
     for format in ("gray", "gray8"):

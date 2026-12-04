@@ -561,6 +561,17 @@ def copy_array_to_plane(
 
 
 @cython.cfunc
+def views_frame(array, frame: VideoFrame) -> cython.bint:
+    """Whether `array` is a view of one of `frame`'s planes."""
+    base = array.base
+    while base is not None:
+        if isinstance(base, VideoPlane):
+            return cython.cast(VideoPlane, base).frame is frame
+        base = getattr(base, "base", None)
+    return False
+
+
+@cython.cfunc
 @cython.inline
 def useful_array(
     plane: VideoPlane, bytes_per_pixel: cython.uint = 1, dtype: str = "uint8"
@@ -1057,7 +1068,7 @@ class VideoFrame(Frame):
         )
 
     @cython.cdivision(True)
-    def to_ndarray(self, channel_last=False, **kwargs):
+    def to_ndarray(self, channel_last=False, copy=None, **kwargs):
         """Get a numpy array of this frame.
 
         Any ``**kwargs`` are passed to :meth:`.VideoReformatter.reformat`.
@@ -1067,6 +1078,12 @@ class VideoFrame(Frame):
         :param bool channel_last: If True, the shape of array will be
             (height, width, channels) rather than (channels, height, width) for
             the "yuv444p" and "yuvj444p" formats.
+        :param copy: Whether the array may share memory with this frame, as for
+            :func:`numpy.asarray`. ``None`` (the default) returns a view when
+            the format allows one and a copy otherwise, so writing to the array
+            may change the frame. ``True`` always returns an array of its own.
+            ``False`` always returns a view, and raises :class:`ValueError` when
+            the format, or ``**kwargs``, would need the data converted.
 
         .. note:: Numpy must be installed.
 
@@ -1079,6 +1096,22 @@ class VideoFrame(Frame):
         .. note:: For ``gbrp`` formats, channels are flipped to RGB order.
 
         """
+        array = self._to_ndarray(channel_last, **kwargs)
+        if copy is None:
+            return array
+
+        is_tuple: cython.bint = isinstance(array, tuple)  # pal8's (image, palette)
+        arrays = array if is_tuple else (array,)
+        if copy:
+            arrays = [a.copy() if views_frame(a, self) else a for a in arrays]
+        elif not all([views_frame(a, self) for a in arrays]):
+            raise ValueError(
+                f"Cannot view this {self.format.name} frame as an array without "
+                "converting it; pass copy=None or copy=True"
+            )
+        return tuple(arrays) if is_tuple else arrays[0]
+
+    def _to_ndarray(self, channel_last=False, **kwargs):
         if self.ptr.hw_frames_ctx and "format" not in kwargs:
             frames_ctx: cython.pointer[lib.AVHWFramesContext] = cython.cast(
                 cython.pointer[lib.AVHWFramesContext], self.ptr.hw_frames_ctx.data
