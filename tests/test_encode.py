@@ -366,6 +366,41 @@ class TestEncodeStreamSemantics(TestCase):
                 assert apacket.stream is astream
                 assert apacket.stream_index == 0
 
+    def test_drain(self) -> None:
+        with av.open(self.sandboxed("drain.mov"), "w") as output:
+            vstream = output.add_stream("mpeg4", 24)
+            vstream.pix_fmt = "yuv420p"
+            vstream.width = 320
+            vstream.height = 240
+            # B-frames make the encoder hold frames back until it is drained.
+            vstream.cctx.max_b_frames = 2
+
+            astream = output.add_stream("aac", sample_rate=8000, layout="mono")
+
+            vpackets = []
+            for i in range(10):
+                vframe = VideoFrame(320, 240, "yuv420p")
+                vframe.pts = i
+                vpackets += vstream.encode(vframe)
+            vdrained = vstream.drain()
+            assert vdrained, "the encoder held nothing back"
+            assert len(vpackets) + len(vdrained) == 10
+
+            apackets = []
+            for i in range(4):
+                aframe = AudioFrame("s16", "mono", samples=1024)
+                aframe.sample_rate = 8000
+                aframe.pts = i * 1024
+                apackets += astream.encode(aframe)
+            adrained = astream.drain()
+            assert adrained, "the encoder held nothing back"
+
+            for packets, stream in ((vdrained, vstream), (adrained, astream)):
+                for packet in packets:
+                    assert packet.stream is stream
+                    assert packet.stream_index == stream.index
+            output.mux(vpackets + vdrained + apackets + adrained)
+
     def test_stream_audio_resample(self) -> None:
         with av.open(self.sandboxed("output.mov"), "w") as output:
             vstream = output.add_stream("mpeg4", 24)

@@ -89,9 +89,8 @@ for packet in stream.encode(frame):
 # without that last black frame, the real last frame gets shown for 1/30
 # so that video would have been 14.5 + 1/30 = 14.533 seconds long
 
-# Flush stream
-for packet in stream.encode():
-    container.mux(packet)
+# Mux what the encoder still holds
+container.mux(stream.drain())
 
 # Close the file
 container.close()
