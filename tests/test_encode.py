@@ -428,8 +428,8 @@ def encode_file_with_max_b_frames(max_b_frames: int) -> io.BytesIO:
     file = io.BytesIO()
     container = av.open(file, mode="w", format="mp4")
     stream = container.add_stream("h264", rate=30)
-    stream.width = 640
-    stream.height = 480
+    stream.width = 160
+    stream.height = 120
     stream.pix_fmt = "yuv420p"
     stream.cctx.gop_size = 15
     stream.cctx.max_b_frames = max_b_frames
@@ -544,7 +544,7 @@ class TestQminQmaxEncoding(TestCase):
         # Make a random - but repeatable - 10 frame video sequence.
         np.random.seed(0)
         frames = []
-        shape = (480, 640, 3)
+        shape = (120, 160, 3)
         for _ in range(10):
             frames.append(
                 av.VideoFrame.from_ndarray(

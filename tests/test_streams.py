@@ -1,9 +1,12 @@
 import io
+import json
 import os
 import struct
 from collections.abc import Iterator
 from fractions import Fraction
+from pathlib import Path
 
+import numpy as np
 import pytest
 
 import av
@@ -97,16 +100,41 @@ class TestStreams:
             audio_streams = tuple([s for s in container.streams if s.type == "audio"])
             assert audio_streams == container.streams.audio
 
-    def test_loudnorm(self) -> None:
-        container = av.open(
-            fate_suite("amv/MTV_high_res_320x240_sample_Penguin_Joke_MTV_from_WMV.amv")
-        )
-        audio = container.streams.audio[0]
-        stats = av.filter.loudnorm.stats("i=-24.0:lra=7.0:tp=-2.0", audio)
+    def test_loudnorm(self, tmp_path: Path) -> None:
+        # Audio behind a video stream, so the stats must skip the video packets.
+        # loudnorm measures over 3 second windows, so 4 seconds is enough.
+        path = tmp_path / "loudnorm.mkv"
+        rate = 22050
+        with av.open(path, "w") as output:
+            video = output.add_stream("mpeg4", rate=1)
+            video.width = video.height = 16
+            video.pix_fmt = "yuv420p"
+            audio = output.add_stream("pcm_s16le", rate=rate, layout="mono")
+            for i in range(4):
+                frame = av.VideoFrame(16, 16, "yuv420p")
+                frame.pts = i
+                output.mux(video.encode(frame))
 
-        assert isinstance(stats, bytes) and len(stats) > 30
+                t = np.arange(i * rate, (i + 1) * rate) / rate
+                tone = (np.sin(2 * np.pi * 440 * t) * 8000).astype(np.int16)
+                aframe = av.AudioFrame.from_ndarray(
+                    tone[None], format="s16", layout="mono"
+                )
+                aframe.rate = rate
+                aframe.pts = i * rate
+                output.mux(audio.encode(aframe))
+            output.mux(video.encode())
+            output.mux(audio.encode())
+
+        with av.open(path) as container:
+            stats = av.filter.loudnorm.stats(
+                "i=-24.0:lra=7.0:tp=-2.0", container.streams.audio[0]
+            )
+
+        assert isinstance(stats, bytes)
         assert b"inf" not in stats
-        assert b'"input_i"' in stats
+        # A 440 Hz sine peaking at -12.25 dBFS measures about -16 LUFS.
+        assert abs(float(json.loads(stats)["input_i"]) + 16) < 1
 
     def test_selection(self) -> None:
         container = av.open(
