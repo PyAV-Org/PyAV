@@ -1,8 +1,9 @@
 import av
+import av.datasets
 
 av.logging.set_level(av.logging.VERBOSE)
 
-input_file = av.open("input.wav")
+input_file = av.open(av.datasets.fate("audio-reference/chorusnoise_2ch_44kHz_s16.wav"))
 output_file = av.open("output.wav", mode="w")
 
 input_stream = input_file.streams.audio[0]
