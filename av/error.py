@@ -284,6 +284,16 @@ for enum_name, code, name, base in _ffmpeg_specs:
 del _ffmpeg_specs
 
 
+# FFmpeg reports a container's timeout running out as an exit, so this is an
+# ExitError as well as a TimeoutError.
+ContainerTimeoutError = type(
+    "ContainerTimeoutError",
+    (globals()["ExitError"], globals()["TimeoutError"]),
+    {"__module__": __name__, "__doc__": "A container's ``timeout`` ran out."},
+)
+__all__.append("ContainerTimeoutError")
+
+
 # Storage for stashing.
 _local = cython.declare(object, local())
 _err_count = cython.declare(cython.int, 0)

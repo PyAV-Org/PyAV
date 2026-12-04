@@ -651,7 +651,7 @@ class OutputContainer(Container):
                         cython.address(self.ptr.interrupt_callback),
                         options_ptr,
                     )
-                err_check(ret)
+                self.err_check(ret)
                 opened_pb = True
 
             # Copy the metadata dict.

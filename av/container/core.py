@@ -20,6 +20,7 @@ from cython.cimports.av.utils import (
 from cython.cimports.libc.stdint import int64_t
 from cython.operator import dereference
 
+from av.error import ContainerTimeoutError, ExitError
 from av.logging import Capture as LogCapture
 
 _cinit_sentinel = cython.declare(object, object())
@@ -378,7 +379,16 @@ class Container:
     @cython.cfunc
     @cython.exceptval(-1, check=False)
     def err_check(self, value: cython.int) -> cython.int:
-        return err_check(value, filename=self.name)
+        try:
+            return err_check(value, filename=self.name)
+        except ExitError as e:
+            # With a timeout set, the interrupt callback is the only source of
+            # an exit, and it only asks for one once the deadline has passed.
+            if self.open_timeout is None and self.read_timeout is None:
+                raise
+            raise ContainerTimeoutError(
+                e.errno, "Operation timed out", e.filename, e.log
+            ) from None
 
     def dumps_format(self):
         self._assert_open()
