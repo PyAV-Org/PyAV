@@ -14,7 +14,7 @@ out_stream = output.add_stream_from_template(in_stream)
 for packet in input_.demux(in_stream):
     print(packet)
 
-    # We need to skip the empty "flushing" packet that `demux` generates at the
+    # We need to skip the empty "draining" packet that `demux` generates at the
     # end. Don't test `packet.dts is None` here: a valid keyframe can legitimately
     # have no DTS (e.g. the leading reordered packets of a B-frame stream in MKV),
     # and skipping it would drop the keyframe and corrupt the output.

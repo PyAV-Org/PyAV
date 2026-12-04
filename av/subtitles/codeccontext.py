@@ -110,11 +110,11 @@ class SubtitleCodecContext(CodecContext):
             subtitle: SubtitleSet | None = self._decode_one(packet)
             return list(subtitle) if subtitle is not None else []
 
-        # Flush: send empty packets until the decoder stops returning subtitles,
+        # Drain: send empty packets until the decoder stops returning subtitles,
         # as avcodec_decode_subtitle2() documents.
-        flush_packet: Packet = Packet()
+        drain_packet: Packet = Packet()
         subtitles: list = []
-        while (subtitle := self._decode_one(flush_packet)) is not None:
+        while (subtitle := self._decode_one(drain_packet)) is not None:
             subtitles.extend(subtitle)
         return subtitles
 

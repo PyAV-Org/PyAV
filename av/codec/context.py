@@ -496,7 +496,7 @@ class CodecContext:
 
         :param ByteSource raw_input: A chunk of a byte-stream to process.
             Anything that can be turned into a :class:`.ByteSource` is fine.
-            ``None`` or empty inputs will flush the parser's buffers.
+            ``None`` or empty inputs drain the parser's buffers.
 
         :return: ``list`` of :class:`.Packet` newly available.
 
@@ -564,7 +564,7 @@ class CodecContext:
                 packets.append(packet)
 
             if not in_size:
-                # This was a flush. Only one packet should ever be returned.
+                # This was a drain. Only one packet should ever be returned.
                 break
 
             in_data += consumed
@@ -730,7 +730,11 @@ class CodecContext:
 
     @cython.ccall
     def encode(self, frame: Frame | None = None):
-        """Encode a list of :class:`.Packet` from the given :class:`.Frame`."""
+        """Encode a list of :class:`.Packet` from the given :class:`.Frame`.
+
+        If the frame is None, the encoder is drained: it returns the packets it
+        is still holding. Call it once, after the last frame.
+        """
         res = []
         for frame in self._prepare_and_time_rebase_frames_for_encode(frame):
             for packet in self._send_frame_and_recv(frame):
@@ -759,9 +763,8 @@ class CodecContext:
     def decode(self, packet: Packet | None = None):
         """Decode a list of :class:`.Frame` from the given :class:`.Packet`.
 
-        If the packet is None, the buffers will be flushed. This is useful if
-        you do not want the library to automatically re-order frames for you
-        (if they are encoded with a codec that has B-frames).
+        If the packet is None, the decoder is drained: it returns the frames it
+        is still holding. Call it once, after the last packet.
 
         .. warning::
 
@@ -804,10 +807,17 @@ class CodecContext:
 
     @cython.ccall
     def flush_buffers(self):
-        """Reset the internal codec state and discard all internal buffers.
+        """Reset the internal codec state.
 
         Should be called before you start decoding from a new position e.g.
-        when seeking or when switching to a different stream.
+        when seeking or when switching to a different stream. A decoder
+        discards the frames it is still holding; to get them instead, drain it
+        by passing ``None`` to :meth:`decode`.
+
+        An encoder is only reset if ``Capabilities.encoder_flush`` is in its
+        codec's :attr:`~.Codec.capabilities`, and otherwise this does nothing.
+        What happens to the packets it holds depends on the encoder, so drain
+        it with :meth:`encode` first if you need them.
 
         """
         if lib.avcodec_is_open(self.ptr):
@@ -818,9 +828,9 @@ class CodecContext:
     def _setup_decoded_frame(self, frame: Frame, packet: Packet | None) -> cython.void:
         # Propagate our manual times.
         # While decoding, frame times are in stream time_base, which PyAV
-        # is carrying around. `packet` is None when flushing directly with
+        # is carrying around. `packet` is None when draining directly with
         # `decode()`, so fall back to the time base the container set on the
-        # context; `demux()`'s flush packets carry it themselves.
+        # context; `demux()`'s drain packets carry it themselves.
         if packet is not None:
             frame._time_base = packet.ptr.time_base
         else:

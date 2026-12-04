@@ -40,7 +40,7 @@ while True:
         for frame in frames:
             print("       ", frame)
 
-    # We wait until the end to bail so that the last empty `buf` flushes
+    # We wait until the end to bail so that the last empty `buf` drains
     # the parser.
     if not chunk:
         break

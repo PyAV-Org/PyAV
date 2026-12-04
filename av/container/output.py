@@ -822,7 +822,7 @@ class OutputContainer(Container):
         if self._extradata_bsfs:
             return True  # Still waiting on some stream's extradata.
 
-        # All extradata is resolved: write the header and flush buffered packets.
+        # All extradata is resolved: write the header and mux the held packets.
         buffered: list[Packet] = self._buffered_packets
         self._buffered_packets = []
         buffered_packet: Packet

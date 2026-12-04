@@ -32,7 +32,7 @@ class AudioCodecContext(CodecContext):
             )
         frames = self.resampler.resample(frame)
         if input_frame is None:
-            frames.append(None)  # flush if input frame is None
+            frames.append(None)  # drain if input frame is None
 
         return frames
 
