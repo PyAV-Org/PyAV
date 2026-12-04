@@ -330,7 +330,8 @@ class Packet(Buffer):
     def decode(self):
         """
         Send the packet's data to the decoder and return a list of
-        :class:`.AudioFrame`, :class:`.VideoFrame` or :class:`.SubtitleSet`.
+        :class:`.AudioFrame`, :class:`.VideoFrame`, :class:`.AssSubtitle` or
+        :class:`.BitmapSubtitle`.
         """
         return self._stream.decode(self)
 
