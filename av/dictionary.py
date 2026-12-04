@@ -1,10 +1,15 @@
 import numbers
 import warnings
+from fractions import Fraction
 
 import cython
 from cython.cimports.av.error import err_check
 
 from av.error import UnusedOptionWarning
+from av.rational import AVRational
+
+# What an option value may be. Anything but a str is converted to one.
+OptionValue = str | bool | int | float | Fraction | AVRational
 
 # ffmpeg command-line flags that are not FFmpeg options, and what to use in
 # PyAV instead.
