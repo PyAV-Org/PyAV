@@ -56,7 +56,7 @@ class AudioResampler:
         Convert the ``sample_rate``, ``channel_layout`` and/or ``format`` of
         a :class:`~.AudioFrame`.
 
-        :param AudioFrame frame: The frame to convert or `None` to flush.
+        :param AudioFrame frame: The frame to convert, or `None` to drain the samples it still holds.
         :returns: A list of :class:`AudioFrame` in new parameters. If the nothing is to be done return the same frame
             as a single element list.
 

@@ -291,7 +291,7 @@ class InputContainer(Container):
         .. seealso:: :meth:`.StreamContainer.get` for the interpretation of
             the arguments.
 
-        .. note:: The last packets are dummy packets that when decoded will flush the buffers.
+        .. note:: The last packets are dummy packets that when decoded will drain the decoders.
 
         """
         self._assert_open()
@@ -363,7 +363,7 @@ class InputContainer(Container):
                         packet.ptr.time_base = packet._stream.ptr.time_base
                         yield packet
 
-            # Flush!
+            # Drain!
             for i in range(nb_streams):
                 self._assert_open()
                 if include_stream[i]:

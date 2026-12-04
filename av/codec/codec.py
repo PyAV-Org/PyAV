@@ -375,7 +375,7 @@ class Codec:
     @property
     def delay(self):
         """
-        If true, encoder or decoder requires flushing with `None` at the end in order to give the complete and correct output.
+        If true, encoder or decoder requires draining with `None` at the end in order to give the complete and correct output.
 
         :rtype: bool
         """
