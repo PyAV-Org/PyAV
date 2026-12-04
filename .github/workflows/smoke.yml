@@ -45,7 +45,7 @@ jobs:
             # smoke tests. Neither index has cp315 riscv64 wheels yet.
             {
                 "os": "ubuntu-24.04-riscv",
-                "ffmpeg": "9.0.2",
+                "ffmpeg": "9.1",
                 "prebuilt": True,
                 "uv-index": "https://pypi.riseproject.dev/simple/",
                 "pythons": ["3.12", "3.13", "3.14"],
