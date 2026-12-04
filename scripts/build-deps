@@ -8,8 +8,8 @@ fi
 cd "$PYAV_ROOT"
 
 # Skip the rest of the build if it already exists.
-if [[ -e "$PYAV_LIBRARY_PREFIX/bin/ffmpeg" ]]; then
-    echo "We have a cached build of ffmpeg-$PYAV_LIBRARY; skipping re-build."
+if [[ -e "$PYAV_LIBRARY_PREFIX/lib/pkgconfig/libavcodec.pc" ]]; then
+    echo "We have a cached build of $PYAV_LIBRARY; skipping re-build."
     exit 0
 fi
 
@@ -66,6 +66,8 @@ if [[ ! -d $PYAV_LIBRARY ]]; then
 fi
 cd $PYAV_LIBRARY
 
+# Only the components that the tests, docs, and examples use. configure skips
+# the ones a platform can't build, like macOS's videotoolbox.
 echo ./configure
 ./configure \
     --disable-doc \
@@ -80,11 +82,18 @@ echo ./configure
     --disable-openssl \
     --enable-debug=3 \
     --enable-libx264 \
-    --disable-bsfs \
-    --enable-bsf=chomp,extract_extradata,h264_mp4toannexb,setts \
-    --disable-filters \
-    --enable-filter=abuffer,abuffersink,aformat,aresample,atempo,buffer,buffersink,bwdif,color,ebur128,loudnorm,lutrgb,null,overlay,palettegen,scale,testsrc,vflip,volume \
     --disable-avx512 \
+    --disable-everything \
+    --enable-hwaccels \
+    --enable-decoder=aac,aac_at,aac_latm,adpcm_ima_amv,amv,ccaption,dnxhd,dvdsub,dvvideo,ffv1,flac,h264,hevc,movtext,mp2,mpeg1video,mpeg2video,mpeg4,opus,pcm_s16le,pcm_s24le,png,qtrle,rawvideo,srt,tiff,webvtt,wrapped_avframe \
+    --enable-encoder=aac,ac3_fixed,ass,dnxhd,dvvideo,ffv1,flac,gif,h264_nvenc,h264_qsv,h264_vaapi,h264_videotoolbox,libx264,mjpeg,movtext,mp2,mpeg1video,mpeg2video,mpeg4,opus,pcm_s16le,pcm_s24le,png,qtrle,srt,tiff \
+    --enable-demuxer=aac,ac3,avi,flac,flv,h264,hevc,image2,image_png_pipe,matroska,mov,mpegps,mpegts,mpegvideo,mxf,ogg,wav,webvtt \
+    --enable-muxer=ac3,adts,flac,flv,gif,image2,matroska,mov,mp4,mpeg2video,mpegts,stream_segment,wav,webvtt \
+    --enable-parser=aac,dvdsub,h264,hevc,mpeg4video,mpegvideo,opus \
+    --enable-protocol=file,http,rtmp,tcp \
+    --enable-indev=avfoundation,lavfi,v4l2 \
+    --enable-bsf=chomp,extract_extradata,h264_mp4toannexb,setts \
+    --enable-filter=abuffer,abuffersink,aformat,aresample,atempo,buffer,buffersink,bwdif,color,ebur128,loudnorm,lutrgb,null,overlay,palettegen,scale,testsrc,vflip,volume \
     $CONFFLAGS_NVIDIA \
     $CONFFLAGS_RISCV \
     --prefix="$PYAV_LIBRARY_PREFIX" \
