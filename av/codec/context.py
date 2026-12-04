@@ -465,6 +465,8 @@ class CodecContext:
         if ret < 0:
             self.ptr.codec = codec
         err_check(ret, f'avcodec_open2("{codec.name}", {self.options})')
+        # Options an output container copied in from its own: it reports
+        # those itself, across all their users.
         shared = self._shared_options or ()
         warn_unused_options(
             f"The {codec.name} {'encoder' if self.is_encoder else 'decoder'}",
