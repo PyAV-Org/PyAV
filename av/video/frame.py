@@ -1010,8 +1010,9 @@ class VideoFrame(Frame):
 
         :param filepath: str | Path
         :param \\**options: Encoder options, e.g. ``pred="none"`` or
-            ``compression_level=1`` for PNG, ``qscale=2`` for JPG. Values are
-            coerced to ``str``. The PNG defaults favor file size over speed;
+            ``compression_level=1`` for PNG, ``qmin=10, qmax=10`` for a JPG
+            with a fixed quantizer (2 is the best quality, 31 the smallest
+            file). Values may be numbers or bools. The PNG defaults favor file size over speed;
             ``pred="none"`` is roughly 3x faster and 2x larger.
         """
         is_jpg: cython.bint
@@ -1033,7 +1034,7 @@ class VideoFrame(Frame):
             output_stream = output.add_stream(
                 encoder,
                 pix_fmt=pix_fmt,
-                options={k: str(v) for k, v in options.items()},
+                options=options,
             )
             output_stream.width = self.width
             output_stream.height = self.height
