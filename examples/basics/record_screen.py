@@ -4,7 +4,9 @@ av.logging.set_level(av.logging.VERBOSE)
 
 """
 This is written for MacOS. Other platforms will need a different file, format pair.
-You may need to change the file "1". Use this API to list all devices:
+Replace "1" with the AVFoundation video device index for your display.
+
+List the available devices with:
 
  av.enumerate_input_devices("avfoundation")
 
