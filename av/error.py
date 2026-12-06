@@ -207,8 +207,6 @@ def _extend_builtin(name, codes):
     globals()[name] = cls
     __all__.append(name)
 
-    return cls
-
 
 _extend_builtin("PermissionError", (errno.EACCES, errno.EPERM))
 _extend_builtin(
