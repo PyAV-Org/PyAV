@@ -86,6 +86,19 @@ class TestProperties:
         assert packet.size == 4
         assert not memoryview(packet).readonly
 
+    def test_init_again_with_buffer_view(self) -> None:
+        # Calling __init__ again frees the old data, which a view still uses.
+        packet = av.Packet(4)
+        view = memoryview(packet)
+        with pytest.raises(BufferError):
+            packet.__init__(b"abc")
+        assert packet.size == 4
+        view[:] = b"abcd"
+        view.release()
+
+        packet.__init__(b"xyz")
+        assert bytes(packet) == b"xyz"
+
     def test_str_input_is_utf8(self) -> None:
         assert bytes(av.Packet("né")) == "né".encode()
 
@@ -246,6 +259,34 @@ class TestPacketSideData:
                     return
 
         raise AssertionError("No packet with new_extradata side data found")
+
+    def test_move_with_buffer_view(self) -> None:
+        # Moving the side data hands it to the packet, which frees it with
+        # itself, so a view of it would outlive it.
+        ctx = av.CodecContext.create("mpeg4", "w")
+        ctx.width = ctx.height = 16
+        ctx.pix_fmt = "yuv420p"
+        ctx.time_base = fractions.Fraction(1, 25)
+        frame = av.VideoFrame(16, 16, "yuv420p")
+        frame.pts = 0
+        (pkt,) = ctx.encode(frame)
+        sdata = pkt.get_sidedata("quality_stats")
+        assert sdata
+
+        target = av.Packet(b"x")
+        view = memoryview(sdata)
+        with pytest.raises(BufferError):
+            target.set_sidedata(sdata, move=True)
+        assert sdata and not target.has_sidedata("quality_stats")
+
+        # Copying leaves the data with the side data object.
+        target.set_sidedata(sdata)
+        assert bytes(view) == bytes(target.get_sidedata("quality_stats"))
+        view.release()
+
+        target.set_sidedata(sdata, move=True)
+        assert not sdata
+        assert target.has_sidedata("quality_stats")
 
     def test_skip_samples_remux(self) -> None:
         # Source file has skip_end=706 on last packet. Setting to 0 should

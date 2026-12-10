@@ -80,6 +80,7 @@ Fixes:
 - ``VideoFrame.from_numpy_buffer()`` with ``yuv420p``, ``yuvj420p``, or ``nv12`` now gets the right height when it isn't a multiple of 4.
 - ``container.streams.best()`` raises an error on a closed container instead of segfaulting.
 - ``OutputContainer.add_attachment()`` now pads its data with the zeroed bytes FFmpeg requires after it.
+- Calling ``Packet.__init__()`` again, or moving side data with ``Packet.set_sidedata(..., move=True)``, now raises ``BufferError`` while a ``memoryview`` of the data exists, instead of freeing the data under it. By :gh-user:`marco8154`.
 
 v19.0.2
 -------
