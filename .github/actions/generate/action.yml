@@ -1,0 +1,29 @@
+name: Generate Cython sources
+description: Build NimToCy and generate the Cython sources in generated/ from the .nim ones.
+runs:
+  using: composite
+  steps:
+    - name: Nim
+      uses: jiro4989/setup-nim-action@v2
+      with:
+        nim-version: "stable"
+        repo-token: ${{ github.token }}
+    - name: NimToCy
+      shell: bash
+      env:
+        # PyAV-Org/NimToCy master, pinned so a NimToCy change can't change a
+        # build without a commit here.
+        NIMTOCY_REF: 616b5b8b7f54ff4b93b92e061602c00a78782c98ce6ae30718317199e83e66a4
+      run: |
+        src="$RUNNER_TEMP/nimtocy"
+        git clone --quiet https://github.com/PyAV-Org/NimToCy.git "$src"
+        git -C "$src" checkout --quiet "$NIMTOCY_REF"
+        # NimToCy imports the compiler's parser; a Nim install without its
+        # vendored dist/ sources needs the nim package from nimble.
+        nim_root="$(dirname "$(dirname "$(command -v nim)")")"
+        [ -d "$nim_root/dist/checksums" ] || nimble install -y nim
+        (cd "$src" && nimble build -y)
+        echo "NIMTOCY=$src/nimtocy" >> "$GITHUB_ENV"
+    - name: Generate
+      shell: bash
+      run: scripts/nimtocy.sh

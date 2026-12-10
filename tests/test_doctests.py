@@ -6,6 +6,7 @@ import unittest
 from unittest import TestCase
 
 import av
+import av._bundle
 import av.datasets
 
 VIDEO_PATH = av.datasets.curated("pexels/time-lapse-video-of-night-sky-857195.mp4")
@@ -49,7 +50,12 @@ def register_doctests(mod: str | types.ModuleType) -> None:
     globals()[cls_name] = cls
 
 
+# The compiled modules have no file in the package (their sources are
+# generated elsewhere, see scripts/nimtocy.sh): the bundle lists them.
+module_names = set(av._bundle.names())
 for importer, mod_name, ispkg in pkgutil.walk_packages(
     path=av.__path__, prefix=av.__name__ + ".", onerror=lambda x: None
 ):
+    module_names.add(mod_name)
+for mod_name in sorted(module_names):
     register_doctests(mod_name)

@@ -1,0 +1,23 @@
+from av/buffer import Buffer
+from av/frame import Frame
+export Buffer, Frame
+
+type Plane* = ref object of Buffer
+  ## Base class for audio and video planes.
+  ##
+  ## See also :class:`~av.audio.plane.AudioPlane` and :class:`~av.video.plane.VideoPlane`.
+  frame*: Frame
+  index*: cint
+
+proc `=cinit`(self: Plane; frame: Frame; index: cint) =
+  self.frame = frame
+  self.index = index
+
+proc `=repr`(self: Plane): PyStr =
+  &"<av.{self.className} {self.buffer_size} bytes; buffer_ptr=0x{self.buffer_ptr:x}; at 0x{builtins.id(self):x}>"
+
+method bufExported(self: Plane; delta: cint) =
+  self.frame.exports += delta   # the frame's data must stay put meanwhile
+
+method bufPtr(self: Plane): pointer =
+  self.frame.raw.extended_data[self.index]

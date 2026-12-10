@@ -12,6 +12,7 @@ from Cython.Build import cythonize
 from Cython.Compiler.AutoDocTransforms import EmbedSignature
 from setuptools import Extension, find_packages, setup
 from setuptools.command.build_ext import build_ext
+from setuptools.command.build_py import build_py
 
 FFMPEG_LIBRARIES = [
     "avformat",
@@ -142,6 +143,9 @@ else:
     }
 
 IMPORT_NAME = "av"
+# The Cython sources, generated from the .nim ones by scripts/nimtocy.sh:
+# GENERATED_DIR/av/**/*.py + .pxd and GENERATED_DIR/include/*.pxd.
+GENERATED_DIR = "generated"
 SHARED_MODULE_NAME = f"{IMPORT_NAME}._cyutil"
 BUNDLE_NAME = f"{IMPORT_NAME}._bundle"
 
@@ -167,8 +171,6 @@ def make_extension(name, sources, extra_include_dirs=()):
     )
 
 
-LOUDNORM_SOURCE = os.path.join(IMPORT_NAME, "filter", "loudnorm.py")
-
 extensions = [
     Extension(
         SHARED_MODULE_NAME,
@@ -176,27 +178,19 @@ extensions = [
         define_macros=define_macros,
         py_limited_api=py_limited_api,
     ),
-    make_extension(
-        f"{IMPORT_NAME}.filter.loudnorm",
-        [LOUDNORM_SOURCE, os.path.join(IMPORT_NAME, "filter", "loudnorm_impl.c")],
-        [os.path.join(IMPORT_NAME, "filter")],
-    ),
 ]
 
-for dirname, dirnames, filenames in os.walk(IMPORT_NAME):
+if not os.path.isdir(os.path.join(GENERATED_DIR, IMPORT_NAME)):
+    print(f"{GENERATED_DIR}/ is missing: run scripts/nimtocy.sh (or `make nim`)")
+    exit(1)
+
+for dirname, dirnames, filenames in os.walk(os.path.join(GENERATED_DIR, IMPORT_NAME)):
     for filename in filenames:
-        if filename.startswith("."):
-            continue
-        if filename in {"__init__.py", "__main__.py", "about.py", "datasets.py"}:
-            continue
         if os.path.splitext(filename)[1] not in {".pyx", ".py"}:
             continue
 
         pyx_path = os.path.join(dirname, filename)
-        if pyx_path == LOUDNORM_SOURCE:
-            continue
-
-        base = os.path.splitext(pyx_path)[0]
+        base = os.path.relpath(os.path.splitext(pyx_path)[0], GENERATED_DIR)
 
         # Need to be a little careful because Windows will accept / or \
         # (where os.sep will be \ on Windows).
@@ -210,7 +204,7 @@ ext_modules = cythonize(
     extensions,
     compiler_directives=compiler_directives,
     build_dir="src",
-    include_path=["include"],
+    include_path=[os.path.join(GENERATED_DIR, "include"), GENERATED_DIR],
     shared_utility_qualified_name=SHARED_MODULE_NAME,
 )
 
@@ -338,13 +332,8 @@ def make_bundle(modules):
     # each source is compiled with its own renamed to the full path.
     bundle.init_renames = {}
     for ext in modules:
-        # The Cython-generated source comes first; any after it are plain C
-        # helpers (av.filter.loudnorm's loudnorm_impl.c) linked in as they are.
-        source_path, *extra_sources = ext.sources
-        bundle.sources += [source_path, *extra_sources]
-        for include_dir in ext.include_dirs:
-            if include_dir not in bundle.include_dirs:
-                bundle.include_dirs.append(include_dir)
+        (source_path,) = ext.sources
+        bundle.sources.append(source_path)
         leaf = ext.name.rpartition(".")[2]
         bundle.init_renames[source_path] = ("PyInit_" + leaf, init_symbol(ext.name))
     return bundle
@@ -409,10 +398,29 @@ package_data = {
     ".".join(pckg.parts): ["*.pxd", "*.pyi", "*.typed"] for pckg in package_folders
 }
 
+
+class build_py_generated(build_py):
+    """Also installs the generated .pxd files, which live outside the package
+    (in GENERATED_DIR), so that other projects can cimport av."""
+
+    def run(self):
+        super().run()
+        top = os.path.join(GENERATED_DIR, IMPORT_NAME)
+        for dirname, dirnames, filenames in os.walk(top):
+            for filename in filenames:
+                if filename.endswith(".pxd"):
+                    source = os.path.join(dirname, filename)
+                    target = os.path.join(
+                        self.build_lib, os.path.relpath(source, GENERATED_DIR)
+                    )
+                    self.mkpath(os.path.dirname(target))
+                    self.copy_file(source, target)
+
+
 setup(
     packages=find_packages(include=[f"{IMPORT_NAME}*"]),
     package_data=package_data,
     ext_modules=ext_modules,
-    cmdclass={"build_ext": build_bundle},
+    cmdclass={"build_ext": build_bundle, "build_py": build_py_generated},
     options=options,
 )

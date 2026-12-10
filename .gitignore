@@ -25,6 +25,7 @@
 /av/**/*.pdb
 /av/**/*.pyd
 /build
+/generated
 /dist
 /docs/_build
 /ipch

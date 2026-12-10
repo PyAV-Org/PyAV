@@ -4,10 +4,26 @@ on:
     types: [published]
   workflow_dispatch:
 jobs:
-  package-source:
+  generate:
+    name: Generate Cython sources
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/generate
+      - uses: actions/upload-artifact@v6
+        with:
+          name: generated
+          path: generated/
+
+  package-source:
+    runs-on: ubuntu-24.04
+    needs: generate
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: generated
+          path: generated/
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           activate-environment: true
@@ -25,6 +41,7 @@ jobs:
 
   package-wheel:
     runs-on: ${{ matrix.os }}
+    needs: generate
     # riscv64 is best-effort: a failure there must not hold back the release.
     continue-on-error: ${{ matrix.arch == 'riscv64' }}
     strategy:
@@ -62,6 +79,10 @@ jobs:
           else
             echo "MACOSX_DEPLOYMENT_TARGET=14.0" >> $GITHUB_ENV
           fi
+      - uses: actions/download-artifact@v7
+        with:
+          name: generated
+          path: generated/
       - name: Build wheels
         env:
           CIBW_ARCHS: ${{ matrix.arch }}
@@ -99,8 +120,13 @@ jobs:
   # target uses its own driver (scripts/build-armv7l-cross.sh).
   package-wheel-armv7l:
     runs-on: ubuntu-24.04
+    needs: generate
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: generated
+          path: generated/
       - name: Set up uv
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
       - name: Install build tooling

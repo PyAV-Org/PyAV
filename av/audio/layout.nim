@@ -1,0 +1,77 @@
+import libav as lib
+from av/error import err_check
+from cpython/bytes import PyBytes_FromStringAndSize
+
+type AudioChannel {.pyclass.} = ref object
+  name: PyStr
+  description: PyStr
+
+proc `=repr`(self: AudioChannel): PyStr =
+  &"<av.AudioChannel '{self.name}' ({self.description})>"
+
+proc `=eq`(self: AudioChannel; other: auto): PyObject =
+  ## Two channels are equal when their name and description are.
+  ##
+  ## Channels are built on access rather than cached, so this compares what
+  ## they describe rather than the objects.
+  if not (other of AudioChannel):
+    return NotImplemented
+  self.name == other.name and self.description == other.description
+
+proc `=hash`(self: AudioChannel): PyObject =
+  hash((self.name, self.description))
+
+var cinitBypassSentinel: PyObject = PyObject()
+proc get_audio_layout*(c_layout: lib.AVChannelLayout): AudioLayout =
+  ## Get an AudioLayout from Cython land.
+  result = AudioLayout(cinitBypassSentinel)
+  err_check(lib.av_channel_layout_copy(addr result.layout, addr c_layout))
+
+type AudioLayout* {.final.} = ref object of RootObj
+  layout*: lib.AVChannelLayout
+
+proc `=destroy`(self: AudioLayout) =
+  lib.av_channel_layout_uninit(addr self.layout)
+
+proc `=cinit`(self: AudioLayout; layout: auto) =
+  if layout is cinitBypassSentinel:
+    return
+  if builtins.type(layout) is PyStr:
+    let ret = lib.av_channel_layout_from_string(addr self.layout, layout)
+    if ret != 0:
+      raise ValueError(&"Invalid layout: {layout}")
+  elif layout of AudioLayout:
+    err_check(lib.av_channel_layout_copy(addr self.layout, addr cast[AudioLayout](layout).layout))
+  else:
+    raise TypeError(&"layout must be of type: string | av.AudioLayout, got {builtins.type(layout)}")
+
+proc `=repr`(self: AudioLayout): PyStr =
+  &"<av.{self.className} {self.name!r}>"
+
+proc `=eq`(self: AudioLayout; other: auto): bool =
+  if not (other of AudioLayout):
+    return false
+  var cOther: lib.AVChannelLayout = cast[AudioLayout](other).layout
+  lib.av_channel_layout_compare(addr self.layout, addr cOther) == 0
+
+proc nb_channels(self: AudioLayout): cint {.def, property.} =
+  self.layout.nb_channels
+
+proc channels(self: AudioLayout): PyTuple {.def, property.} =
+  var buf: array[16, cchar]
+  var buf2: array[128, cchar]
+  let results: PyListOf[AudioChannel] = []
+  for index in 0 ..< self.layout.nb_channels:
+    let size = lib.av_channel_name(buf, sizeof(buf), lib.av_channel_layout_channel_from_index(addr self.layout, index))
+    let size2 = lib.av_channel_description(buf2, sizeof(buf2), lib.av_channel_layout_channel_from_index(addr self.layout, index))
+    results.append(AudioChannel(PyBytes_FromStringAndSize(buf, size - 1).decode("utf-8"), PyBytes_FromStringAndSize(buf2, size2 - 1).decode("utf-8")))
+  PyTuple(results)
+
+proc name(self: AudioLayout): PyStr {.def, property.} =
+  ## The canonical name of the audio layout.
+  var layoutName: array[129, cchar]
+  let ret = lib.av_channel_layout_describe(addr self.layout, layoutName, sizeof(layoutName))
+  if ret < 0:
+    raise RuntimeError(&"Failed to get layout name: {ret}")
+
+  layoutName
