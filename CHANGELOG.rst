@@ -74,6 +74,7 @@ Fixes:
 - ``VideoFrame.reformat()`` no longer changes a ``bt470bg`` frame's colorspace to ``smpte170m`` when ``dst_colorspace`` isn't given.
 - ``HWAccel`` now raises ``ValueError`` for an unknown device type name instead of falling back to the codec's first hardware config.
 - ``frame.side_data.get()`` and ``in`` no longer raise ``IndexError`` for an out-of-range integer key.
+- Side data taken from a frame, such as ``MotionVectors``, stays valid after ``Frame.make_writable()`` copies the frame, instead of reading freed memory. By :gh-user:`marco8154` in (:pr:`2553`).
 - ``CodecContext.codec_tag`` no longer raises ``UnicodeDecodeError`` for a tag that isn't ASCII, such as AAC in WAV; it now reads and sets each byte as one Latin-1 character.
 - A failed ``VideoFrame.reformat()`` no longer leaves the source frame's ``color_trc`` and ``color_primaries`` changed to unspecified.
 - Setting ``CodecContext.extradata`` or ``SubtitleCodecContext.subtitle_header`` now zeroes the padding FFmpeg reads past the data, so an ASS header no longer reads past the end of its buffer.

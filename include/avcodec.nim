@@ -348,6 +348,7 @@ type AVFrameSideData* {.importc: "struct AVFrameSideData".} = object
   data*: ptr uint8
   size*: csize_t
   metadata*: ptr AVDictionary
+  buf*: ptr AVBufferRef
 
 type AVFrame* {.importc: "struct AVFrame".} = object
   data*: array[8, ptr uint8]

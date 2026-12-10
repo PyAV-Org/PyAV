@@ -380,6 +380,40 @@ class TestDecode(TestCase):
                 side_data[99]
             return
 
+    def test_side_data_outlives_make_writable(self) -> None:
+        # Making a frame writable replaces its side data entries, which the
+        # SideData objects taken from it must not point into.
+        enc = av.CodecContext.create("mpeg4", "w")
+        enc.width, enc.height, enc.pix_fmt = 64, 64, "yuv420p"
+        enc.time_base = Fraction(1, 25)
+        packets: list[av.Packet[av.stream.Stream]] = []
+        for i in range(4):
+            frame = av.VideoFrame.from_ndarray(
+                np.roll(np.arange(64 * 64, dtype=np.uint8).reshape(64, 64), 4 * i, 1),
+                format="gray",
+            ).reformat(format="yuv420p")
+            frame.pts = i
+            packets += enc.encode(frame)
+        packets += enc.encode(None)
+
+        dec = av.CodecContext.create("mpeg4", "r")
+        dec.options = {"flags2": "+export_mvs"}
+        # The decoder keeps a reference to its last frame, so making that one
+        # writable copies it.
+        for packet in packets:
+            frames = dec.decode(packet)
+            if frames and frames[0].side_data.get("MOTION_VECTORS"):
+                break
+        frame = frames[0]
+        vectors = cast(MotionVectors, frame.side_data.get("MOTION_VECTORS"))
+        before = (vectors.type, bytes(vectors), vectors.to_ndarray().tolist())
+
+        frame.make_writable()
+        del frames, packets
+        gc.collect()
+        _reuse = [bytearray(len(before[1])) for _ in range(1000)]  # the freed memory
+        assert (vectors.type, bytes(vectors), vectors.to_ndarray().tolist()) == before
+
     def test_side_data_type_unknown(self) -> None:
         """A type only a newer FFmpeg names must not take Type() down."""
         unknown = Type(1 << 20)
