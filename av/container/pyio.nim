@@ -1,13 +1,14 @@
 import libav as lib
 from av/error import stash_exception
-from cpython/`ref` import Py_DECREF, Py_INCREF
 from libc/string import memcpy
 
 # type: ignore
 type Buf = ptr uint8
 type BufC = ptr Const[uint8]
 let seek_func_t = cython.typedef("int64_t (*seek_func_t)(void *opaque, int64_t offset, int whence) noexcept nogil")
-type PyIOFile* {.final.} = ref object of RootObj
+# noGcClear: a held file's AVIOContext must outlive the container's
+# context, so the GC can't clear `heldNext` out from under it.
+type PyIOFile* {.final, noGcClear.} = ref object of RootObj
   file* {.readonly.}: PyObject
   fread: PyObject
   fwrite: PyObject
@@ -18,7 +19,10 @@ type PyIOFile* {.final.} = ref object of RootObj
   buffer: ptr cuchar
   pos: int64
   pos_is_valid: bool
-  heldByFFmpeg: bool   ## made by io_open: see `holdForFFmpeg`
+  heldByFFmpeg*: bool   ## made by io_open, and not yet closed
+  heldNext*: PyIOFile
+    ## The next file io_open made for the same container: see
+    ## `Container.heldFiles`.
 
 proc `=cinit`(self: PyIOFile; file, buffer_size: auto; writeable: auto = nil) =
   var writeable = writeable
@@ -162,14 +166,6 @@ proc pyio_close_custom_gil*(pb: ptr lib.AVIOContext): cint {.raises: [].} =
   except Exception:
     return stash_exception()
 
-proc holdForFFmpeg*(self: PyIOFile) =
-  ## For a file io_open made: FFmpeg holds a reference to it (and so to its
-  ## AVIOContext) until io_close (`closeHeld`). The GC can't see that
-  ## reference, so it neither frees nor clears the file while FFmpeg may
-  ## still use it, even when the container's `open_files` is collected.
-  self.heldByFFmpeg = true
-  Py_INCREF(self)
-
 proc heldPyIO*(pb: ptr lib.AVIOContext): PyIOFile =
   ## The file io_open made `pb` for, or nil (a context FFmpeg made). This
   ## doesn't depend on `open_files`, which the GC may have emptied.
@@ -177,10 +173,3 @@ proc heldPyIO*(pb: ptr lib.AVIOContext): PyIOFile =
     let file = cast[PyIOFile](pb.opaque)
     if file.heldByFFmpeg: return file
   nil
-
-proc closeHeld*(file: PyIOFile; pb: ptr lib.AVIOContext): cint {.raises: [].} =
-  ## Closes a file io_open made and drops FFmpeg's reference to it, which
-  ## may free it, and `pb` with it.
-  result = pyio_close_custom_gil(pb)
-  file.heldByFFmpeg = false
-  Py_DECREF(file)
