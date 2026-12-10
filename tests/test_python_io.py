@@ -280,6 +280,8 @@ class TestPythonIO(TestCase):
         assert all(f.closed for f in files)
 
     def test_file_container_collected_by_gc(self) -> None:
+        # Collecting a container opened on a Python file must not free the
+        # file's AVIOContext before the container is done with it.
         with open(fate_suite("h264/interlaced_crop.mp4"), "rb") as fh:
             buf = BytesIO(fh.read())
 

@@ -5,13 +5,19 @@ PYAV_PYTHON ?= python
 PYAV_PIP ?= uv pip
 PYTHON := $(PYAV_PYTHON)
 PIP := $(PYAV_PIP)
+NIMTOCY ?= nimtocy
 
 
-.PHONY: default build clean fate-suite lint test pxdpad pxdpad-build
+.PHONY: default build nim clean fate-suite lint test
 
 default: build
 
-build:
+# The Cython sources are generated from the .nim files (av/**/*.nim,
+# include/*.nim) into generated/, which setup.py compiles.
+nim:
+	NIMTOCY=$(NIMTOCY) scripts/nimtocy.sh
+
+build: nim
 	$(PIP) install -U --pre cython setuptools
 	CFLAGS=$(CFLAGS) LDFLAGS=$(LDFLAGS) $(PYTHON) setup.py build_ext --inplace --debug
 
@@ -20,6 +26,7 @@ clean:
 	- rm -rf build
 	- rm -rf sandbox
 	- rm -rf src
+	- rm -rf generated
 	- make -C docs clean
 
 fate-suite:
@@ -32,13 +39,6 @@ lint:
 	ruff format --check av examples tests setup.py
 	isort --check-only --diff av examples tests
 	mypy av tests
-	$(PYTHON) scripts/check-pxd-comments.py av include
-
-pxdpad-build:
-	nim c -d:danger --hints:off -o:tools/pxdpad/bin/pxdpad tools/pxdpad/src/main.nim
-
-pxdpad: pxdpad-build
-	tools/pxdpad/bin/pxdpad av include
 
 test:
 	$(PIP) install --only-binary numpy,pillow --group test

@@ -1,0 +1,1461 @@
+import libav as lib
+from libc/stdint import uintptr_t
+from av/frame import Frame
+from av/video/format import VideoFormat, get_pix_fmt, get_video_format
+from av/video/reformatter import VideoReformatter
+import py/sys
+import py/threading
+from py/`enum` import IntEnum
+from av/dictionary import Dictionary
+from av/error import err_check
+from av/sidedata/sidedata import get_display_rotation
+from av/utils import check_ndarray
+from av/video/plane import DLManagedTensor, VideoPlane, kCPU, kCuda
+from cpython/exc import PyErr_Clear
+from cpython/pycapsule import PyCapsule_GetPointer, PyCapsule_IsValid, PyCapsule_SetName
+from cpython/`ref` import Py_DECREF, Py_INCREF
+from hwcontext_cuda import AVCUDADeviceContext, CUstream
+from libc/stddef import ptrdiff_t
+export uintptr_t, Frame, VideoFormat, VideoReformatter
+
+# Holds the VideoReformatter shared by all frames converted on this thread.
+let `_ thread_local` = threading.local()
+proc cudaDeviceCtxFree(device_ctx: ptr lib.AVHWDeviceContext) {.nogil, raises: [].} =
+  var ownerRef: ptr lib.AVBufferRef = cast[ptr lib.AVBufferRef](device_ctx.user_opaque)
+  lib.av_buffer_unref(addr ownerRef)
+  device_ctx.user_opaque = nil
+
+type `_ CachedFrames` {.final.} = ref object of RootObj
+  ## A frames context in CudaContext's cache, freed with this object: so
+  ## however the GC empties the cache, nothing leaks, without a `__del__`
+  ## (which Cython drops from limited-API builds before Python 3.15).
+  raw: ptr lib.AVBufferRef
+
+proc `=destroy`(self: `_ CachedFrames`) =
+  lib.av_buffer_unref(addr self.raw)
+
+type CudaContext* {.final.} = ref object of RootObj
+  ## A reusable FFmpeg CUDA context for frames imported with DLPack.
+  ##
+  ## :param int device_id: CUDA device ordinal.
+  ## :param bool primary_ctx: Retain the device's primary CUDA context.
+  ## :param bool current_ctx: Wrap the CUDA context current on the calling thread
+  ##     when this object is first used. This is mutually exclusive with
+  ##     ``primary_ctx``.
+  ## :param int cuda_stream: Optional raw ``CUstream`` pointer for FFmpeg CUDA
+  ##     operations, including NVENC input and output. The caller owns the
+  ##     stream and must keep it alive as long as this context can be used.
+  ##     Nonzero stream pointers are currently supported only for logical CUDA
+  ##     device 0. To use another physical GPU, expose it as logical device 0
+  ##     via ``CUDA_VISIBLE_DEVICES``.
+  device_id* {.readonly.}: cint
+  primary_ctx* {.readonly.}: bool
+  current_ctx* {.readonly.}: bool
+  cuda_stream* {.readonly.}: uintptr_t
+  deviceRef: ptr lib.AVBufferRef
+  framesCache: PyDict
+
+proc `=cinit`(self: CudaContext; device_id: cint = 0; primary_ctx: bool = true; current_ctx: bool = false; cuda_stream: PyObject = nil) =
+  self.device_id = device_id
+  self.primary_ctx = primary_ctx
+  self.current_ctx = current_ctx
+  self.cuda_stream = 0
+  self.deviceRef = nil
+  self.framesCache = {:}
+  if primary_ctx and current_ctx:
+    raise ValueError("primary_ctx and current_ctx are mutually exclusive")
+
+  if cuda_stream != nil:
+    if not (cuda_stream of PyInt):
+      raise TypeError("cuda_stream must be an integer or None")
+
+    if cuda_stream < 0:
+      raise ValueError("cuda_stream must be non-negative")
+
+    self.cuda_stream = cast[uintptr_t](cuda_stream)
+  if self.cuda_stream != 0 and self.device_id != 0:
+    raise ValueError("cuda_stream currently requires device_id 0; expose the desired physical GPU as logical device 0 via CUDA_VISIBLE_DEVICES")
+
+proc `=destroy`(self: CudaContext) =
+  # (The frames contexts in `framesCache` free themselves.)
+  var `ref` = self.deviceRef
+  if `ref` != nil:
+    lib.av_buffer_unref(addr `ref`)
+    self.deviceRef = nil
+
+proc getDeviceRef(self: CudaContext): ptr lib.AVBufferRef =
+  result = self.deviceRef
+  var ownerRef: ptr lib.AVBufferRef
+  if result != nil:
+    return
+  ownerRef = nil
+  let device_bytes = (&"{self.device_id}").encode()
+  let cDevice: ptr cchar = device_bytes
+  let options_dict = {"primary_ctx": (if self.primary_ctx: "1" else: "0")}
+  if self.current_ctx:
+    options_dict["current_ctx"] = "1"
+  let options = Dictionary(options_dict)
+  var ret: cint
+  releaseGil:
+    ret = lib.av_hwdevice_ctx_create(addr ownerRef, lib.AV_HWDEVICE_TYPE_CUDA, cDevice, options.raw, 0)
+
+  err_check(ret)
+  if self.cuda_stream == 0:
+    self.deviceRef = ownerRef
+    return ownerRef
+  result = lib.av_hwdevice_ctx_alloc(lib.AV_HWDEVICE_TYPE_CUDA)
+  if result == nil:
+    lib.av_buffer_unref(addr ownerRef)
+    raise MemoryError("av_hwdevice_ctx_alloc() failed")
+
+  try:
+    let ownerDeviceCtx = cast[ptr lib.AVHWDeviceContext](ownerRef.data)
+    let ownerCudaCtx = cast[ptr AVCUDADeviceContext](ownerDeviceCtx.hwctx)
+    let deviceCtx = cast[ptr lib.AVHWDeviceContext](result.data)
+    let cudaCtx = cast[ptr AVCUDADeviceContext](deviceCtx.hwctx)
+    cudaCtx.cuda_ctx = ownerCudaCtx.cuda_ctx
+    cudaCtx.stream = cast[CUstream](self.cuda_stream)
+    deviceCtx.free = cudaDeviceCtxFree
+    deviceCtx.user_opaque = cast[pointer](ownerRef)
+    ownerRef = nil
+    err_check(lib.av_hwdevice_ctx_init(result))
+  except Exception:
+    lib.av_buffer_unref(addr result)
+    lib.av_buffer_unref(addr ownerRef)
+    raise
+
+  self.deviceRef = result
+
+proc get_frames_ctx(self: CudaContext; sw_fmt: lib.AVPixelFormat; width, height: cint): ptr lib.AVBufferRef =
+  let key = (PyInt(sw_fmt), PyInt(width), PyInt(height))
+  let cached = self.framesCache.get(key)
+  var cachedRef: ptr lib.AVBufferRef
+  var ret: cint
+  if cached != nil:
+    cachedRef = cast[`_ CachedFrames`](cached).raw
+    result = lib.av_buffer_ref(cachedRef)
+    if result == nil:
+      raise MemoryError("av_buffer_ref() failed")
+
+    return
+  var framesRef: ptr lib.AVBufferRef = lib.av_hwframe_ctx_alloc(self.getDeviceRef())
+  if framesRef == nil:
+    raise MemoryError("av_hwframe_ctx_alloc() failed")
+
+  try:
+    let framesCtx = cast[ptr lib.AVHWFramesContext](framesRef.data)
+    framesCtx.format = get_pix_fmt(b"cuda")
+    framesCtx.sw_format = sw_fmt
+    framesCtx.width = PyInt(width)
+    framesCtx.height = PyInt(height)
+    releaseGil:
+      ret = lib.av_hwframe_ctx_init(framesRef)
+
+    err_check(ret)
+  except Exception:
+    lib.av_buffer_unref(addr framesRef)
+    raise
+
+  let entry = `_ CachedFrames`()
+  entry.raw = framesRef   # the cache's reference: freed with `entry`
+  self.framesCache[key] = entry
+  result = lib.av_buffer_ref(framesRef)
+  if result == nil:
+    raise MemoryError("av_buffer_ref() failed")
+
+proc consumeDlpack(obj, stream: PyObject): ptr DLManagedTensor =
+  var capsule: PyObject
+  if hasattr(obj, "__dlpack__"):
+    capsule = (if stream == nil: obj.`=dlpack`() else: obj.`=dlpack`(stream = stream))
+  else:
+    capsule = obj
+  if not PyCapsule_IsValid(capsule, b"dltensor"):
+    PyErr_Clear()
+    raise TypeError("expected a DLPack capsule or an object implementing __dlpack__")
+
+  result = cast[ptr DLManagedTensor](PyCapsule_GetPointer(capsule, b"dltensor"))
+  if result == nil:
+    raise ValueError("PyCapsule_GetPointer returned NULL")
+
+  if PyCapsule_SetName(capsule, b"used_dltensor") != 0:
+    raise RuntimeError("PyCapsule_SetName failed")
+
+proc dlpackAvbufferFree(opaque: pointer; data: ptr uint8) {.nogil, raises: [].} =
+  let managed = cast[ptr DLManagedTensor](opaque)
+  if managed != nil and managed.deleter != nil:   # DLPack allows no deleter
+    managed.deleter(managed)
+
+proc numpyAvbufferFree(opaque: pointer; data: ptr uint8) {.nogil, raises: [].} =
+  if opaque != nil:
+    acquireGil:
+      Py_DECREF(cast[PyObject](opaque))
+
+var cinitBypassSentinel: PyObject = PyObject()
+# `pix_fmt`s supported by Frame.to_ndarray() and Frame.from_ndarray()
+let supported_np_pix_fmts = {"abgr", "argb", "bayer_bggr16be", "bayer_bggr16le", "bayer_bggr8", "bayer_gbrg16be", "bayer_gbrg16le", "bayer_gbrg8", "bayer_grbg16be", "bayer_grbg16le", "bayer_grbg8", "bayer_rggb16be", "bayer_rggb16le", "bayer_rggb8", "bgr24", "bgr48be", "bgr48le", "bgr8", "bgra", "bgra64be", "bgra64le", "gbrap", "gbrap10be", "gbrap10le", "gbrap12be", "gbrap12le", "gbrap14be", "gbrap14le", "gbrap16be", "gbrap16le", "gbrapf32be", "gbrapf32le", "gbrp", "gbrp10be", "gbrp10le", "gbrp12be", "gbrp12le", "gbrp14be", "gbrp14le", "gbrp16be", "gbrp16le", "gbrp9be", "gbrp9le", "gbrpf32be", "gbrpf32le", "gray", "gray10be", "gray10le", "gray12be", "gray12le", "gray14be", "gray14le", "gray16be", "gray16le", "gray8", "gray9be", "gray9le", "grayf32be", "grayf32le", "nv12", "pal8", "rgb24", "rgb48be", "rgb48le", "rgb8", "rgba", "rgba64be", "rgba64le", "rgbaf16be", "rgbaf16le", "rgbaf32be", "rgbaf32le", "rgbf32be", "rgbf32le", "yuv420p", "yuv420p10le", "yuv422p", "yuv422p10le", "yuv444p", "yuv444p16be", "yuv444p16le", "yuva444p16be", "yuva444p16le", "yuvj420p", "yuvj444p", "yuyv422"}
+# Mapping from format name to (itemsize, dtype) for formats where planes
+# are simply concatenated into shape (height, width, channels).
+var npPixFmtDtypes: PyDictOf[PyStr, (cuint, PyStr)] = {"abgr": (4, "uint8"), "argb": (4, "uint8"), "bayer_bggr8": (1, "uint8"), "bayer_gbrg8": (1, "uint8"), "bayer_grbg8": (1, "uint8"), "bayer_rggb8": (1, "uint8"), "bayer_bggr16le": (2, "uint16"), "bayer_bggr16be": (2, "uint16"), "bayer_gbrg16le": (2, "uint16"), "bayer_gbrg16be": (2, "uint16"), "bayer_grbg16le": (2, "uint16"), "bayer_grbg16be": (2, "uint16"), "bayer_rggb16le": (2, "uint16"), "bayer_rggb16be": (2, "uint16"), "bgr24": (3, "uint8"), "bgr48be": (6, "uint16"), "bgr48le": (6, "uint16"), "bgr8": (1, "uint8"), "bgra": (4, "uint8"), "bgra64be": (8, "uint16"), "bgra64le": (8, "uint16"), "gbrap": (1, "uint8"), "gbrap10be": (2, "uint16"), "gbrap10le": (2, "uint16"), "gbrap12be": (2, "uint16"), "gbrap12le": (2, "uint16"), "gbrap14be": (2, "uint16"), "gbrap14le": (2, "uint16"), "gbrap16be": (2, "uint16"), "gbrap16le": (2, "uint16"), "gbrapf32be": (4, "float32"), "gbrapf32le": (4, "float32"), "gbrp": (1, "uint8"), "gbrp10be": (2, "uint16"), "gbrp10le": (2, "uint16"), "gbrp12be": (2, "uint16"), "gbrp12le": (2, "uint16"), "gbrp14be": (2, "uint16"), "gbrp14le": (2, "uint16"), "gbrp16be": (2, "uint16"), "gbrp16le": (2, "uint16"), "gbrp9be": (2, "uint16"), "gbrp9le": (2, "uint16"), "gbrpf32be": (4, "float32"), "gbrpf32le": (4, "float32"), "gray": (1, "uint8"), "gray10be": (2, "uint16"), "gray10le": (2, "uint16"), "gray12be": (2, "uint16"), "gray12le": (2, "uint16"), "gray14be": (2, "uint16"), "gray14le": (2, "uint16"), "gray16be": (2, "uint16"), "gray16le": (2, "uint16"), "gray8": (1, "uint8"), "gray9be": (2, "uint16"), "gray9le": (2, "uint16"), "grayf32be": (4, "float32"), "grayf32le": (4, "float32"), "rgb24": (3, "uint8"), "rgb48be": (6, "uint16"), "rgb48le": (6, "uint16"), "rgb8": (1, "uint8"), "rgba": (4, "uint8"), "rgba64be": (8, "uint16"), "rgba64le": (8, "uint16"), "rgbaf16be": (8, "float16"), "rgbaf16le": (8, "float16"), "rgbaf32be": (16, "float32"), "rgbaf32le": (16, "float32"), "rgbf32be": (12, "float32"), "rgbf32le": (12, "float32"), "yuv444p": (1, "uint8"), "yuv444p16be": (2, "uint16"), "yuv444p16le": (2, "uint16"), "yuva444p16be": (2, "uint16"), "yuva444p16le": (2, "uint16"), "yuvj444p": (1, "uint8"), "yuyv422": (2, "uint8")}
+proc alloc_video_frame*(): VideoFrame =
+  ## Get a mostly uninitialized VideoFrame.
+  ##
+  ## You MUST call VideoFrame._init(...) or VideoFrame.initUserAttributes()
+  ## before exposing to the user.
+  VideoFrame(cinitBypassSentinel)
+
+proc `_ check_crop`(value, other, size, names: auto): PyObject {.def.} =
+  var value = value
+  # Mirror av_frame_apply_cropping(): the two crops on an axis must leave at
+  # least one pixel. Some hardware filters read these fields unchecked.
+  value = PyInt(value)
+  if value < 0:
+    raise ValueError(&"{names[0]} must not be negative")
+
+  if value and value + other >= size:
+    raise ValueError(&"{names[0]} + {names[1]} must be less than the frame {names[2]} ({size}), got {value} + {other}")
+
+  value
+
+type PictureType {.pyclass.} = ref object of IntEnum
+  NONE = lib.AV_PICTURE_TYPE_NONE  # Undefined
+  I = lib.AV_PICTURE_TYPE_I  # Intra
+  P = lib.AV_PICTURE_TYPE_P  # Predicted
+  B = lib.AV_PICTURE_TYPE_B  # Bi-directional predicted
+  S = lib.AV_PICTURE_TYPE_S  # S(GMC)-VOP MPEG-4
+  SI = lib.AV_PICTURE_TYPE_SI  # Switching intra
+  SP = lib.AV_PICTURE_TYPE_SP  # Switching predicted
+  BI = lib.AV_PICTURE_TYPE_BI  # BI type
+
+var isBigEndian: bool = sys.byteorder == "big"
+proc byteswap_array(array: auto; big_endian: bool): PyObject {.inline.} =
+  if isBigEndian != big_endian: array.byteswap() else: array
+
+# Planar RGB that swscale packs without changing a value, several times faster
+# than numpy interleaves the planes. Not 9 to 14 bit, which it rescales to 16.
+let `_ packed_rgb` = {"gbrp": "rgb24", "gbrap": "rgba", "gbrp16le": "rgb48le", "gbrp16be": "rgb48be", "gbrap16le": "rgba64le", "gbrap16be": "rgba64be"}
+proc copy_bytes_to_plane(img_bytes: auto; plane: VideoPlane; bytes_per_pixel: cuint; flip_horizontal, flip_vertical: bool) =
+  let i_buf: MemoryView[Const[uint8]] = img_bytes
+  var iPos: csize_t = 0
+  let iStride: csize_t = plane.width * bytes_per_pixel
+  let o_buf: MemoryView[uint8] = plane
+  var oPos: csize_t = 0
+  let oStride: csize_t = abs(plane.line_size)
+  var startRow, endRow, step: cint
+  if flip_vertical:
+    startRow = plane.height - 1
+    endRow = -1
+    step = -1
+  else:
+    startRow = 0
+    endRow = plane.height
+    step = 1
+  for row in range(startRow, endRow, step):
+    iPos = row * iStride
+    if flip_horizontal:
+      for i in range(0, iStride, bytes_per_pixel):
+        for j in 0 ..< bytes_per_pixel:
+          o_buf[oPos + i + j] = i_buf[iPos + iStride - i - bytes_per_pixel + j]
+    else:
+      o_buf[oPos..<oPos + iStride] = i_buf[iPos..<iPos + iStride]
+    oPos += oStride
+
+proc copy_array_to_plane(array: auto; plane: VideoPlane; bytes_per_pixel: cuint) =
+  var array = array
+  if not array.flags.c_contiguous:
+    array = array.copy()
+  copy_bytes_to_plane(memoryview(array).`cast`("B"), plane, bytes_per_pixel, false, false)
+
+proc views_frame(array: auto; frame: VideoFrame): bool =
+  ## Whether `array` is a view of one of `frame`'s planes.
+  var base = array.base
+  while base != nil:
+    if base of VideoPlane:
+      return cast[VideoPlane](base).frame is frame
+    base = getattr(base, "base", nil)
+  false
+
+proc useful_array(plane: VideoPlane; bytes_per_pixel: cuint = 1; dtype: PyStr = "uint8"): PyObject {.inline.} =
+  ## Return the useful part of the VideoPlane as a strided array.
+  ##
+  ## We are simply creating a view that discards any padding which was added for
+  ## alignment.
+  import py/numpy as np
+  let dtype_obj = np.dtype(dtype)
+  let line_size = plane.frame.raw.linesize[plane.index]
+  let total_line_size = abs(line_size)
+  let itemsize = dtype_obj.itemsize
+  let channels = bytes_per_pixel div itemsize
+  var shape: PyObject
+  var strides: PyObject
+  if channels == 1:
+    shape = (plane.height, plane.width)
+    strides = (total_line_size, itemsize)
+  else:
+    shape = (plane.height, plane.width, channels)
+    strides = (total_line_size, bytes_per_pixel, itemsize)
+  if line_size < 0:
+    let offset = (plane.height - 1) * total_line_size
+    strides = (-total_line_size, *strides[1..^1])
+    np.ndarray(shape, dtype = dtype_obj, buffer = plane, offset = offset, strides = strides)
+  else:
+    np.ndarray(shape, dtype = dtype_obj, buffer = plane, strides = strides)
+
+proc fillColor(frame: VideoFrame; color: ptr uint32) =
+  var linesize: array[4, ptrdiff_t]
+  for i in 0 ..< 4:
+    linesize[i] = frame.raw.linesize[i]
+  err_check(lib.av_image_fill_color(frame.raw.data, linesize, cast[lib.AVPixelFormat](frame.raw.format), color, frame.raw.width, frame.raw.height, 0))
+
+proc check_ndarray_shape(array: PyObject; ok: bool) =
+  if not ok:
+    raise ValueError(&"Unexpected numpy array shape `{array.shape}`")
+
+type VideoFrame* {.final.} = ref object of Frame
+  itsCudaCtx: CudaContext
+  format* {.readonly.}: VideoFormat
+  itsDeviceId*: cint
+
+proc `=cinit`(self: VideoFrame; width, height: auto = 0; format: auto = "yuv420p") =
+  if width is cinitBypassSentinel:
+    return
+  self.setup(get_pix_fmt(format), width, height)
+
+proc setup*(self: VideoFrame; format: lib.AVPixelFormat; width, height: cuint; align: cint = 16) =
+  var res: cint = 0
+  releaseGil:
+    self.raw.width = width
+    self.raw.height = height
+    self.raw.format = format
+    # We enforce aligned buffers, otherwise `sws_scale_frame` can perform
+    # poorly or even cause out-of-bounds reads and writes. An align of 0
+    # uses FFmpeg's default, which is at least as large as its SIMD width.
+    if width != 0 and height != 0:
+      res = lib.av_frame_get_buffer(self.raw, align)
+
+  if res:
+    err_check(res)
+  self.initUserAttributes()
+
+method initUserAttributes(self: VideoFrame) =
+  self.format = get_video_format(cast[lib.AVPixelFormat](self.raw.format), self.raw.width, self.raw.height)
+
+proc `=destroy`(self: VideoFrame) =
+  lib.av_frame_unref(self.raw)
+
+proc sw_format(self: VideoFrame): OrNone[VideoFormat] {.def, property.} =
+  ## For a hardware frame (e.g. ``format.name == "cuda"``), the underlying
+  ## software pixel format (``nv12``, ``yuv444p``, ``p010le``, ...). ``None``
+  ## for a regular software frame.
+  if self.raw.hw_frames_ctx == nil:
+    return nil
+  let framesCtx = cast[ptr lib.AVHWFramesContext](self.raw.hw_frames_ctx.data)
+  get_video_format(framesCtx.sw_format, self.raw.width, self.raw.height)
+
+proc `=repr`(self: VideoFrame): PyStr =
+  &"<av.{self.className}, pts={self.pts} {self.format.name} {self.width}x{self.height} at 0x{builtins.id(self):x}>"
+
+proc planes(self: VideoFrame): PyTuple {.def, property.} =
+  ## A tuple of :class:`.VideoPlane` objects.
+  # We need to detect which planes actually exist, but also constrain ourselves to
+  # the maximum plane count (as determined only by VideoFrames so far), in case
+  # the library implementation does not set the last plane to NULL.
+  var fmt = self.format
+  if self.raw.hw_frames_ctx != nil:
+    let framesCtx = cast[ptr lib.AVHWFramesContext](self.raw.hw_frames_ctx.data)
+    fmt = get_video_format(framesCtx.sw_format, self.raw.width, self.raw.height)
+  var maxPlaneCount: cint = 0
+  for i in 0 ..< fmt.raw.nb_components:
+    let count = fmt.raw.comp[i].plane + 1
+    if maxPlaneCount < count:
+      maxPlaneCount = count
+  if fmt.name == "pal8":
+    maxPlaneCount = 2
+  var planeCount: cint = 0
+  while planeCount < maxPlaneCount and self.raw.extended_data[planeCount] != nil:
+    planeCount += 1
+  if planeCount == 1: (VideoPlane(self, 0),)
+  else: PyTuple([for i in 0 ..< planeCount: VideoPlane(self, i)])
+
+proc width(self: VideoFrame): cint {.def, property.} =
+  ## Width of the image, in pixels.
+  self.raw.width
+
+proc height(self: VideoFrame): cint {.def, property.} =
+  ## Height of the image, in pixels.
+  self.raw.height
+
+proc rotation(self: VideoFrame): cint {.def, property.} =
+  ## The rotation component of the `DISPLAYMATRIX` transformation matrix.
+  ##
+  ## Returns:
+  ##     int: The angle (in degrees) by which the transformation rotates the frame
+  ##         counterclockwise. The angle will be in range [-180, 180].
+  get_display_rotation(self)
+
+proc interlaced_frame(self: VideoFrame): PyBool {.def, property.} =
+  ## Is this frame an interlaced or progressive?
+  PyBool(self.raw.flags and lib.AV_FRAME_FLAG_INTERLACED)
+
+proc crop_top(self: VideoFrame): csize_t {.def, property.} =
+  ## Pixels to crop from the top of the frame.
+  ##
+  ## Decoders apply cropping themselves unless the ``apply_cropping`` codec
+  ## option is ``"0"``, in which case the crop is reported here and can be
+  ## applied with :meth:`apply_cropping`.
+  ##
+  ## Setting a value raises :class:`ValueError` if it would leave no rows,
+  ## i.e. if ``crop_top + crop_bottom`` would reach :attr:`height`. The same
+  ## goes for ``crop_left + crop_right`` and :attr:`width`.
+  ##
+  ## Wraps :ffmpeg:`AVFrame.crop_top`.
+  self.raw.crop_top
+
+proc `crop_top=`(self: VideoFrame; value: auto) {.def.} =
+  self.raw.crop_top = `_ check_crop`(value, self.raw.crop_bottom, self.raw.height, ("crop_top", "crop_bottom", "height"))
+
+proc crop_bottom(self: VideoFrame): csize_t {.def, property.} =
+  ## Pixels to crop from the bottom of the frame. See :attr:`crop_top`.
+  ##
+  ## Wraps :ffmpeg:`AVFrame.crop_bottom`.
+  self.raw.crop_bottom
+
+proc `crop_bottom=`(self: VideoFrame; value: auto) {.def.} =
+  self.raw.crop_bottom = `_ check_crop`(value, self.raw.crop_top, self.raw.height, ("crop_bottom", "crop_top", "height"))
+
+proc crop_left(self: VideoFrame): csize_t {.def, property.} =
+  ## Pixels to crop from the left of the frame. See :attr:`crop_top`.
+  ##
+  ## Wraps :ffmpeg:`AVFrame.crop_left`.
+  self.raw.crop_left
+
+proc `crop_left=`(self: VideoFrame; value: auto) {.def.} =
+  self.raw.crop_left = `_ check_crop`(value, self.raw.crop_right, self.raw.width, ("crop_left", "crop_right", "width"))
+
+proc crop_right(self: VideoFrame): csize_t {.def, property.} =
+  ## Pixels to crop from the right of the frame. See :attr:`crop_top`.
+  ##
+  ## Wraps :ffmpeg:`AVFrame.crop_right`.
+  self.raw.crop_right
+
+proc `crop_right=`(self: VideoFrame; value: auto) {.def.} =
+  self.raw.crop_right = `_ check_crop`(value, self.raw.crop_left, self.raw.width, ("crop_right", "crop_left", "width"))
+
+proc apply_cropping(self: VideoFrame; unaligned: auto = false) {.def.} =
+  ## Crop the frame in place according to its ``crop_*`` attributes.
+  ##
+  ## No pixels are copied; the planes are narrowed to the cropped region and
+  ## the ``crop_*`` attributes are reset to 0.
+  ##
+  ## For hardware frames and 1-bit formats (``monob``, ``monow``), FFmpeg only
+  ## applies :attr:`crop_right` and :attr:`crop_bottom`; :attr:`crop_left` and
+  ## :attr:`crop_top` are left unapplied and keep their values.
+  ##
+  ## By default the left edge may be moved slightly to keep plane data
+  ## aligned, leaving a few extra pixels. Pass ``unaligned=True`` to crop
+  ## exactly.
+  ##
+  ## Wraps :ffmpeg:`av_frame_apply_cropping`.
+  let flags: cint = (if unaligned: lib.AV_FRAME_CROP_UNALIGNED else: 0)
+  err_check(lib.av_frame_apply_cropping(self.raw, flags))
+  self.initUserAttributes()
+
+proc pict_type(self: VideoFrame): lib.AVPictureType {.def, property.} =
+  ## Returns an integer that corresponds to the PictureType enum.
+  ##
+  ## Wraps :ffmpeg:`AVFrame.pict_type`
+  ##
+  ## :type: int
+  self.raw.pict_type
+
+proc `pict_type=`(self: VideoFrame; value: auto) {.def.} =
+  self.raw.pict_type = value
+
+proc repeat_pict(self: VideoFrame): cint {.def, property.} =
+  ## How many extra fields to show this frame for, as used by soft
+  ## telecine.
+  ##
+  ## The frame lasts ``repeat_pict + 2`` field durations, so ``1`` on an
+  ## interlaced frame means it is shown as 3 fields. Decoders set this from
+  ## MPEG-2 ``repeat_first_field`` or H.264 ``pic_struct``. Few encoders
+  ## read it; Intel QSV is one.
+  ##
+  ## Wraps :ffmpeg:`AVFrame.repeat_pict`.
+  self.raw.repeat_pict
+
+proc `repeat_pict=`(self: VideoFrame; value: auto) {.def.} =
+  self.raw.repeat_pict = value
+
+proc colorspace(self: VideoFrame): lib.AVColorSpace {.def, property.} =
+  ## The YUV/RGB transformation matrix of the frame, as FFmpeg's raw
+  ## integer value. :class:`.Colorspace` names the values.
+  ##
+  ## Wraps :ffmpeg:`AVFrame.colorspace`.
+  ##
+  ## :type: int
+  self.raw.colorspace
+
+proc `colorspace=`(self: VideoFrame; value: auto) {.def.} =
+  self.raw.colorspace = value
+
+proc color_range(self: VideoFrame): lib.AVColorRange {.def, property.} =
+  ## The signal range of the frame, as FFmpeg's raw integer value.
+  ## :class:`.ColorRange` names the values.
+  ##
+  ## Wraps :ffmpeg:`AVFrame.color_range`.
+  ##
+  ## :type: int
+  self.raw.color_range
+
+proc `color_range=`(self: VideoFrame; value: auto) {.def.} =
+  self.raw.color_range = value
+
+proc color_trc(self: VideoFrame): lib.AVColorTransferCharacteristic {.def, property.} =
+  ## The linearization function (a.k.a. transfer characteristic) of the
+  ## frame, as FFmpeg's raw integer value. :class:`.ColorTrc` names the
+  ## values.
+  ##
+  ## Wraps :ffmpeg:`AVFrame.color_trc`.
+  ##
+  ## :type: int
+  self.raw.color_trc
+
+proc `color_trc=`(self: VideoFrame; value: auto) {.def.} =
+  self.raw.color_trc = value
+
+proc color_primaries(self: VideoFrame): lib.AVColorPrimaries {.def, property.} =
+  ## The RGB/XYZ matrix of the frame, as FFmpeg's raw integer value.
+  ## :class:`.ColorPrimaries` names the values.
+  ##
+  ## Wraps :ffmpeg:`AVFrame.color_primaries`.
+  ##
+  ## :type: int
+  self.raw.color_primaries
+
+proc `color_primaries=`(self: VideoFrame; value: auto) {.def.} =
+  self.raw.color_primaries = value
+
+proc chroma_location(self: VideoFrame): lib.AVChromaLocation {.def, property.} =
+  ## The position of the chroma samples relative to the luma samples, as
+  ## FFmpeg's raw integer value. :class:`.ChromaLocation` names the values.
+  ##
+  ## Wraps :ffmpeg:`AVFrame.chroma_location`. FFmpeg spells the same field
+  ## ``chroma_sample_location`` on a codec context, and so does PyAV: see
+  ## :attr:`.VideoCodecContext.chroma_sample_location`.
+  ##
+  ## :type: int
+  self.raw.chroma_location
+
+proc `chroma_location=`(self: VideoFrame; value: auto) {.def.} =
+  self.raw.chroma_location = value
+
+proc reformat(self: VideoFrame; args: varargs[PyObject]; kwargs: PyKwargs): VideoFrame {.def.} =
+  ## reformat(width=None, height=None, format=None, src_colorspace=None, dst_colorspace=None, interpolation=None, threads=None)
+  ##
+  ## Create a new :class:`VideoFrame` with the given width/height/format/colorspace.
+  ##
+  ## .. seealso:: :meth:`.VideoReformatter.reformat` for arguments.
+  # One SwsContext per thread rather than per frame: FFmpeg 8's swscale
+  # retains ~15MB of graph state for a context's lifetime, so a context
+  # per live frame is far too expensive. See #2320.
+  var reformatter: VideoReformatter = getattr(`_ thread_local`, "reformatter", nil)
+  if reformatter == nil:
+    reformatter = VideoReformatter()
+    `_ thread_local`.reformatter = reformatter
+  reformatter.reformat(self, *args, **kwargs)
+
+proc to_rgb(self: VideoFrame; kwargs: PyKwargs): VideoFrame {.def.} =
+  ## Get an RGB version of this frame.
+  ##
+  ## Any ``**kwargs`` are passed to :meth:`.VideoReformatter.reformat`.
+  ##
+  ## >>> frame = VideoFrame(1920, 1080)
+  ## >>> frame.format.name
+  ## 'yuv420p'
+  ## >>> frame.to_rgb().format.name
+  ## 'rgb24'
+  self.reformat(format = "rgb24", **kwargs)
+
+proc save(self: VideoFrame; filepath: PyObject; options: PyKwargs) {.def.} =
+  ## Save a VideoFrame as a JPG or PNG.
+  ##
+  ## :param filepath: str | Path
+  ## :param \**options: Encoder options, e.g. ``pred="none"`` or
+  ##     ``compression_level=1`` for PNG, ``qmin=10, qmax=10`` for a JPG
+  ##     with a fixed quantizer (2 is the best quality, 31 the smallest
+  ##     file). Values may be numbers or bools. The PNG defaults favor file size over speed;
+  ##     ``pred="none"`` is roughly 3x faster and 2x larger.
+  var isJpg: bool
+  let name: PyStr = PyStr(filepath)
+  if name.endswith(".png"):
+    isJpg = false
+  elif name.endswith(".jpg") or name.endswith(".jpeg"):
+    isJpg = true
+  else:
+    raise ValueError("filepath must end with png or jpg.")
+
+  let encoder: PyStr = (if isJpg: "mjpeg" else: "png")
+  let pix_fmt: PyStr = (if isJpg: "yuvj420p" else: "rgb24")
+  from py/av/container/core import open
+  with builtins.open(filepath, "w", options = {"update": "1"}) as output:
+    let output_stream = output.add_stream(encoder, pix_fmt = pix_fmt, options = options)
+    output_stream.width = self.width
+    output_stream.height = self.height
+    output.mux(output_stream.encode(self.reformat(format = pix_fmt)))
+    output.mux(output_stream.encode(nil))
+
+proc to_image(self: VideoFrame; kwargs: PyKwargs): PyObject {.def.} =
+  ## Get an RGB ``PIL.Image`` of this frame.
+  ##
+  ## Any ``**kwargs`` are passed to :meth:`.VideoReformatter.reformat`.
+  ##
+  ## .. note:: PIL or Pillow must be installed.
+  from py/PIL import Image
+  let plane: VideoPlane = self.reformat(format = "rgb24", **kwargs).planes[0]
+  # The raw decoder skips the row padding itself. For bottom-up frames
+  # (negative line_size) the buffer protocol exposes rows from the lowest
+  # address, which is orientation -1 to the decoder.
+  let lineSize: cint = plane.line_size
+  Image.frombytes("RGB", (plane.width, plane.height), plane, "raw", "RGB", abs(lineSize), (if lineSize < 0: -1 else: 1))
+
+proc to_ndarray(self: VideoFrame; channel_last: auto = false; copy: auto = nil; kwargs: PyKwargs): PyObject {.def, cdivision.} =
+  ## Get a numpy array of this frame.
+  ##
+  ## Any ``**kwargs`` are passed to :meth:`.VideoReformatter.reformat`.
+  ##
+  ## The array returned is generally of dimension (height, width, channels).
+  ##
+  ## :param bool channel_last: If True, the shape of array will be
+  ##     (height, width, channels) rather than (channels, height, width) for
+  ##     the "yuv444p" and "yuvj444p" formats.
+  ## :param copy: Whether the array may share memory with this frame, as for
+  ##     :func:`numpy.asarray`. ``None`` (the default) returns a view when
+  ##     the format allows one and a copy otherwise, so writing to the array
+  ##     may change the frame. ``True`` always returns an array of its own.
+  ##     ``False`` always returns a view, and raises :class:`ValueError` when
+  ##     the format, or ``**kwargs``, would need the data converted.
+  ##
+  ## .. note:: Numpy must be installed.
+  ##
+  ## .. note:: For formats which return an array of ``uint16``, ``float16`` or ``float32``,
+  ##     the samples will be in the system's native byte order.
+  ##
+  ## .. note:: For ``pal8``, an ``(image, palette)`` tuple will be returned,
+  ##     with the palette being in ARGB (PyAV will swap bytes if needed).
+  ##
+  ## .. note:: For ``gbrp`` formats, channels are flipped to RGB order.
+  let array = self.makeNdarray(channel_last, PyDict(kwargs))
+  if copy == nil:
+    return array
+  let isTuple: bool = array of PyTuple  # pal8's (image, palette)
+  var arrays = (if isTuple: array else: (array,))
+  if copy:
+    arrays = [for a in arrays: (if views_frame(a, self): a.copy() else: a)]
+  elif not all([for a in arrays: views_frame(a, self)]):
+    raise ValueError(&"Cannot view this {self.format.name} frame as an array without converting it; pass copy=None or copy=True")
+
+  if isTuple: PyTuple(arrays) else: arrays[0]
+
+proc makeNdarray(self: VideoFrame; channel_last: PyObject; kwargs: PyDict): PyObject =
+  ## `to_ndarray` without `copy`. `kwargs` is reformat()'s.
+  var kwargs = kwargs
+  if self.raw.hw_frames_ctx != nil and "format" notin kwargs:
+    let framesCtx = cast[ptr lib.AVHWFramesContext](self.raw.hw_frames_ctx.data)
+    kwargs = PyDict(kwargs)
+    kwargs["format"] = get_video_format(framesCtx.sw_format, self.raw.width, self.raw.height).name
+  let frame: VideoFrame = (if len(kwargs) > 0: self.reformat(**kwargs) else: self)
+  if frame.raw.hw_frames_ctx != nil:
+    raise ValueError("Cannot convert a hardware frame to numpy directly.")
+
+  import py/numpy as np
+  # check size
+  let format_name = frame.format.name
+  let packed = `_ packed_rgb`.get(format_name)
+  if packed != nil:
+    return frame.reformat(format = packed).to_ndarray()
+  let planes: PyTupleOf[VideoPlane] = frame.planes
+  # cases planes are simply concatenated in shape (height, width, channels)
+  var itemsize: cuint
+  if format_name in npPixFmtDtypes:
+    if format_name == "yuyv422":
+      assert frame.raw.width mod 2 == 0, "width has to be even for yuyv422"
+      assert frame.raw.height mod 2 == 0, "height has to be even for yuyv422"
+    (itemsize, dtype) = npPixFmtDtypes[format_name]
+    let numPlanes: csize_t = len(planes)
+    var array: PyObject
+    if numPlanes == 1:
+      # shortcut, avoid memory copy
+      array = useful_array(planes[0], itemsize, dtype)
+    else:
+      # general case
+      # Copying whole planes is far cheaper than interleaving them, so
+      # channel-first output is built in that order.
+      let channelFirst = not channel_last and format_name in {"yuv444p", "yuvj444p"}
+      let h: csize_t = frame.raw.height
+      let w: csize_t = frame.raw.width
+      array = np.empty((if channelFirst: (numPlanes, h, w) else: (h, w, numPlanes)), dtype = dtype)
+      var plane_indices: PyObject
+      if format_name.startswith("gbr"):
+        plane_indices = (2, 0, 1, *range(3, numPlanes))
+      else:
+        plane_indices = range(numPlanes)
+      for i, p_idx in enumerate(plane_indices):
+        let plane_array = useful_array(planes[p_idx], itemsize, dtype)
+        if channelFirst:
+          array[i] = plane_array
+        else:
+          array[0..^1, 0..^1, i] = plane_array
+    return byteswap_array(array, format_name.endswith("be"))
+  # special cases
+  if format_name in {"yuv420p", "yuvj420p", "yuv422p", "yuv420p10le"}:
+    assert frame.raw.width mod 2 == 0, "width has to be even for this format"
+    assert frame.raw.height mod 2 == 0, "height has to be even for this format"
+    let is10bit = format_name == "yuv420p10le"
+    itemsize = (if is10bit: 2 else: 1)
+    dtype = (if is10bit: "uint16" else: "uint8")
+    if frame.raw.width == 0 or frame.raw.height == 0:
+      return np.empty((0, frame.raw.width), dtype = dtype)
+    return np.hstack([useful_array(planes[0], itemsize, dtype).reshape(-1), useful_array(planes[1], itemsize, dtype).reshape(-1), useful_array(planes[2], itemsize, dtype).reshape(-1)]).reshape(-1, frame.raw.width)
+  if format_name == "yuv422p10le":
+    assert frame.raw.width mod 2 == 0, "width has to be even for this format"
+    assert frame.raw.height mod 2 == 0, "height has to be even for this format"
+    # Read planes as uint16 at their original width
+    let y = useful_array(planes[0], 2, "uint16")
+    let u = useful_array(planes[1], 2, "uint16")
+    let v = useful_array(planes[2], 2, "uint16")
+    # Double the width of U and V by repeating each value
+    let u_full = np.repeat(u, 2, axis = 1)
+    let v_full = np.repeat(v, 2, axis = 1)
+    if channel_last:
+      return np.stack([y, u_full, v_full], axis = 2)
+    return np.stack([y, u_full, v_full], axis = 0)
+  if format_name == "pal8":
+    let image = useful_array(planes[0])
+    let palette = np.frombuffer(planes[1], "i4").astype(">i4").reshape(-1, 1).view(np.uint8)
+    return (image, palette)
+  if format_name == "nv12":
+    return np.hstack([useful_array(planes[0]).reshape(-1), useful_array(planes[1], 2).reshape(-1)]).reshape(-1, frame.raw.width)
+  raise ValueError(&"Conversion to numpy array with format `{format_name}` is not yet supported")
+
+proc set_image(self: VideoFrame; img: auto) {.def.} =
+  ## Update content from a ``PIL.Image``.
+  var img = img
+  if img.mode != "RGB":
+    img = img.convert("RGB")
+  copy_bytes_to_plane(img.tobytes(), self.planes[0], 3, false, false)
+
+proc from_image(_: typedesc[VideoFrame]; img: auto): VideoFrame {.def, staticmethod.} =
+  ## Construct a frame from a ``PIL.Image``.
+  result = VideoFrame(img.size[0], img.size[1], "rgb24")
+  result.set_image(img)
+
+proc from_numpy_buffer(_: typedesc[VideoFrame]; array: auto; format: auto = "rgb24"; width: auto = 0): VideoFrame {.def, staticmethod.} =
+  ## Construct a frame from a numpy buffer.
+  ##
+  ## :param int width: optional width of actual image, if different from the array width.
+  ##
+  ## .. note:: For formats which expect an array of ``uint16``, ``float16`` or ``float32``,
+  ##     the samples must be in the system's native byte order.
+  ##
+  ## .. note:: for ``gbrp`` formats, channels are assumed to be given in RGB order.
+  ##
+  ## .. note:: For formats where width of the array is not the same as the width of the image,
+  ## for example with yuv420p images the UV rows at the bottom have padding bytes in the middle of the
+  ## row as well as at the end. To cope with these, callers need to be able to pass the actual width.
+  var width = width
+  var array = array
+  import py/numpy as np
+  var height = array.shape[0]
+  if not width:
+    width = array.shape[1]
+  var linesizes: PyObject
+  if format in {"rgb24", "bgr24"}:
+    check_ndarray(array, "uint8", 3)
+    check_ndarray_shape(array, array.shape[2] == 3)
+    if array.strides[1..^1] != (3, 1):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0],)
+  elif format in {"rgb48le", "rgb48be", "bgr48le", "bgr48be"}:
+    check_ndarray(array, "uint16", 3)
+    check_ndarray_shape(array, array.shape[2] == 3)
+    if array.strides[1..^1] != (6, 2):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0],)
+  elif format in {"rgbf32le", "rgbf32be"}:
+    check_ndarray(array, "float32", 3)
+    check_ndarray_shape(array, array.shape[2] == 3)
+    if array.strides[1..^1] != (12, 4):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0],)
+  elif format in {"rgba", "bgra", "argb", "abgr"}:
+    check_ndarray(array, "uint8", 3)
+    check_ndarray_shape(array, array.shape[2] == 4)
+    if array.strides[1..^1] != (4, 1):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0],)
+  elif format in {"rgba64le", "rgba64be", "bgra64le", "bgra64be"}:
+    check_ndarray(array, "uint16", 3)
+    check_ndarray_shape(array, array.shape[2] == 4)
+    if array.strides[1..^1] != (8, 2):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0],)
+  elif format in {"rgbaf16le", "rgbaf16be"}:
+    check_ndarray(array, "float16", 3)
+    check_ndarray_shape(array, array.shape[2] == 4)
+    if array.strides[1..^1] != (8, 2):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0],)
+  elif format in {"rgbaf32le", "rgbaf32be"}:
+    check_ndarray(array, "float32", 3)
+    check_ndarray_shape(array, array.shape[2] == 4)
+    if array.strides[1..^1] != (16, 4):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0],)
+  elif format in {"gray", "gray8", "rgb8", "bgr8", "bayer_bggr8", "bayer_gbrg8", "bayer_grbg8", "bayer_rggb8"}:
+    check_ndarray(array, "uint8", 2)
+    if array.strides[1] != 1:
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0],)
+  elif format in {"gray9be", "gray9le", "gray10be", "gray10le", "gray12be", "gray12le", "gray14be", "gray14le", "gray16be", "gray16le", "bayer_bggr16be", "bayer_bggr16le", "bayer_gbrg16be", "bayer_gbrg16le", "bayer_grbg16be", "bayer_grbg16le", "bayer_rggb16be", "bayer_rggb16le"}:
+    check_ndarray(array, "uint16", 2)
+    if array.strides[1] != 2:
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0],)
+  elif format in {"grayf32le", "grayf32be"}:
+    check_ndarray(array, "float32", 2)
+    if array.strides[1] != 4:
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0],)
+  elif format in {"gbrp"}:
+    check_ndarray(array, "uint8", 3)
+    check_ndarray_shape(array, array.shape[2] == 3)
+    if array.strides[1..^1] != (3, 1):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0] div 3, array.strides[0] div 3, array.strides[0] div 3)
+  elif format in {"gbrp9be", "gbrp9le", "gbrp10be", "gbrp10le", "gbrp12be", "gbrp12le", "gbrp14be", "gbrp14le", "gbrp16be", "gbrp16le"}:
+    check_ndarray(array, "uint16", 3)
+    check_ndarray_shape(array, array.shape[2] == 3)
+    if array.strides[1..^1] != (6, 2):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0] div 3, array.strides[0] div 3, array.strides[0] div 3)
+  elif format in {"gbrpf32be", "gbrpf32le"}:
+    check_ndarray(array, "float32", 3)
+    check_ndarray_shape(array, array.shape[2] == 3)
+    if array.strides[1..^1] != (12, 4):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0] div 3, array.strides[0] div 3, array.strides[0] div 3)
+  elif format in {"gbrap"}:
+    check_ndarray(array, "uint8", 3)
+    check_ndarray_shape(array, array.shape[2] == 4)
+    if array.strides[1..^1] != (4, 1):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0] div 4, array.strides[0] div 4, array.strides[0] div 4, array.strides[0] div 4)
+  elif format in {"gbrap10be", "gbrap10le", "gbrap12be", "gbrap12le", "gbrap14be", "gbrap14le", "gbrap16be", "gbrap16le"}:
+    check_ndarray(array, "uint16", 3)
+    check_ndarray_shape(array, array.shape[2] == 4)
+    if array.strides[1..^1] != (8, 2):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0] div 4, array.strides[0] div 4, array.strides[0] div 4, array.strides[0] div 4)
+  elif format in {"gbrapf32be", "gbrapf32le"}:
+    check_ndarray(array, "float32", 3)
+    check_ndarray_shape(array, array.shape[2] == 4)
+    if array.strides[1..^1] != (16, 4):
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    linesizes = (array.strides[0] div 4, array.strides[0] div 4, array.strides[0] div 4, array.strides[0] div 4)
+  elif format in {"yuv420p", "yuvj420p", "nv12"}:
+    check_ndarray(array, "uint8", 2)
+    check_ndarray_shape(array, array.shape[0] mod 3 == 0)
+    check_ndarray_shape(array, array.shape[1] mod 2 == 0)
+    height = height * 2 div 3
+    if array.strides[1] != 1:
+      raise ValueError("provided array does not have C_CONTIGUOUS rows")
+
+    if format in {"yuv420p", "yuvj420p"}:
+      # For YUV420 planar formats, the UV plane stride is always half the Y stride.
+      linesizes = (array.strides[0], array.strides[0] div 2, array.strides[0] div 2)
+    else:
+      # Planes where U and V are interleaved have the same stride as Y.
+      linesizes = (array.strides[0], array.strides[0])
+  else:
+    raise ValueError(&"Conversion from numpy array with format `{format}` is not yet supported")
+
+  if format.startswith("gbrap"):
+    # rgba -> gbra
+    array = np.ascontiguousarray(np.moveaxis(array[Ellipsis, [1, 2, 0, 3]], -1, 0))
+  elif format.startswith("gbrp"):
+    # rgb -> gbr
+    array = np.ascontiguousarray(np.moveaxis(array[Ellipsis, [1, 2, 0]], -1, 0))
+  if format.startswith("gbr"):
+    # The planar copy drops any row padding the input had.
+    linesizes = (array.strides[1],) * array.shape[0]
+  result = VideoFrame(cinitBypassSentinel)
+  result.`_ image_fill_pointers_numpy`(array, width, height, linesizes, format)
+
+proc `_ image_fill_pointers_numpy`(self: VideoFrame; buffer, width, height, linesizes, format: auto) {.def.} =
+  # If you want to use the numpy notation, then you need to include the following lines at the top of the file:
+  #      cimport numpy as cnp
+  #      cnp.import_array()
+  # And add the numpy include directories to the setup.py files
+  # hint np.get_include()
+  # cdef cnp.ndarray[
+  #     dtype=cnp.uint8_t, ndim=1,
+  #     negative_indices=False, mode='c'] c_buffer
+  # c_buffer = buffer.reshape(-1)
+  # c_ptr = &c_buffer[0]
+  # c_ptr = <uint8_t*> (<void*>(buffer.ctypes.data))
+  # Using buffer.ctypes.data helps avoid any kind of usage of the c-api from
+  # numpy, which avoid the need to add numpy as a compile time dependency.
+  let cData: Py_ssize_t = buffer.ctypes.data
+  let cPtr = cast[ptr uint8](cData)
+  let cFormat = get_pix_fmt(format)
+  # Each row of `width` pixels must fit in the array's rows, or FFmpeg
+  # reads past the end of the buffer.
+  var minLinesizes: array[4, cint]
+  err_check(lib.av_image_fill_linesizes(minLinesizes, cFormat, width))
+  for i, linesize in enumerate(linesizes):
+    if minLinesizes[i] > linesize:
+      raise ValueError(&"width {width} needs {minLinesizes[i]} bytes per row in plane {i}, but the array's rows are {linesize} bytes")
+
+  lib.av_frame_unref(self.raw)
+  # Hold on to a reference for the numpy buffer so that it doesn't get accidentally garbage collected
+  self.raw.format = cFormat
+  self.raw.width = width
+  self.raw.height = height
+  for i, linesize in enumerate(linesizes):
+    self.raw.linesize[i] = linesize
+  let required = err_check(lib.av_image_fill_pointers(self.raw.data, cast[lib.AVPixelFormat](self.raw.format), self.raw.height, cPtr, self.raw.linesize))
+  let py_buf = cast[PyObject](buffer)
+  # The data is borrowed from the array, which may be read-only. (Read this,
+  # which may raise, before taking the reference FFmpeg's buffer will own.)
+  self.readonly = not buffer.flags.writeable
+  Py_INCREF(py_buf)
+  self.raw.buf[0] = lib.av_buffer_create(cPtr, required, numpyAvbufferFree, cast[pointer](py_buf), (if self.readonly: lib.AV_BUFFER_FLAG_READONLY else: 0))
+  if self.raw.buf[0] == nil:
+    Py_DECREF(py_buf)
+    raise MemoryError("av_buffer_create failed")
+
+  self.initUserAttributes()
+
+proc from_ndarray(_: typedesc[VideoFrame]; array: auto; format: auto = "rgb24"; channel_last: auto = false): VideoFrame {.def, staticmethod, cdivision.} =
+  ## Construct a frame from a numpy array.
+  ##
+  ## :param bool channel_last: If False (default), the shape for the yuv444p and yuvj444p
+  ##     is given by (channels, height, width) rather than (height, width, channels).
+  ##
+  ## .. note:: For formats which expect an array of ``uint16``, ``float16`` or ``float32``,
+  ##     the samples must be in the system's native byte order.
+  ##
+  ## .. note:: for ``pal8``, an ``(image, palette)`` pair must be passed. `palette` must
+  ##     have shape (256, 4) and is given in ARGB format (PyAV will swap bytes if needed).
+  ##
+  ## .. note:: for ``gbrp`` formats, channels are assumed to be given in RGB order.
+  var array = array
+  import py/numpy as np
+  # case layers are concatenated
+  let (channels, itemsize, dtype) = {"bayer_bggr16be": (1, 2, "uint16"), "bayer_bggr16le": (1, 2, "uint16"), "bayer_bggr8": (1, 1, "uint8"), "bayer_gbrg16be": (1, 2, "uint16"), "bayer_gbrg16le": (1, 2, "uint16"), "bayer_gbrg8": (1, 1, "uint8"), "bayer_grbg16be": (1, 2, "uint16"), "bayer_grbg16le": (1, 2, "uint16"), "bayer_grbg8": (1, 1, "uint8"), "bayer_rggb16be": (1, 2, "uint16"), "bayer_rggb16le": (1, 2, "uint16"), "bayer_rggb8": (1, 1, "uint8"), "bgr8": (1, 1, "uint8"), "gbrap": (4, 1, "uint8"), "gbrap10be": (4, 2, "uint16"), "gbrap10le": (4, 2, "uint16"), "gbrap12be": (4, 2, "uint16"), "gbrap12le": (4, 2, "uint16"), "gbrap14be": (4, 2, "uint16"), "gbrap14le": (4, 2, "uint16"), "gbrap16be": (4, 2, "uint16"), "gbrap16le": (4, 2, "uint16"), "gbrapf32be": (4, 4, "float32"), "gbrapf32le": (4, 4, "float32"), "gbrp": (3, 1, "uint8"), "gbrp10be": (3, 2, "uint16"), "gbrp10le": (3, 2, "uint16"), "gbrp12be": (3, 2, "uint16"), "gbrp12le": (3, 2, "uint16"), "gbrp14be": (3, 2, "uint16"), "gbrp14le": (3, 2, "uint16"), "gbrp16be": (3, 2, "uint16"), "gbrp16le": (3, 2, "uint16"), "gbrp9be": (3, 2, "uint16"), "gbrp9le": (3, 2, "uint16"), "gbrpf32be": (3, 4, "float32"), "gbrpf32le": (3, 4, "float32"), "gray": (1, 1, "uint8"), "gray10be": (1, 2, "uint16"), "gray10le": (1, 2, "uint16"), "gray12be": (1, 2, "uint16"), "gray12le": (1, 2, "uint16"), "gray14be": (1, 2, "uint16"), "gray14le": (1, 2, "uint16"), "gray16be": (1, 2, "uint16"), "gray16le": (1, 2, "uint16"), "gray8": (1, 1, "uint8"), "gray9be": (1, 2, "uint16"), "gray9le": (1, 2, "uint16"), "grayf32be": (1, 4, "float32"), "grayf32le": (1, 4, "float32"), "rgb8": (1, 1, "uint8"), "yuv444p": (3, 1, "uint8"), "yuv444p16be": (3, 2, "uint16"), "yuv444p16le": (3, 2, "uint16"), "yuva444p16be": (4, 2, "uint16"), "yuva444p16le": (4, 2, "uint16"), "yuvj444p": (3, 1, "uint8")}.get(format, (nil, nil, nil))
+  if channels != nil:
+    if array.ndim == 2:
+      # (height, width) -> (height, width, 1)
+      array = array[0..^1, 0..^1, nil]
+    check_ndarray(array, dtype, 3)
+    if not channel_last and format in {"yuv444p", "yuvj444p"}:
+      array = np.moveaxis(array, 0, 2)  # (channels, h, w) -> (h, w, channels)
+    check_ndarray_shape(array, array.shape[2] == channels)
+    array = byteswap_array(array, format.endswith("be"))
+    result = VideoFrame(array.shape[1], array.shape[0], format)
+    if result.format.name.startswith("gbr"):
+      # rgb -> gbr
+      array = np.concatenate([array[0..^1, 0..^1, 1..<3], array[0..^1, 0..^1, 0..<1], array[0..^1, 0..^1, 3..^1]], axis = 2)
+    # not inplace to avoid bad surprises
+    for i in 0 ..< channels:
+      copy_array_to_plane(array[0..^1, 0..^1, i], result.planes[i], itemsize)
+    return
+  # other cases
+  var u_start: PyObject
+  var v_start: PyObject
+  var flat: PyObject
+  if format == "pal8":
+    (array, palette) = array
+    check_ndarray(array, "uint8", 2)
+    check_ndarray(palette, "uint8", 2)
+    check_ndarray_shape(palette, palette.shape == (256, 4))
+    result = VideoFrame(array.shape[1], array.shape[0], format)
+    copy_array_to_plane(array, result.planes[0], 1)
+    result.planes[1].update(palette.view(">i4").astype("i4").tobytes())
+    return
+  elif format in {"yuv420p", "yuvj420p"}:
+    check_ndarray(array, "uint8", 2)
+    check_ndarray_shape(array, array.shape[0] mod 3 == 0)
+    check_ndarray_shape(array, array.shape[1] mod 2 == 0)
+    result = VideoFrame(array.shape[1], array.shape[0] * 2 div 3, format)
+    if result.width == 0 or result.height == 0:
+      return
+    u_start = result.width * result.height
+    v_start = 5 * u_start div 4
+    flat = array.reshape(-1)
+    copy_array_to_plane(flat[0..<u_start], result.planes[0], 1)
+    copy_array_to_plane(flat[u_start..<v_start], result.planes[1], 1)
+    copy_array_to_plane(flat[v_start..^1], result.planes[2], 1)
+    return
+  elif format == "yuv420p10le":
+    check_ndarray(array, "uint16", 2)
+    check_ndarray_shape(array, array.shape[0] mod 3 == 0)
+    check_ndarray_shape(array, array.shape[1] mod 2 == 0)
+    result = VideoFrame(array.shape[1], array.shape[0] * 2 div 3, format)
+    if result.width == 0 or result.height == 0:
+      return
+    u_start = result.width * result.height
+    v_start = 5 * u_start div 4
+    flat = array.reshape(-1)
+    copy_array_to_plane(flat[0..<u_start], result.planes[0], 2)
+    copy_array_to_plane(flat[u_start..<v_start], result.planes[1], 2)
+    copy_array_to_plane(flat[v_start..^1], result.planes[2], 2)
+    return
+  elif format == "yuv422p":
+    check_ndarray(array, "uint8", 2)
+    check_ndarray_shape(array, array.shape[0] mod 4 == 0)
+    check_ndarray_shape(array, array.shape[1] mod 2 == 0)
+    result = VideoFrame(array.shape[1], array.shape[0] div 2, format)
+    if result.width == 0 or result.height == 0:
+      return
+    u_start = result.width * result.height
+    v_start = u_start + u_start div 2
+    flat = array.reshape(-1)
+    copy_array_to_plane(flat[0..<u_start], result.planes[0], 1)
+    copy_array_to_plane(flat[u_start..<v_start], result.planes[1], 1)
+    copy_array_to_plane(flat[v_start..^1], result.planes[2], 1)
+    return
+  elif format == "yuv422p10le":
+    if not isinstance(array, np.ndarray) or array.dtype != np.uint16:
+      raise ValueError("Array must be uint16 type")
+
+    # Convert to channel-first if needed
+    if channel_last and array.shape[2] == 3:
+      array = np.moveaxis(array, 2, 0)
+    elif not (array.shape[0] == 3):
+      raise ValueError("Array must have shape (3, height, width) or (height, width, 3)")
+
+    let (height, width) = array.shape[1..^1]
+    if width mod 2 != 0 or height mod 2 != 0:
+      raise ValueError("Width and height must be even")
+
+    result = VideoFrame(width, height, format)
+    copy_array_to_plane(array[0], result.planes[0], 2)
+    # Subsample U and V by taking every other column
+    copy_array_to_plane(array[1, 0..^1, slice(nil, nil, 2)], result.planes[1], 2)
+    copy_array_to_plane(array[2, 0..^1, slice(nil, nil, 2)], result.planes[2], 2)
+    return
+  elif format == "yuyv422":
+    check_ndarray(array, "uint8", 3)
+    check_ndarray_shape(array, array.shape[0] mod 2 == 0)
+    check_ndarray_shape(array, array.shape[1] mod 2 == 0)
+    check_ndarray_shape(array, array.shape[2] == 2)
+  elif format in {"rgb24", "bgr24"}:
+    check_ndarray(array, "uint8", 3)
+    check_ndarray_shape(array, array.shape[2] == 3)
+  elif format in {"argb", "rgba", "abgr", "bgra"}:
+    check_ndarray(array, "uint8", 3)
+    check_ndarray_shape(array, array.shape[2] == 4)
+  elif format in {"rgb48be", "rgb48le", "bgr48be", "bgr48le"}:
+    check_ndarray(array, "uint16", 3)
+    check_ndarray_shape(array, array.shape[2] == 3)
+    result = VideoFrame(array.shape[1], array.shape[0], format)
+    copy_array_to_plane(byteswap_array(array, format.endswith("be")), result.planes[0], 6)
+    return
+  elif format in {"rgbf32be", "rgbf32le"}:
+    check_ndarray(array, "float32", 3)
+    check_ndarray_shape(array, array.shape[2] == 3)
+    result = VideoFrame(array.shape[1], array.shape[0], format)
+    copy_array_to_plane(byteswap_array(array, format.endswith("be")), result.planes[0], 12)
+    return
+  elif format in {"rgba64be", "rgba64le", "bgra64be", "bgra64le"}:
+    check_ndarray(array, "uint16", 3)
+    check_ndarray_shape(array, array.shape[2] == 4)
+    result = VideoFrame(array.shape[1], array.shape[0], format)
+    copy_array_to_plane(byteswap_array(array, format.endswith("be")), result.planes[0], 8)
+    return
+  elif format in {"rgbaf16be", "rgbaf16le"}:
+    check_ndarray(array, "float16", 3)
+    check_ndarray_shape(array, array.shape[2] == 4)
+    result = VideoFrame(array.shape[1], array.shape[0], format)
+    copy_array_to_plane(byteswap_array(array, format.endswith("be")), result.planes[0], 8)
+    return
+  elif format in {"rgbaf32be", "rgbaf32le"}:
+    check_ndarray(array, "float32", 3)
+    check_ndarray_shape(array, array.shape[2] == 4)
+    result = VideoFrame(array.shape[1], array.shape[0], format)
+    copy_array_to_plane(byteswap_array(array, format.endswith("be")), result.planes[0], 16)
+    return
+  elif format == "nv12":
+    check_ndarray(array, "uint8", 2)
+    check_ndarray_shape(array, array.shape[0] mod 3 == 0)
+    check_ndarray_shape(array, array.shape[1] mod 2 == 0)
+    result = VideoFrame(array.shape[1], array.shape[0] * 2 div 3, format)
+    let uv_start = result.width * result.height
+    flat = array.reshape(-1)
+    copy_array_to_plane(flat[0..<uv_start], result.planes[0], 1)
+    copy_array_to_plane(flat[uv_start..^1], result.planes[1], 2)
+    return
+  else:
+    raise ValueError(&"Conversion from numpy array with format `{format}` is not yet supported")
+
+  result = VideoFrame(array.shape[1], array.shape[0], format)
+  copy_array_to_plane(array, result.planes[0], (if array.ndim == 2: 1 else: array.shape[2]))
+
+proc from_bytes(_: typedesc[VideoFrame]; img_bytes: PyBytes; width, height: PyInt; format: auto = "rgba"; flip_horizontal, flip_vertical: auto = false): VideoFrame {.def, staticmethod.} =
+  result = VideoFrame(width, height, format)
+  if format == "rgba":
+    copy_bytes_to_plane(img_bytes, result.planes[0], 4, flip_horizontal, flip_vertical)
+  elif format in {"bayer_bggr8", "bayer_rggb8", "bayer_gbrg8", "bayer_grbg8", "bayer_bggr16le", "bayer_rggb16le", "bayer_gbrg16le", "bayer_grbg16le", "bayer_bggr16be", "bayer_rggb16be", "bayer_gbrg16be", "bayer_grbg16be"}:
+    copy_bytes_to_plane(img_bytes, result.planes[0], (if format.endswith("8"): 1 else: 2), flip_horizontal, flip_vertical)
+  else:
+    raise NotImplementedError(&"Format '{format}' is not supported.")
+
+proc solid(_: typedesc[VideoFrame]; width, height: PyInt; color: auto = "black"; format: auto = "yuv420p"): VideoFrame {.def, staticmethod.} =
+  ## Create a frame filled with a single color.
+  ##
+  ## :param color: A color FFmpeg can parse, like ``"red"``, ``"#ff8000"``, or
+  ##     ``"white@0.5"``; or an ``(r, g, b)`` or ``(r, g, b, a)`` tuple of ints
+  ##     from 0 to 255.
+  ## :param format: The pixel format. The color is converted to it the same
+  ##     way :meth:`reformat` converts an RGB frame.
+  ##
+  ## >>> frame = VideoFrame.solid(64, 64, "red", "rgb24")
+  ## >>> bytes(frame.planes[0])[:3]
+  ## b'\xff\x00\x00'
+  var rgba: array[4, uint8]
+  if isinstance(color, PyStr):
+    if lib.av_parse_color(rgba, color.encode(), -1, nil) < 0:
+      raise ValueError(&"Invalid color {color!r}")
+  else:
+    var values = PyTuple(color)
+    if len(values) == 3:
+      values += (255,)
+    if len(values) != 4 or not all((for v in values: 0 <= v <= 255)):
+      raise ValueError(&"Expected an (r, g, b) or (r, g, b, a) tuple of 0-255, got {color!r}")
+
+    for i in 0 ..< 4:
+      rgba[i] = values[i]
+  result = VideoFrame(width, height, format)
+  let desc: ptr Const[lib.AVPixFmtDescriptor] = lib.av_pix_fmt_desc_get(cast[lib.AVPixelFormat](result.raw.format))
+  if desc.flags and (lib.AV_PIX_FMT_FLAG_PAL or lib.AV_PIX_FMT_FLAG_BAYER):
+    raise ValueError(&"Cannot fill format '{format}' with a solid color")
+
+  # Let swscale convert a small RGBA block, so the result matches what
+  # reformat() would produce, then copy its components across the frame
+  # without converting every pixel. 16x16 covers any chroma subsampling.
+  var color32: array[4, uint32]
+  for i in 0 ..< 4:
+    color32[i] = rgba[i]
+  var `block`: VideoFrame = VideoFrame(16, 16, "rgba")
+  fillColor(`block`, color32)
+  `block` = `block`.reformat(format = format)
+  for i in 0 ..< desc.nb_components:
+    lib.av_read_image_line2(addr color32[i], cast[ptr ptr Const[uint8]](`block`.raw.data), `block`.raw.linesize, desc, 0, 0, i, 1, 0, 4)
+  fillColor(result, color32)
+  result.raw.colorspace = `block`.raw.colorspace
+  result.raw.color_range = `block`.raw.color_range
+
+proc from_dlpack(_: typedesc[VideoFrame]; planes: auto; format: PyStr = "nv12"; width, height: PyInt = 0; stream: auto = nil; device_id: OrNone[PyInt] = nil; primary_ctx: OrNone[PyBool] = nil; cuda_context: auto = nil; current_ctx: OrNone[PyBool] = nil): VideoFrame {.def, staticmethod.} =
+  var planes = planes
+  var device_id = device_id
+  var width = width
+  var height = height
+  if not (planes of PyTuple or planes of PyList):
+    planes = (planes,)
+  let swFmt = get_pix_fmt(format)
+  let nv12 = get_pix_fmt(b"nv12")
+  let p010le = get_pix_fmt(b"p010le")
+  let p016le = get_pix_fmt(b"p016le")
+  if swFmt notin (nv12, p010le, p016le):
+    return VideoFrame.`_ from_dlpack_planar`(planes, swFmt, format, width, height, stream, device_id)
+  if len(planes) != 2:
+    raise ValueError("from_dlpack currently supports 2-plane formats only (nv12/p010le/p016le)")
+
+  let expected_bits = (if swFmt == nv12: 8 else: 16)
+  let itemsize = (if expected_bits == 8: 1 else: 2)
+  var m0: ptr DLManagedTensor = nil
+  var m1: ptr DLManagedTensor = nil
+  var frame: VideoFrame = nil
+  try:
+    m0 = consumeDlpack(planes[0], stream)
+    m1 = consumeDlpack(planes[1], stream)
+    let dev_type0 = m0.dl_tensor.device_type
+    let dev_type1 = m1.dl_tensor.device_type
+    if dev_type0 != dev_type1:
+      raise ValueError("plane tensors must have the same device_type")
+
+    if dev_type0 notin (kCuda, kCPU):
+      raise NotImplementedError("only CPU and CUDA DLPack tensors are supported")
+
+    let dev0 = m0.dl_tensor.device_id
+    let dev1 = m1.dl_tensor.device_id
+    if dev0 != dev1:
+      raise ValueError("plane tensors must be on the same CUDA device")
+
+    if dev_type0 == kCuda:
+      if device_id == nil:
+        device_id = dev0
+      elif device_id != dev0:
+        raise ValueError("device_id does not match the DLPack tensor device_id")
+    else:
+      if device_id != nil and device_id != 0:
+        raise ValueError("device_id must be 0 for CPU tensors")
+
+      device_id = 0
+    if dev_type0 == kCPU and (dev0 != 0 or dev1 != 0):
+      raise ValueError("CPU DLPack tensors must have device_id == 0")
+
+    if m0.dl_tensor.dtype.code != 1 or m0.dl_tensor.dtype.bits != expected_bits or m0.dl_tensor.dtype.lanes != 1:
+      raise TypeError("unexpected dtype for plane 0")
+
+    if m1.dl_tensor.dtype.code != 1 or m1.dl_tensor.dtype.bits != expected_bits or m1.dl_tensor.dtype.lanes != 1:
+      raise TypeError("unexpected dtype for plane 1")
+
+    if m0.dl_tensor.ndim != 2:
+      raise ValueError("plane 0 must be 2D (H, W)")
+
+    let y_h = cast[int64](m0.dl_tensor.shape[0])
+    let y_w = cast[int64](m0.dl_tensor.shape[1])
+    if width == 0 and height == 0:
+      width = cast[PyInt](y_w)
+      height = cast[PyInt](y_h)
+    elif width == 0 or height == 0:
+      raise ValueError("either specify both width/height or neither")
+    else:
+      if y_w != width or y_h != height:
+        raise ValueError("plane 0 shape does not match width/height")
+
+    if width mod 2 or height mod 2:
+      raise ValueError("width/height must be even for nv12/p010le/p016le")
+
+    var y_pitch_elems: int64
+    if m0.dl_tensor.strides != nil:
+      if m0.dl_tensor.strides[1] != 1:
+        raise ValueError("plane 0 must be contiguous in the last dimension")
+
+      y_pitch_elems = cast[int64](m0.dl_tensor.strides[0])
+    else:
+      y_pitch_elems = cast[int64](width)
+    let y_linesize = cast[PyInt](y_pitch_elems * itemsize)
+    let y_size = cast[PyInt](y_linesize * height)
+    let uv_ndim = m1.dl_tensor.ndim
+    let uv_h_expected = height div 2
+    var uv_pitch_elems: int64
+    var uv_h: PyInt
+    if uv_ndim == 2:
+      uv_h = cast[PyInt](m1.dl_tensor.shape[0])
+      let uv_w = cast[PyInt](m1.dl_tensor.shape[1])
+      if uv_h != uv_h_expected or uv_w != width:
+        raise ValueError("plane 1 must have shape (H/2, W) for 2D UV")
+
+      if m1.dl_tensor.strides != nil:
+        if m1.dl_tensor.strides[1] != 1:
+          raise ValueError("plane 1 must be contiguous in the last dimension")
+
+        uv_pitch_elems = cast[int64](m1.dl_tensor.strides[0])
+      else:
+        uv_pitch_elems = cast[int64](uv_w)
+    elif uv_ndim == 3:
+      uv_h = cast[PyInt](m1.dl_tensor.shape[0])
+      let uv_w2 = cast[PyInt](m1.dl_tensor.shape[1])
+      let uv_c = cast[PyInt](m1.dl_tensor.shape[2])
+      if uv_h != uv_h_expected or uv_w2 != width div 2 or uv_c != 2:
+        raise ValueError("plane 1 must have shape (H/2, W/2, 2) for 3D UV")
+
+      if m1.dl_tensor.strides != nil:
+        if m1.dl_tensor.strides[2] != 1 or m1.dl_tensor.strides[1] != 2:
+          raise ValueError("unexpected UV plane strides for (H/2, W/2, 2)")
+
+        uv_pitch_elems = cast[int64](m1.dl_tensor.strides[0])
+      else:
+        uv_pitch_elems = cast[int64](width)
+    else:
+      raise ValueError("plane 1 must be 2D or 3D")
+
+    let uv_linesize = cast[PyInt](uv_pitch_elems * itemsize)
+    let uv_size = cast[PyInt](uv_linesize * (height div 2))
+    frame = alloc_video_frame()
+    frame.raw.width = width
+    frame.raw.height = height
+    if dev_type0 == kCuda:
+      var ctx: CudaContext
+      var framesRef: ptr lib.AVBufferRef
+      if cuda_context == nil:
+        ctx = CudaContext(device_id = device_id, primary_ctx = (if primary_ctx == nil: not current_ctx else: primary_ctx), current_ctx = PyBool(current_ctx))
+      else:
+        if not (cuda_context of CudaContext):
+          raise TypeError("cuda_context must be a CudaContext")
+
+        if PyInt(cuda_context.device_id) != PyInt(device_id):
+          raise ValueError("cuda_context.device_id does not match the DLPack tensor device_id")
+
+        if primary_ctx != nil and PyBool(cuda_context.primary_ctx) != PyBool(primary_ctx):
+          raise ValueError("cuda_context.primary_ctx does not match primary_ctx")
+
+        if current_ctx != nil and PyBool(cuda_context.current_ctx) != PyBool(current_ctx):
+          raise ValueError("cuda_context.current_ctx does not match current_ctx")
+
+        ctx = cast[CudaContext](cuda_context)
+      framesRef = ctx.get_frames_ctx(swFmt, width, height)
+      frame.raw.format = get_pix_fmt(b"cuda")
+      frame.raw.hw_frames_ctx = framesRef
+      frame.itsDeviceId = device_id
+      frame.itsCudaCtx = ctx
+    else:
+      frame.raw.format = swFmt
+    let y_ptr = cast[ptr uint8](m0.dl_tensor.data) + cast[csize_t](m0.dl_tensor.byte_offset)
+    let uv_ptr = cast[ptr uint8](m1.dl_tensor.data) + cast[csize_t](m1.dl_tensor.byte_offset)
+    frame.raw.buf[0] = lib.av_buffer_create(y_ptr, y_size, dlpackAvbufferFree, cast[pointer](m0), 0)
+    if frame.raw.buf[0] == nil:
+      raise MemoryError("av_buffer_create failed for plane 0")
+
+    frame.raw.data[0] = y_ptr
+    frame.raw.linesize[0] = y_linesize
+    m0 = nil
+    frame.raw.buf[1] = lib.av_buffer_create(uv_ptr, uv_size, dlpackAvbufferFree, cast[pointer](m1), 0)
+    if frame.raw.buf[1] == nil:
+      raise MemoryError("av_buffer_create failed for plane 1")
+
+    frame.raw.data[1] = uv_ptr
+    frame.raw.linesize[1] = uv_linesize
+    m1 = nil
+    frame.initUserAttributes()
+    return frame
+  except Exception:
+    if frame != nil:
+      lib.av_frame_unref(frame.raw)
+    if m0 != nil and m0.deleter != nil:
+      m0.deleter(m0)
+    if m1 != nil and m1.deleter != nil:
+      m1.deleter(m1)
+    raise
+
+proc `_ from_dlpack_planar`(_: typedesc[VideoFrame]; planes, sw_fmt, format, width, height, stream, device_id: auto): VideoFrame {.def, staticmethod.} =
+  var width = width
+  var height = height
+  # CPU-only import for planar formats whose planes each hold a single
+  # component: yuv420p/yuv422p/yuv444p, gray, gbrp, and their 16-bit
+  # little-endian variants. nv12/p010le/p016le keep their dedicated
+  # 2-plane path in from_dlpack().
+  let desc: ptr Const[lib.AVPixFmtDescriptor] = lib.av_pix_fmt_desc_get(sw_fmt)
+  if desc == nil:
+    raise NotImplementedError(&"unknown pixel format {format!r}")
+
+  if desc.flags and (lib.AV_PIX_FMT_FLAG_BITSTREAM or lib.AV_PIX_FMT_FLAG_PAL or lib.AV_PIX_FMT_FLAG_BAYER):
+    raise NotImplementedError(&"from_dlpack does not support bitstream, palette, or Bayer formats ({format!r})")
+
+  var nbPlanes: cint = 0
+  for i in 0 ..< desc.nb_components:
+    if cast[cint](desc.comp[i].plane) + 1 > nbPlanes:
+      nbPlanes = desc.comp[i].plane + 1
+  var count: cint
+  let comp_of_plane = [0] * nbPlanes
+  for p in 0 ..< nbPlanes:
+    count = 0
+    for i in 0 ..< desc.nb_components:
+      if cast[cint](desc.comp[i].plane) == p:
+        comp_of_plane[p] = i
+        count += 1
+    if count != 1:
+      raise NotImplementedError(&"from_dlpack supports nv12/p010le/p016le and planar single-component formats; {format!r} is not supported")
+
+  if len(planes) != nbPlanes:
+    raise ValueError(&"{format!r} requires {nbPlanes} plane(s), got {len(planes)}")
+
+  let itemsize: cint = desc.comp[0].step
+  if itemsize != 1 and itemsize != 2:
+    raise NotImplementedError("only 8- and 16-bit components are supported for DLPack import")
+
+  if itemsize == 2 and (desc.flags and lib.AV_PIX_FMT_FLAG_BE):
+    raise NotImplementedError("big-endian formats are not supported for DLPack import")
+
+  let expectedBits = itemsize * 8
+  if device_id != nil and device_id != 0:
+    raise ValueError("device_id must be 0 for CPU tensors")
+
+  let log2W: cint = desc.log2_chroma_w
+  let log2H: cint = desc.log2_chroma_h
+  var frame: VideoFrame = nil
+  var m: ptr DLManagedTensor = nil
+  try:
+    frame = alloc_video_frame()
+    frame.raw.format = sw_fmt
+    for p in 0 ..< nbPlanes:
+      m = consumeDlpack(planes[p], stream)
+      if m.dl_tensor.device_type != kCPU:
+        raise NotImplementedError("only CPU DLPack tensors are supported for this format")
+
+      if m.dl_tensor.device_id != 0:
+        raise ValueError("CPU DLPack tensors must have device_id == 0")
+
+      if m.dl_tensor.dtype.code != 1 or m.dl_tensor.dtype.bits != expectedBits or m.dl_tensor.dtype.lanes != 1:
+        raise TypeError(&"unexpected dtype for plane {p}")
+
+      if m.dl_tensor.ndim != 2:
+        raise ValueError(&"plane {p} must be 2D (H, W)")
+
+      let ph = cast[int64](m.dl_tensor.shape[0])
+      let pw = cast[int64](m.dl_tensor.shape[1])
+      if p == 0:
+        if width == 0 and height == 0:
+          width = cast[PyInt](pw)
+          height = cast[PyInt](ph)
+        elif width == 0 or height == 0:
+          raise ValueError("either specify both width/height or neither")
+        elif pw != width or ph != height:
+          raise ValueError("plane 0 shape does not match width/height")
+
+        if log2W != 0 and width mod 2 or log2H != 0 and height mod 2:
+          raise ValueError(&"width/height must be even for {format!r}")
+
+        frame.raw.width = width
+        frame.raw.height = height
+      let comp_idx = comp_of_plane[p]
+      let is_chroma = (comp_idx == 1 or comp_idx == 2) and pyOr(log2W, log2H)
+      let exp_w = (if is_chroma: -(-width shr log2W) else: width)
+      let exp_h = (if is_chroma: -(-height shr log2H) else: height)
+      if pw != exp_w or ph != exp_h:
+        raise ValueError(&"plane {p} must have shape ({exp_h}, {exp_w})")
+
+      var pitch_elems: int64
+      if m.dl_tensor.strides != nil:
+        if m.dl_tensor.strides[1] != 1:
+          raise ValueError(&"plane {p} must be contiguous in the last dimension")
+
+        pitch_elems = cast[int64](m.dl_tensor.strides[0])
+      else:
+        pitch_elems = cast[int64](exp_w)
+      let linesize = cast[PyInt](pitch_elems * itemsize)
+      let size = cast[PyInt](linesize * exp_h)
+      let raw = cast[ptr uint8](m.dl_tensor.data) + cast[csize_t](m.dl_tensor.byte_offset)
+      frame.raw.buf[p] = lib.av_buffer_create(raw, size, dlpackAvbufferFree, cast[pointer](m), 0)
+      if frame.raw.buf[p] == nil:
+        raise MemoryError(&"av_buffer_create failed for plane {p}")
+
+      frame.raw.data[p] = raw
+      frame.raw.linesize[p] = linesize
+      m = nil
+    frame.initUserAttributes()
+    return frame
+  except Exception:
+    if frame != nil:
+      lib.av_frame_unref(frame.raw)
+    if m != nil and m.deleter != nil:
+      m.deleter(m)
+    raise

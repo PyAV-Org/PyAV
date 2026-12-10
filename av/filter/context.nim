@@ -1,0 +1,173 @@
+import libav as lib
+from av/filter/filter import Filter
+from av/filter/graph import Graph
+from av/audio/frame import alloc_audio_frame
+from av/dictionary import Dictionary
+from av/error import err_check
+from av/filter/link import alloc_filter_pads
+from av/frame import Frame
+from av/rational import from_avrational
+from av/video/frame import alloc_video_frame
+export Filter, Graph
+
+var cinitSentinel: PyObject = PyObject()
+var kindOther: cuchar = 0
+var kindSource: cuchar = 1  # buffer / abuffer
+var kindVideoSink: cuchar = 2  # buffersink
+var kindAudioSink: cuchar = 3  # abuffersink
+proc wrap_filter_context*(graph: Graph; filter: Filter; raw: ptr lib.AVFilterContext): FilterContext =
+  let self = FilterContext(cinitSentinel)
+  self.graph = graph
+  self.filter = filter
+  self.raw = raw
+  let name = filter.name
+  if name == "buffer" or name == "abuffer":
+    self.kind = kindSource
+  elif name == "buffersink":
+    self.kind = kindVideoSink
+  elif name == "abuffersink":
+    self.kind = kindAudioSink
+  else:
+    self.kind = kindOther
+  self
+
+type FilterContext* {.final.} = ref object of RootObj
+  raw* {.exportc: "ptr".}: ptr lib.AVFilterContext
+  graph* {.readonly.}: Graph
+  filter* {.readonly.}: Filter
+  inited: bool
+  kind: cuchar
+
+proc `=cinit`(self: FilterContext; sentinel: auto) =
+  if sentinel isnot cinitSentinel:
+    raise RuntimeError("cannot construct FilterContext")
+
+proc `=repr`(self: FilterContext): PyStr =
+  var name: PyStr
+  if self.raw != nil:
+    name = (if self.raw.name != nil: repr(self.raw.name) else: "<NULL>")
+  else:
+    name = "None"
+  let parent = (if self.filter != nil and self.filter.raw != nil: self.filter.raw.name else: nil)
+  &"<av.FilterContext {name} of {parent!r} at 0x{builtins.id(self):x}>"
+
+proc name(self: FilterContext): OrNone[PyStr] {.def, property.} =
+  if self.raw.name != nil: self.raw.name else: nil
+
+proc inputs(self: FilterContext): PyTupleOf[FilterPad] {.def, property.} =
+  alloc_filter_pads(self.filter, self.raw.input_pads, true, self)
+
+proc outputs(self: FilterContext): PyTupleOf[FilterPad] {.def, property.} =
+  alloc_filter_pads(self.filter, self.raw.output_pads, false, self)
+
+proc init(self: FilterContext; args: auto = nil; kwargs: PyKwargs) {.def.} =
+  if self.inited:
+    raise ValueError("already inited")
+
+  if args and kwargs:
+    raise ValueError("cannot init from args and kwargs")
+
+  var `dict _`: Dictionary = nil
+  var cArgs: ptr cchar = nil
+  let ctx = self.raw
+  var ret: cint
+  if args or not kwargs:
+    if args:
+      cArgs = args
+    releaseGil:
+      ret = lib.avfilter_init_str(ctx, cArgs)
+  else:
+    `dict _` = Dictionary(kwargs)
+    let dictPtr = addr `dict _`.raw
+    releaseGil:
+      ret = lib.avfilter_init_dict(ctx, dictPtr)
+
+  err_check(ret)
+  self.inited = true
+  if `dict _` != nil and len(`dict _`) > 0:
+    raise ValueError(&"unused config: {\", \".join(sorted(`dict _`))}")
+
+proc link_to(self, `input _`: FilterContext; output_idx, input_idx: cint = 0) {.def.} =
+  # avfilter_link() aborts the process on a cross-graph link.
+  if `input _`.graph isnot self.graph:
+    raise ValueError("cannot link filters from different graphs")
+
+  err_check(lib.avfilter_link(self.raw, output_idx, `input _`.raw, input_idx))
+  self.graph.configured = false
+
+proc push(self: FilterContext; frame: OrNone[Frame]) {.def.} =
+  var res: cint
+  if self.kind == kindSource:
+    # av_buffersrc_write_frame() dereferences graph internals that only
+    # exist after configuration; pushing first would segfault.
+    self.graph.configure()
+    let framePtr: ptr lib.AVFrame = (if frame == nil: nil else: frame.raw)
+    releaseGil:
+      res = lib.av_buffersrc_write_frame(self.raw, framePtr)
+
+    err_check(res)
+    return
+  # Delegate to the input.
+  let inputs = self.inputs
+  if len(inputs) != 1:
+    raise ValueError(&"cannot delegate push without single input; found {len(inputs)}")
+
+  if not inputs[0].link:
+    raise ValueError("cannot delegate push without linked input")
+
+  inputs[0].linked.context.push(frame)
+
+proc pull(self: FilterContext): Frame {.def.} =
+  var res: cint
+  if self.kind == kindVideoSink:
+    result = alloc_video_frame()
+  elif self.kind == kindAudioSink:
+    result = alloc_audio_frame()
+  else:
+    # Delegate to the output.
+    let outputs = self.outputs
+    if len(outputs) != 1:
+      raise ValueError(&"cannot delegate pull without single output; found {len(outputs)}")
+
+    if not outputs[0].link:
+      raise ValueError("cannot delegate pull without linked output")
+
+    return outputs[0].linked.context.pull()
+  self.graph.configure()
+  releaseGil:
+    res = lib.av_buffersink_get_frame(self.raw, result.raw)
+
+  err_check(res)
+  result.initUserAttributes()
+  result.time_base = from_avrational(self.raw.inputs[0].time_base)
+
+proc process_command(self: FilterContext; cmd: auto; arg: auto = nil; res_len: cint = 1024; flags: cint = 0): OrNone[PyStr] {.def.} =
+  if not cmd:
+    raise ValueError("Invalid cmd")
+
+  var cArg: ptr cchar = nil
+  let cCmd: ptr cchar = cmd
+  if arg != nil:
+    cArg = arg
+  var cRes: ptr cchar = nil
+  var ret: cint
+  var res_buf: bytearray = nil
+  var view: MemoryView[cuchar]
+  var b: PyBytes
+  var nul: cint
+  if res_len > 0:
+    res_buf = bytearray(res_len)
+    view = res_buf
+    cRes = cast[ptr cchar](addr view[0])
+  releaseGil:
+    ret = lib.avfilter_process_command(self.raw, cCmd, cArg, cRes, res_len, flags)
+
+  err_check(ret)
+  if res_buf != nil:
+    b = PyBytes(res_buf)
+    nul = b.find(b"\x00")
+    if nul >= 0:
+      b = b[0..<nul]
+    if b:
+      return b.decode("utf-8", "strict")
+  nil

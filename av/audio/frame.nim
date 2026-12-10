@@ -1,0 +1,148 @@
+import libav as lib
+from av/audio/format import AudioFormat, get_audio_format
+from av/audio/layout import AudioLayout, get_audio_layout
+from av/frame import Frame
+from av/audio/plane import AudioPlane
+from av/error import err_check
+from av/utils import check_ndarray
+export AudioFormat, AudioLayout, Frame
+
+var cinitBypassSentinel: PyObject = PyObject()
+proc alloc_audio_frame*(): AudioFrame =
+  AudioFrame(cinitBypassSentinel)
+
+let format_dtypes = {"dbl": "f8", "dblp": "f8", "flt": "f4", "fltp": "f4", "s16": "i2", "s16p": "i2", "s32": "i4", "s32p": "i4", "u8": "u1", "u8p": "u1"}
+type AudioFrame* {.final.} = ref object of Frame
+  ## A frame of audio.
+  buffer: ptr uint8
+  bufSize: csize_t
+  layout* {.readonly.}: AudioLayout
+    ## The audio channel layout.
+    ##
+    ## :type: AudioLayout
+  format* {.readonly.}: AudioFormat
+    ## The audio sample format.
+    ##
+    ## :type: AudioFormat
+
+proc `=cinit`(self: AudioFrame; format: auto = "s16"; layout: auto = "stereo"; samples: auto = 0; align: auto = 1) =
+  if format is cinitBypassSentinel:
+    return
+  self.setup(AudioFormat(format).sample_fmt, AudioLayout(layout).layout, samples, align)
+
+proc setup*(self: AudioFrame; format: lib.AVSampleFormat; layout: lib.AVChannelLayout; nb_samples, align: cuint) =
+  self.raw.nb_samples = nb_samples
+  self.raw.format = format
+  err_check(lib.av_channel_layout_copy(addr self.raw.ch_layout, addr layout))
+  # Sometimes this is called twice. Oh well.
+  self.initUserAttributes()
+  if self.layout.nb_channels != 0 and nb_samples != 0:
+    # Cleanup the old buffer.
+    lib.av_freep(addr self.buffer)
+    # Get a new one.
+    self.bufSize = err_check(lib.av_samples_get_buffer_size(nil, self.layout.nb_channels, nb_samples, format, align))
+    # Raw storage for the frame's data. Nothing else may touch it.
+    self.buffer = cast[ptr uint8](lib.av_malloc(self.bufSize))
+    if self.buffer == nil:
+      raise MemoryError("cannot allocate AudioFrame buffer")
+
+    # Connect the data pointers to the buffer.
+    err_check(lib.avcodec_fill_audio_frame(self.raw, self.layout.nb_channels, cast[lib.AVSampleFormat](self.raw.format), self.buffer, cast[cint](self.bufSize), align))
+
+proc `=destroy`(self: AudioFrame) =
+  lib.av_freep(addr self.buffer)
+
+method initUserAttributes(self: AudioFrame) =
+  self.layout = get_audio_layout(self.raw.ch_layout)
+  self.format = get_audio_format(cast[lib.AVSampleFormat](self.raw.format))
+
+proc `=repr`(self: AudioFrame): PyStr =
+  &"<av.{self.className} pts={self.pts}, {self.samples} samples at {self.rate}Hz, {self.layout.name}, {self.format.name} at 0x{builtins.id(self):x}>"
+
+proc from_ndarray(_: typedesc[AudioFrame]; array: auto; format: auto = "s16"; layout: auto = "stereo"): AudioFrame {.def, staticmethod.} =
+  ## Construct a frame from a numpy array.
+  var format = format
+  import py/numpy as np
+  let py_format = (if format of AudioFormat: format else: AudioFormat(format))
+  let py_layout = (if layout of AudioLayout: layout else: AudioLayout(layout))
+  format = py_format.name
+  # map avcodec type to numpy type
+  var dtype: PyObject
+  try:
+    dtype = np.dtype(format_dtypes[format])
+  except KeyError:
+    raise ValueError(&"Conversion from numpy array with format `{format}` is not yet supported")
+
+  # check input format
+  let nb_channels = py_layout.nb_channels
+  check_ndarray(array, dtype, 2)
+  var samples: PyObject
+  if py_format.is_planar:
+    if array.shape[0] != nb_channels:
+      raise ValueError(&"Expected planar `array.shape[0]` to equal `{nb_channels}` but got `{array.shape[0]}`")
+
+    samples = array.shape[1]
+  else:
+    if array.shape[0] != 1:
+      raise ValueError(&"Expected packed `array.shape[0]` to equal `1` but got `{array.shape[0]}`")
+
+    samples = array.shape[1] div nb_channels
+  result = AudioFrame(format = py_format, layout = py_layout, samples = samples)
+  for i, plane in result.planes:
+    plane.update(array[i, 0..^1])
+
+proc countPlanes*(self: AudioFrame): cint =
+  if self.format.is_planar: self.layout.nb_channels else: 1
+
+proc planes(self: AudioFrame): PyTuple {.def, property.} =
+  ## A tuple of :class:`~av.audio.plane.AudioPlane`.
+  let nbPlanes = self.countPlanes()
+  var planeCount: cint = 0
+  while planeCount < nbPlanes and self.raw.extended_data[planeCount] != nil:
+    planeCount += 1
+  PyTuple([for i in 0 ..< planeCount: AudioPlane(self, i)])
+
+proc samples(self: AudioFrame): cint {.def, property.} =
+  ## Number of audio samples (per channel).
+  self.raw.nb_samples
+
+proc sample_rate(self: AudioFrame): cint {.def, property.} =
+  ## Sample rate of the audio data, in samples per second.
+  self.raw.sample_rate
+
+proc `sample_rate=`(self: AudioFrame; value: auto) {.def.} =
+  self.raw.sample_rate = value
+
+proc rate(self: AudioFrame): cint {.def, property.} =
+  ## Another name for :attr:`sample_rate`.
+  self.raw.sample_rate
+
+proc `rate=`(self: AudioFrame; value: auto) {.def.} =
+  self.raw.sample_rate = value
+
+proc to_ndarray(self: AudioFrame; copy: auto = nil): PyObject {.def.} =
+  ## Get a numpy array of this frame.
+  ##
+  ## :param copy: Whether the array may share memory with this frame, as for
+  ##     :func:`numpy.asarray`. ``None`` (the default) and ``True`` return an
+  ##     array of its own. ``False`` returns a view, which needs all samples
+  ##     in one plane: packed audio, or planar audio with one channel. It
+  ##     raises :class:`ValueError` otherwise.
+  ##
+  ## .. note:: Numpy must be installed.
+  import py/numpy as np
+  var dtype: PyObject
+  try:
+    dtype = np.dtype(format_dtypes[self.format.name])
+  except KeyError:
+    raise ValueError(&"Conversion from {self.format.name!r} format to numpy array is not supported.")
+
+  let count = (if self.format.is_planar: self.samples else: self.samples * self.layout.nb_channels)
+  let planes = self.planes
+  if copy is false:
+    if len(planes) != 1:
+      raise ValueError(&"Cannot view {len(planes)} planes of {self.format.name} audio as one array; pass copy=None or copy=True")
+
+    np.frombuffer(planes[0], dtype = dtype, count = count).reshape(1, -1)
+  else:
+    np.vstack([for x in planes: np.frombuffer(x, dtype = dtype, count = count)])
