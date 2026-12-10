@@ -411,7 +411,8 @@ class TestDecode(TestCase):
         frame.make_writable()
         del frames, packets
         gc.collect()
-        _reuse = [bytearray(len(before[1])) for _ in range(1000)]  # the freed memory
+        # Reallocate the freed memory, so a dangling pointer would read new data.
+        _reuse = [bytearray(len(before[1])) for _ in range(1000)]
         assert (vectors.type, bytes(vectors), vectors.to_ndarray().tolist()) == before
 
     def test_side_data_type_unknown(self) -> None:

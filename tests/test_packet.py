@@ -87,7 +87,7 @@ class TestProperties:
         assert not memoryview(packet).readonly
 
     def test_init_again_with_buffer_view(self) -> None:
-        # Calling __init__ again frees the old data, which a view still uses.
+        # Calling __init__ again would free the old data, which a view still uses.
         packet = av.Packet(4)
         view = memoryview(packet)
         with pytest.raises(BufferError):
@@ -261,8 +261,8 @@ class TestPacketSideData:
         raise AssertionError("No packet with new_extradata side data found")
 
     def test_move_with_buffer_view(self) -> None:
-        # Moving the side data hands it to the packet, which frees it with
-        # itself, so a view of it would outlive it.
+        # Moving the side data hands it to the packet, which frees it, so a
+        # view of it could outlive it.
         ctx = av.CodecContext.create("mpeg4", "w")
         ctx.width = ctx.height = 16
         ctx.pix_fmt = "yuv420p"

@@ -80,7 +80,7 @@ type SideData* = ref object of Buffer
   raw* {.exportc: "ptr".}: ptr lib.AVFrameSideData
   itsEntry: lib.AVFrameSideData
     ## A copy of the frame's entry, with its own reference to the data:
-    ## the frame frees its entries when it is replaced or made writable.
+    ## the frame frees its entries when it is unreferenced or made writable.
 
 proc `=cinit`(self: SideData; sentinel: auto; frame: Frame; index: cint) =
   if sentinel isnot cinitBypassSentinel:
@@ -88,7 +88,7 @@ proc `=cinit`(self: SideData; sentinel: auto; frame: Frame; index: cint) =
 
   self.frame = frame
   self.itsEntry = frame.raw.side_data[index][]
-  self.itsEntry.metadata = nil   # owned by the frame's entry
+  self.itsEntry.metadata = nil   # the frame's entry owns and frees it
   if self.itsEntry.buf != nil:
     self.itsEntry.buf = lib.av_buffer_ref(self.itsEntry.buf)
     if self.itsEntry.buf == nil:

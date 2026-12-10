@@ -26,7 +26,7 @@ type PacketSideData* {.final.} = ref object of Buffer
   data: ptr uint8
   size: csize_t
   dtype: lib.AVPacketSideDataType
-  exports: cint   ## buffer views of its data, which pin the data
+  exports: cint   ## number of live buffer views, which keep the data in use
 
 proc from_packet(_: typedesc[PacketSideData]; packet: Packet; data_type: PktSideDataT): PacketSideData {.def, staticmethod.} =
   ## create new PacketSideData by copying an existing packet's side data
@@ -67,7 +67,7 @@ proc to_packet(self: PacketSideData; packet: Packet; move: bool = false) {.def.}
     # nothing to add, should clear existing side_data in packet?
     return
   if move and self.exports > 0:
-    # The packet would take the data, and free it with itself, under the views.
+    # The packet would take ownership of the data and free it while views still use it.
     raise BufferError("the side data has buffer views (e.g. a memoryview); release them first")
   var data = self.data
   releaseGil:
@@ -138,7 +138,7 @@ type Packet* {.final.} = ref object of Buffer
   raw* {.exportc: "ptr".}: ptr lib.AVPacket
   itsStream*: Stream
   readonly: bool
-  exports: cint   ## buffer views of its data, which pin the data
+  exports: cint   ## number of live buffer views, which keep the data in use
   unpadded: bool
     ## The data is borrowed Python memory, without the zeroed
     ## AV_INPUT_BUFFER_PADDING_SIZE bytes FFmpeg's readers may read past
