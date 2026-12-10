@@ -26,6 +26,7 @@ type PacketSideData* {.final.} = ref object of Buffer
   data: ptr uint8
   size: csize_t
   dtype: lib.AVPacketSideDataType
+  exports: cint   ## buffer views of its data, which pin the data
 
 proc from_packet(_: typedesc[PacketSideData]; packet: Packet; data_type: PktSideDataT): PacketSideData {.def, staticmethod.} =
   ## create new PacketSideData by copying an existing packet's side data
@@ -65,6 +66,9 @@ proc to_packet(self: PacketSideData; packet: Packet; move: bool = false) {.def.}
   if self.size == 0:
     # nothing to add, should clear existing side_data in packet?
     return
+  if move and self.exports > 0:
+    # The packet would take the data, and free it with itself, under the views.
+    raise BufferError("the side data has buffer views (e.g. a memoryview); release them first")
   var data = self.data
   releaseGil:
     if not move:
@@ -104,6 +108,9 @@ method bufPtr(self: PacketSideData): pointer =
 method bufWriteable(self: PacketSideData): bool =
   true
 
+method bufExported(self: PacketSideData; delta: cint) =
+  self.exports += delta
+
 proc `=bool`(self: PacketSideData): PyBool =
   ## True if this object holds side data.
   self.data != nil
@@ -131,6 +138,7 @@ type Packet* {.final.} = ref object of Buffer
   raw* {.exportc: "ptr".}: ptr lib.AVPacket
   itsStream*: Stream
   readonly: bool
+  exports: cint   ## buffer views of its data, which pin the data
   unpadded: bool
     ## The data is borrowed Python memory, without the zeroed
     ## AV_INPUT_BUFFER_PADDING_SIZE bytes FFmpeg's readers may read past
@@ -158,6 +166,9 @@ proc `=init`(self: Packet; input: auto = nil) =
   if input == nil:
     return
   # `__init__` may be called again: drop what the packet held first.
+  if self.exports > 0:
+    # Unreferencing would free the data under those views.
+    raise BufferError("the packet's data has buffer views (e.g. a memoryview); release them first")
   lib.av_packet_unref(self.raw)
   self.readonly = false
   self.unpadded = false
@@ -214,6 +225,9 @@ method bufPtr(self: Packet): pointer =
 
 method bufWriteable(self: Packet): bool =
   not self.readonly
+
+method bufExported(self: Packet; delta: cint) =
+  self.exports += delta
 
 proc rebaseTime*(self: Packet; dst: lib.AVRational) =
   if dst.num == 0:
