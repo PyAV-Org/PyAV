@@ -17,6 +17,7 @@ cdef class Container:
     cdef lib.AVFormatContext *ptr
     cdef readonly str name
     cdef readonly PyIOFile file
+    cdef void *_file_ref
     cdef readonly object io_open
     cdef readonly dict open_files
     cdef readonly ContainerFormat format

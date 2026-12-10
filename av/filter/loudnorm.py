@@ -24,11 +24,12 @@ def stats(loudnorm_args: str, stream: AudioStream) -> bytes:
 
     container: Container = stream.container
     stream_index: cython.int = stream.index
+    # Before taking the context over, which nothing would free if this raised.
+    py_args: bytes = loudnorm_args.encode("utf-8")
+    c_args: cython.p_const_char = py_args
 
     format_ptr: cython.pointer[AVFormatContext] = container.ptr
     container.ptr = cython.NULL
-    py_args: bytes = loudnorm_args.encode("utf-8")
-    c_args: cython.p_const_char = py_args
     result: cython.p_char
 
     # Save log level since C function overwrite it.

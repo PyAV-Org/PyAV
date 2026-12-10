@@ -240,6 +240,12 @@ class Frame:
         Ensures that the frame data is writable. Copy the data to new buffer if it is not.
         This is a wrapper around :ffmpeg:`av_frame_make_writable`.
         """
+        if self._exports > 0 and not lib.av_frame_is_writable(self.ptr):
+            # Copying would move the data out from under those views.
+            raise BufferError(
+                "the frame's planes have buffer views (e.g. NumPy arrays); "
+                "release them first"
+            )
         ret: cython.int = lib.av_frame_make_writable(self.ptr)
         err_check(ret)
 

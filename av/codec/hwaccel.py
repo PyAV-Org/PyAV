@@ -157,6 +157,7 @@ class HWDevice:
         )
         ret: cython.int
         with cython.nogil:
+            lib.av_buffer_unref(cython.address(self.ptr))  # from an earlier call
             ret = lib.av_hwdevice_ctx_create(
                 cython.address(self.ptr),
                 c_device_type,
@@ -233,7 +234,7 @@ class HWAccel:
         if self._device_type == HWDeviceType.cuda and self.is_hw_owned:
             self.options.setdefault("primary_ctx", "1")
         self.flags = 0 if not flags else flags
-        self.ptr = cython.NULL
+        lib.av_buffer_unref(cython.address(self.ptr))  # `__init__` may run again
         self.config = None
 
     def _initialize_hw_context(self, codec: Codec, for_encoding: bool = False):
@@ -264,6 +265,7 @@ class HWAccel:
         c_device_type: lib.AVHWDeviceType = config.ptr.device_type
         ret: cython.int
         with cython.nogil:
+            lib.av_buffer_unref(cython.address(self.ptr))  # from an earlier call
             ret = lib.av_hwdevice_ctx_create(
                 cython.address(self.ptr),
                 c_device_type,

@@ -316,7 +316,10 @@ def stash_exception(exc_info=None) -> cython.int:
     existing = getattr(_local, "exc_info", None)
     if existing is not None:
         fprintf(stderr, "PyAV library exception being dropped:\n")
-        traceback.print_exception(*existing)
+        try:
+            traceback.print_exception(*existing)
+        except Exception:
+            pass  # e.g. a closed sys.stderr; this must not raise
         _err_count -= 1  # Balance out the +=1 that is coming.
 
     exc_info = exc_info or sys.exc_info()

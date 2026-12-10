@@ -40,6 +40,17 @@ def _cuda_device_ctx_free(
 
 @cython.final
 @cython.cclass
+class _CachedFrames:
+    # A frames context in CudaContext's cache, freed with this object, so
+    # nothing leaks however the GC empties the cache. (A __del__ could not do
+    # this: Cython drops it from limited API builds before Python 3.15.)
+
+    def __dealloc__(self):
+        lib.av_buffer_unref(cython.address(self.ptr))
+
+
+@cython.final
+@cython.cclass
 class CudaContext:
     """A reusable FFmpeg CUDA context for frames imported with DLPack.
 
@@ -84,17 +95,8 @@ class CudaContext:
             )
 
     def __dealloc__(self):
-        ref: cython.pointer[lib.AVBufferRef]
-
-        for v in self._frames_cache.values():
-            ref = cython.cast(
-                cython.pointer[lib.AVBufferRef],
-                cython.cast(cython.size_t, v),
-            )
-            lib.av_buffer_unref(cython.address(ref))
-        self._frames_cache.clear()
-
-        ref = self._device_ref
+        # (The frames contexts in `_frames_cache` free themselves.)
+        ref: cython.pointer[lib.AVBufferRef] = self._device_ref
         if ref != cython.NULL:
             lib.av_buffer_unref(cython.address(ref))
             self._device_ref = cython.NULL
@@ -167,17 +169,12 @@ class CudaContext:
         height: cython.int,
     ) -> cython.pointer[lib.AVBufferRef]:
         key = (int(sw_fmt), int(width), int(height))
-        cached = self._frames_cache.get(key)
-        cached_ref: cython.pointer[lib.AVBufferRef]
+        cached: _CachedFrames = self._frames_cache.get(key)
         out_ref: cython.pointer[lib.AVBufferRef]
         ret: cython.int
 
         if cached is not None:
-            cached_ref = cython.cast(
-                cython.pointer[lib.AVBufferRef],
-                cython.cast(cython.size_t, cached),
-            )
-            out_ref = lib.av_buffer_ref(cached_ref)
+            out_ref = lib.av_buffer_ref(cached.ptr)
             if out_ref == cython.NULL:
                 raise MemoryError("av_buffer_ref() failed")
             return out_ref
@@ -205,12 +202,13 @@ class CudaContext:
             lib.av_buffer_unref(cython.address(frames_ref))
             raise
 
+        entry: _CachedFrames = _CachedFrames()
+        entry.ptr = frames_ref  # the cache's reference, freed with `entry`
+        self._frames_cache[key] = entry
+
         out_ref = lib.av_buffer_ref(frames_ref)
         if out_ref == cython.NULL:
-            lib.av_buffer_unref(cython.address(frames_ref))
             raise MemoryError("av_buffer_ref() failed")
-
-        self._frames_cache[key] = cython.cast(cython.size_t, frames_ref)
         return out_ref
 
 
@@ -253,7 +251,7 @@ def _dlpack_avbuffer_free(
     managed: cython.pointer[DLManagedTensor] = cython.cast(
         cython.pointer[DLManagedTensor], opaque
     )
-    if managed != cython.NULL:
+    if managed != cython.NULL and managed.deleter != cython.NULL:  # may be none
         managed.deleter(managed)
 
 
@@ -1516,10 +1514,11 @@ class VideoFrame(Frame):
         )
 
         py_buf = cython.cast(object, buffer)
-        Py_INCREF(py_buf)
-
-        # The data is borrowed from the array, which may be read-only.
+        # The data is borrowed from the array, which may be read-only. (Read
+        # this, which may raise, before taking the reference FFmpeg's buffer
+        # will own.)
         self._readonly = not buffer.flags.writeable
+        Py_INCREF(py_buf)
         self.ptr.buf[0] = lib.av_buffer_create(
             c_ptr,
             required,
@@ -2118,9 +2117,9 @@ class VideoFrame(Frame):
         except Exception:
             if frame is not None:
                 lib.av_frame_unref(frame.ptr)
-            if m0 != cython.NULL:
+            if m0 != cython.NULL and m0.deleter != cython.NULL:
                 m0.deleter(m0)
-            if m1 != cython.NULL:
+            if m1 != cython.NULL and m1.deleter != cython.NULL:
                 m1.deleter(m1)
             raise
 
@@ -2269,6 +2268,6 @@ class VideoFrame(Frame):
         except Exception:
             if frame is not None:
                 lib.av_frame_unref(frame.ptr)
-            if m != cython.NULL:
+            if m != cython.NULL and m.deleter != cython.NULL:
                 m.deleter(m)
             raise

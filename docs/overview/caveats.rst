@@ -27,7 +27,9 @@ PyAV can enable Cython's per-interpreter module state as experimental groundwork
 Garbage Collection
 ------------------
 
-PyAV currently has a number of reference cycles that make it more difficult for the garbage collector than we would like. In some circumstances (usually tight loops involving opening many containers), a :class:`.Container` will not auto-close until many a few thousand have built-up.
+An unclosed container is in a reference cycle with its streams, so it is only freed when Python's cyclic garbage collector runs, not when its last reference goes. In a loop that opens many containers, dozens to hundreds can build up first, each keeping its file open.
+
+An output container is never closed by the garbage collector: one dropped without :meth:`.Container.close` is freed without its trailer, leaving an incomplete file.
 
 Until we resolve this issue, you should explicitly call :meth:`.Container.close` or use the container as a context manager::
 

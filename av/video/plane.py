@@ -148,6 +148,10 @@ class VideoPlane(Plane):
             ptr = cython.cast(cython.p_char, ptr) + (height - 1) * line_size
 
         PyBuffer_FillInfo(view, self, ptr, size, not self._buffer_writable(), flags)
+        self._buffer_exported(1)
+
+    def __releasebuffer__(self, view: cython.pointer[Py_buffer]):
+        self._buffer_exported(-1)
 
     def __dlpack_device__(self):
         if self.frame.ptr.hw_frames_ctx:
@@ -323,7 +327,10 @@ class VideoPlane(Plane):
         frame_ref: cython.pointer[lib.AVFrame] = lib.av_frame_alloc()
         if frame_ref == cython.NULL:
             raise MemoryError("av_frame_alloc() failed")
-        err_check(lib.av_frame_ref(frame_ref, self.frame.ptr))
+        ref_res: cython.int = lib.av_frame_ref(frame_ref, self.frame.ptr)
+        if ref_res < 0:
+            lib.av_frame_free(cython.address(frame_ref))
+        err_check(ref_res)
 
         shape = cython.cast(
             cython.pointer[int64_t], malloc(ndim * cython.sizeof(int64_t))
@@ -432,5 +439,5 @@ def _dlpack_capsule_destructor(capsule: object) -> cython.void:
             cython.pointer[DLManagedTensor],
             PyCapsule_GetPointer(capsule, b"dltensor"),
         )
-        if managed != cython.NULL:
+        if managed != cython.NULL and managed.deleter != cython.NULL:  # may be none
             managed.deleter(managed)

@@ -127,6 +127,8 @@ class PacketSideData(Buffer):
                 memcpy(data, self.data, self.size)
 
             res = lib.av_packet_add_side_data(packet.ptr, self.dtype, data, self.size)
+            if res < 0 and not move:
+                lib.av_free(data)  # the packet did not take our copy
         err_check(res)
 
         if move:
@@ -246,6 +248,10 @@ class Packet(Buffer):
 
         if input is None:
             return
+
+        # `__init__` may be called again: drop what the packet held first.
+        lib.av_packet_unref(self.ptr)
+        self._readonly = False
 
         if isinstance(input, int):
             size = input

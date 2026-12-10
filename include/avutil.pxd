@@ -187,6 +187,7 @@ cdef extern from "libavutil/frame.h" nogil:
     cdef void av_frame_unref(AVFrame *frame)
     cdef int av_frame_get_buffer(AVFrame *frame, int align)
     cdef int av_frame_make_writable(AVFrame *frame)
+    cdef int av_frame_is_writable(AVFrame *frame)
     cdef int av_frame_copy_props(AVFrame *dst, const AVFrame *src)
     cdef int av_frame_apply_cropping(AVFrame *frame, int flags)
     cdef AVBufferRef *av_frame_get_plane_buffer(const AVFrame *frame, int plane)

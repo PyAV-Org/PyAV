@@ -195,8 +195,8 @@ class TestOutputWriteTimeout(TestCase):
             format="mpegts",
             timeout=timeout,
         )
-        # Closing from __del__ instead would write the trailer at collection
-        # time, where the failure surfaces as an unraisable exception.
+        # A dropped output container is freed without writing its trailer,
+        # so close it explicitly.
         self.addCleanup(self._close_quietly, container)
         stream = container.add_stream("mpeg4", rate=30)
         stream.width = 640

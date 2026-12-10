@@ -8,7 +8,12 @@ import cython.cimports.libav as lib
 from cython.cimports.av.container.core import timeout_info
 from cython.cimports.av.container.input import InputContainer
 from cython.cimports.av.container.output import OutputContainer
-from cython.cimports.av.container.pyio import pyio_close_custom_gil, pyio_close_gil
+from cython.cimports.av.container.pyio import (
+    close_held,
+    held_pyio,
+    hold_for_ffmpeg,
+    pyio_close_gil,
+)
 from cython.cimports.av.dictionary import value_to_str
 from cython.cimports.av.error import err_check, stash_exception
 from cython.cimports.av.format import build_container_format
@@ -18,6 +23,7 @@ from cython.cimports.av.utils import (
     dict_to_avdict,
     to_avrational,
 )
+from cython.cimports.cpython.ref import Py_DECREF, Py_INCREF
 from cython.cimports.libc.stdint import int64_t
 from cython.operator import dereference
 
@@ -106,10 +112,10 @@ def pyav_io_open_gil(
             file, container.buffer_size, (flags & lib.AVIO_FLAG_WRITE) != 0
         )
 
-        # Add it to the container to avoid it being deallocated
         container.open_files[cython.cast(int64_t, pyio_file.iocontext.opaque)] = (
             pyio_file
         )
+        hold_for_ffmpeg(pyio_file)
         pb[0] = pyio_file.iocontext
         return 0
     except Exception:
@@ -135,14 +141,14 @@ def pyav_io_close_gil(
     result: cython.int = 0
     try:
         container = cython.cast(Container, dereference(s).opaque)
-        if (
-            container.open_files is not None
-            and cython.cast(int64_t, pb.opaque) in container.open_files
-        ):
-            result = pyio_close_custom_gil(pb)
-
-            # Remove it from the container so that it can be deallocated
-            del container.open_files[cython.cast(int64_t, pb.opaque)]
+        held: PyIOFile = held_pyio(pb)
+        if held is not None:
+            # (open_files is None, or emptied, once the GC has cleared the
+            # container; FFmpeg's reference kept `held` alive all the same.)
+            key = cython.cast(int64_t, pb.opaque)
+            if container.open_files is not None and key in container.open_files:
+                del container.open_files[key]
+            result = close_held(held, pb)
         else:
             result = pyio_close_gil(pb)
 
@@ -339,6 +345,9 @@ class Container:
         if not isinstance(file_, basestring):
             self.file = PyIOFile(file_, buffer_size, writeable)
             self.ptr.pb = self.file.iocontext
+            # Hold file where tp_clear can't drop it: its AVIOContext is ptr.pb.
+            Py_INCREF(self.file)
+            self._file_ref = cython.cast(cython.p_void, self.file)
 
         if io_open is not None:
             self.ptr.io_open = pyav_io_open
@@ -377,6 +386,8 @@ class Container:
     def __dealloc__(self):
         with cython.nogil:
             lib.avformat_free_context(self.ptr)
+        if self._file_ref:
+            Py_DECREF(cython.cast(object, self._file_ref))
 
     def __enter__(self):
         return self

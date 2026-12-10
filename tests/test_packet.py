@@ -77,6 +77,15 @@ class TestProperties:
         del packet
         data.extend(b"d")
 
+    def test_init_again(self) -> None:
+        # Calling __init__ again replaces the data, and drops the read-only
+        # state of data borrowed from bytes.
+        packet = av.Packet(b"abc")
+        assert memoryview(packet).readonly
+        packet.__init__(4)
+        assert packet.size == 4
+        assert not memoryview(packet).readonly
+
     def test_str_input_is_utf8(self) -> None:
         assert bytes(av.Packet("né")) == "né".encode()
 
