@@ -2,11 +2,13 @@ from av/buffer import Buffer
 from av/frame import Frame
 export Buffer, Frame
 
-type Plane* = ref object of Buffer
+type Plane* {.noGcClear.} = ref object of Buffer
   ## Base class for audio and video planes.
   ##
   ## See also :class:`~av.audio.plane.AudioPlane` and :class:`~av.video.plane.VideoPlane`.
   frame*: Frame
+    ## Kept through a GC pass: a buffer view released in the same pass
+    ## still updates its export count.
   index*: cint
 
 proc `=cinit`(self: Plane; frame: Frame; index: cint) =

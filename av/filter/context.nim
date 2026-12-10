@@ -144,6 +144,8 @@ proc pull(self: FilterContext): Frame {.def.} =
 proc process_command(self: FilterContext; cmd: auto; arg: auto = nil; res_len: cint = 1024; flags: cint = 0): OrNone[PyStr] {.def.} =
   if not cmd:
     raise ValueError("Invalid cmd")
+  # Filters read their link state, which only exists after configuration.
+  self.graph.configure()
 
   var cArg: ptr cchar = nil
   let cCmd: ptr cchar = cmd

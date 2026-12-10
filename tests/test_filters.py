@@ -438,6 +438,19 @@ class TestFilters(TestCase):
         out = sink.pull()
         assert (out.width, out.height, out.pts) == (64, 64, 0)
 
+    def test_process_command_before_configure(self) -> None:
+        graph = Graph()
+        src = graph.add_buffer(
+            width=64, height=64, format="rgb24", time_base=Fraction(1, 24)
+        )
+        scale = graph.add("scale", "32:32")
+        sink = graph.add("buffersink")
+        src.link_to(scale)
+        scale.link_to(sink)
+
+        scale.process_command("width", "16")
+        assert graph.configured
+
     def test_pull_unlinked_sink_after_configure(self) -> None:
         graph = Graph()
         graph.configure()
