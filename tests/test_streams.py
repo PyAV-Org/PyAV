@@ -489,6 +489,30 @@ class TestStreams:
         # Still describable, so a traceback or debugger does not blow up.
         assert "container closed" in repr(stream)
 
+    def test_closed_stream_as_argument(self) -> None:
+        container = av.open(fate_suite("h264/interlaced_crop.mp4"))
+        stream = container.streams.video[0]
+        container.close()
+
+        with pytest.raises(AssertionError):
+            av.Packet(10).stream = stream
+        with pytest.raises(AssertionError):
+            av.BitStreamFilterContext("h264_mp4toannexb", in_stream=stream)
+        with av.open(fate_suite("h264/interlaced_crop.mp4")) as other:
+            with pytest.raises(AssertionError):
+                other.streams.best("video", related=stream)
+
+    def test_encode_after_close(self) -> None:
+        output = av.open(io.BytesIO(), "w", format="mp4")
+        stream = output.add_stream("mpeg4", width=64, height=64)
+        output.close()
+
+        frame = av.VideoFrame(64, 64, "yuv420p")
+        with pytest.raises(AssertionError):
+            stream.encode(frame)
+        with pytest.raises(AssertionError):
+            next(stream.encode_lazy(frame))
+
 
 def test_audio_format_layout_passthrough_deprecated() -> None:
     with av.open(io.BytesIO(), "w", format="mp4") as output:

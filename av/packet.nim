@@ -273,8 +273,8 @@ proc stream(self: Packet): Stream {.def, property.} =
   self.itsStream
 
 proc `stream=`(self: Packet; stream: Stream) {.def.} =
+  self.raw.stream_index = stream.index
   self.itsStream = stream
-  self.raw.stream_index = stream.raw.index
 
 proc time_base(self: Packet): AVRational {.def, property.} =
   ## The unit of time (in fractional seconds) in which timestamps are expressed.

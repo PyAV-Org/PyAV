@@ -2,7 +2,7 @@ import libav as lib
 from av/packet import Packet, refPadded
 from av/codec/codec import Codec
 from av/error import err_check
-from av/stream import Stream
+from av/stream import Stream, assertOpen
 from libc/errno import EAGAIN
 export Packet
 
@@ -27,6 +27,7 @@ proc `=cinit`(self: BitStreamFilterContext; filter_description: auto; in_stream:
 
   err_check(res)
   if in_stream of Stream:
+    cast[Stream](in_stream).assertOpen()
     releaseGil:
       res = lib.avcodec_parameters_copy(self.raw.par_in, cast[Stream](in_stream).raw.codecpar)
 
@@ -43,6 +44,7 @@ proc `=cinit`(self: BitStreamFilterContext; filter_description: auto; in_stream:
 
   err_check(res)
   if out_stream != nil:
+    out_stream.assertOpen()
     releaseGil:
       res = lib.avcodec_parameters_copy(out_stream.raw.codecpar, self.raw.par_out)
 

@@ -1,5 +1,5 @@
 import libav as lib
-from av/stream import Stream
+from av/stream import Stream, assertOpen
 from av/container/core import assertOpen
 from py/collections/abc import Iterator
 export Stream
@@ -137,5 +137,7 @@ proc best(self: StreamContainer; `type`: PyStr; _: PosOnly; related: OrNone[Stre
     return nil
   let first_stream = cast[Stream](self.streams[0])
   first_stream.container.assertOpen()
+  if related != nil:
+    related.assertOpen()
   let streamIndex = getBestStreamIndex(first_stream.container.raw, getMediaTypeEnum(`type`), related)
   if streamIndex < 0: nil else: self.streams[streamIndex]

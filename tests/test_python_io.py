@@ -192,6 +192,26 @@ class TestPythonIO(TestCase):
             buf = BytesIO(fh.read())
         read(buf, seekable=True)
 
+    def test_close_while_reading(self) -> None:
+        class Closing(BytesIO):
+            container: av.container.InputContainer | None = None
+
+            def read(self, n: int | None = -1) -> bytes:
+                if self.container is not None:
+                    self.container.close()
+                return super().read(n)
+
+        with open(fate_suite("h264/interlaced_crop.mp4"), "rb") as fh:
+            buf = Closing(fh.read())
+        container = av.open(buf, "r", buffer_size=4096)
+        buf.container = container
+        with pytest.raises(RuntimeError, match="while it is reading"):
+            for _ in container.demux():
+                pass
+
+        buf.container = None
+        container.close()
+
     def test_read_returning_too_much(self) -> None:
         class Greedy:
             def read(self, n: int) -> bytes:
