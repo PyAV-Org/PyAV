@@ -1,7 +1,6 @@
 import libav as lib
-from cpython/`ref` import Py_DECREF, Py_INCREF
 from av/codec/hwaccel import HWAccel
-from av/container/pyio import PyIOFile, closeHeld, heldPyIO, holdForFFmpeg, pyio_close_gil
+from av/container/pyio import PyIOFile, heldPyIO, pyio_close_custom_gil, pyio_close_gil
 from av/container/streams import StreamContainer
 from av/dictionary import Dictionary, value_to_str
 from av/format import ContainerFormat, build_container_format
@@ -62,7 +61,9 @@ proc pyav_io_open_gil(s: ptr lib.AVFormatContext; pb: ptr ptr lib.AVIOContext; u
     file = container.io_open((if url isnot nil: cast[PyStr](url) else: ""), flags, options_dict)
     pyio_file = PyIOFile(file, container.buffer_size, (flags and lib.AVIO_FLAG_WRITE) != 0)
     container.open_files[cast[int64](pyio_file.iocontext.opaque)] = pyio_file
-    pyio_file.holdForFFmpeg()
+    pyio_file.heldByFFmpeg = true
+    pyio_file.heldNext = container.heldFiles
+    container.heldFiles = pyio_file
     pb[0] = pyio_file.iocontext
     return 0
   except Exception:
@@ -78,12 +79,9 @@ proc pyav_io_close_gil(s: ptr lib.AVFormatContext; pb: ptr lib.AVIOContext): cin
     container = cast[Container](dereference(s).opaque)
     let held = heldPyIO(pb)
     if held != nil:
-      # (`open_files` is None, or emptied, once the GC has cleared the
-      # container; FFmpeg's reference kept `held` alive all the same.)
-      let key = cast[int64](pb.opaque)
-      if container.open_files != nil and key in container.open_files:
-        del container.open_files[key]
-      result = closeHeld(held, pb)
+      # (`open_files` may have been emptied by the GC; the container's
+      # `heldFiles` kept `held` alive all the same.)
+      result = container.closeHeld(held)
     else:
       result = pyio_close_gil(pb)
   except Exception:
@@ -162,7 +160,39 @@ type AudioCodec {.pyclass.} = ref object of IntEnum
 type ContainerFlag* = enum
   cfWriteable, cfInputWasOpened, cfStarted, cfDone, cfExtradataPlanned
 
-type Container* = ref object of RootObj
+proc closeHeld*(self: Container; file: PyIOFile): cint {.raises: [].} =
+  ## Closes a file io_open made and drops the container's reference to it,
+  ## which may free it, and its AVIOContext with it.
+  result = pyio_close_custom_gil(file.iocontext)
+  file.heldByFFmpeg = false
+  # `next` is unlinked first: dropping the last link may free `file`.
+  let next = file.heldNext
+  file.heldNext = nil
+  try:
+    if self.open_files != nil:
+      discard self.open_files.pop(cast[int64](file.iocontext.opaque), nil)
+    if self.heldFiles is file:
+      self.heldFiles = next
+    else:
+      var prev = self.heldFiles
+      while prev != nil and prev.heldNext isnot file:
+        prev = prev.heldNext
+      if prev != nil:
+        prev.heldNext = next
+  except Exception:
+    discard  # Only identity tests and a dict pop: not reached.
+
+proc closeAllHeld*(self: Container): cint {.raises: [].} =
+  ## Closes the files io_open made that FFmpeg left open, once the context
+  ## that used them is freed. Returns the first error.
+  while self.heldFiles != nil:
+    let res = self.closeHeld(self.heldFiles)
+    if result == 0:
+      result = res
+
+# noGcClear: `=destroy` still frees the context, which uses the
+# AVIOContexts of `file` and `heldFiles`.
+type Container* {.noGcClear.} = ref object of RootObj
   raw* {.exportc: "ptr".}: ptr lib.AVFormatContext
   name* {.readonly.}: PyStr
   file* {.readonly.}: PyIOFile
@@ -181,11 +211,9 @@ type Container* = ref object of RootObj
   containerFlags*: set[ContainerFlag]
   blockingDepth*: cint
     ## libav calls in flight without the GIL; close() refuses while nonzero.
-  heldFile: pointer
-    ## `file`, referenced while FFmpeg may use its AVIOContext (until the
-    ## AVFormatContext is freed). A C field: the GC can't clear it, while it
-    ## may set `file` to None and free it with its context before
-    ## `=destroy`, which still reads that context.
+  heldFiles*: PyIOFile
+    ## The files io_open made that FFmpeg hasn't closed yet, linked
+    ## through `heldNext`.
 
 proc `=cinit`(self: Container; sentinel, `file _`, format_name, options, container_options, hwaccel, buffer_size, open_timeout, read_timeout, io_open: auto) =
   var `file _` = `file _`
@@ -257,8 +285,6 @@ proc `=cinit`(self: Container; sentinel, `file _`, format_name, options, contain
   self.open_files = {:}
   if not isinstance(`file _`, basestring):
     self.file = PyIOFile(`file _`, buffer_size, writeable)
-    Py_INCREF(self.file)
-    self.heldFile = cast[pointer](self.file)
     self.raw.pb = self.file.iocontext
   if io_open != nil:
     self.raw.io_open = pyav_io_open
@@ -278,6 +304,9 @@ proc `=cinit`(self: Container; sentinel, `file _`, format_name, options, contain
       res = lib.avformat_open_input(addr self.raw, name, ifmt, addr c_options.raw)
 
     self.set_timeout(nil)
+    if res < 0:
+      # FFmpeg freed the context, but not the files io_open made for it.
+      discard self.closeAllHeld()
     self.err_check(res)
     self.containerFlags.incl cfInputWasOpened
     # `options` also go to the streams' decoders, so only these can be
@@ -287,11 +316,17 @@ proc `=cinit`(self: Container; sentinel, `file _`, format_name, options, contain
     self.format = build_container_format(self.raw.iformat, self.raw.oformat)
 
 proc `=destroy`(self: Container) =
+  if self.raw != nil and cfWriteable in self.containerFlags and self.file == nil and self.raw.pb != nil and heldPyIO(self.raw.pb) == nil and (self.raw.oformat.flags and lib.AVFMT_NOFILE) == 0:
+    # An output dropped without close(): close the file avio_open2 opened.
+    releaseGil:
+      discard lib.avio_closep(addr self.raw.pb)
   releaseGil:
     lib.avformat_free_context(self.raw)
-  if self.heldFile != nil:
-    Py_DECREF(cast[PyObject](self.heldFile))   # may free it, and its context
-    self.heldFile = nil
+  if self.closeAllHeld() < 0:
+    try:
+      self.err_check(-1)
+    except Exception:
+      discard  # Nowhere to raise to; don't leave the exception stashed.
 
 proc `=enter`(self: Container): Container {.def.} =
   self

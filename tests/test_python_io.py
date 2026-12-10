@@ -3,7 +3,9 @@ from __future__ import annotations
 import functools
 import gc
 import io
+import os
 import types
+import weakref
 from io import BytesIO
 from re import escape
 from typing import TYPE_CHECKING, Any
@@ -316,6 +318,69 @@ class TestPythonIO(TestCase):
             gc.enable()
 
         assert not buf.closed
+
+    def test_file_referencing_container_collected(self) -> None:
+        class Referencing(BytesIO):
+            container: object = None
+
+        with open(fate_suite("h264/interlaced_crop.mp4"), "rb") as fh:
+            data = fh.read()
+
+        for close in (False, True):
+            buf = Referencing(data)
+            buf.container = av.open(buf, "r")
+            if close:
+                buf.container.close()
+            ref = weakref.ref(buf)
+            del buf
+            gc.collect()
+            assert ref() is None
+
+    def test_io_open_file_referencing_container_collected(self) -> None:
+        refs: list[weakref.ref[BytesIO]] = []
+
+        class Referencing(BytesIO):
+            container: object = None
+
+        def io_open(url: str, flags: int, options: object) -> BytesIO:
+            with open(url, "rb") as fh:
+                f = Referencing(fh.read())
+            refs.append(weakref.ref(f))
+            f.container = container_ref
+            return f
+
+        container_ref: list[object] = []
+        container = av.open(fate_suite("h264/interlaced_crop.mp4"), io_open=io_open)
+        container_ref.append(container)
+        del container, container_ref
+        gc.collect()
+        assert refs
+        assert all(r() is None for r in refs)
+
+    def test_io_open_file_closed_after_failed_open(self) -> None:
+        files: list[BytesIO] = []
+
+        def io_open(url: str, flags: int, options: object) -> BytesIO:
+            files.append(BytesIO(b"not a video" * 10))
+            return files[-1]
+
+        with pytest.raises(av.InvalidDataError):
+            av.open("custom://x", io_open=io_open, format="mp4")
+        assert files
+        assert all(f.closed for f in files)
+
+    def test_unclosed_output_closes_file(self) -> None:
+        path = self.sandboxed("unclosed.ts")
+        output = av.open(path, "w")
+        stream = output.add_stream("mpeg4", width=64, height=64)
+        frame = av.VideoFrame(64, 64, "yuv420p")
+        frame.pts = 0
+        output.mux(stream.encode(frame))
+        del output, stream
+        gc.collect()
+
+        # Closing the file flushed what FFmpeg still had buffered.
+        assert os.path.getsize(path) > 0
 
     def test_writing_to_custom_io_image2(self) -> None:
         if not has_pillow:

@@ -1,5 +1,5 @@
 import libav as lib
-from av/container/core import Container, ContainerFlag, assertOpen, set_timeout, start_timeout
+from av/container/core import Container, ContainerFlag, assertOpen, closeAllHeld, set_timeout, start_timeout
 from av/packet import Packet, rebaseTime, refPadded
 from av/stream import Stream, assertOpen, wrap_stream
 from av/bitstream import BitStreamFilterContext
@@ -67,6 +67,7 @@ proc close_output(selfArg: OutputContainer) =
     for packet in buffered:
       selfArg.muxPacket(packet)
   selfArg.streams = StreamContainer()
+  var heldRes: cint = 0
   selfArg.blockingDepth += 1
   try:
     if cfStarted in selfArg.containerFlags and cfDone notin selfArg.containerFlags:
@@ -106,7 +107,12 @@ proc close_output(selfArg: OutputContainer) =
       lib.avformat_free_context(selfArg.raw)
       selfArg.raw = nil
 
+    # Files io_open made that the muxer left open (e.g. after a failed
+    # trailer).
+    heldRes = selfArg.closeAllHeld()
     selfArg.blockingDepth -= 1
+  if heldRes < 0:
+    selfArg.err_check(heldRes)
 
 type OutputContainer* {.final.} = ref object of Container
   packet_ptr: ptr lib.AVPacket

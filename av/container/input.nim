@@ -1,9 +1,9 @@
 import libav as lib
-from av/container/core import Container, ContainerFlag, assertOpen, set_timeout, start_timeout
+from av/container/core import Container, ContainerFlag, assertOpen, closeAllHeld, set_timeout, start_timeout
 from av/stream import Stream, wrap_stream
 from av/codec/context import CodecContext, wrap_codec_context
 from av/codec/hwaccel import HWAccel
-from av/container/pyio import PyIOFile, closeHeld, heldPyIO
+from av/container/pyio import PyIOFile
 from av/container/streams import StreamContainer, add_stream
 from av/dictionary import Dictionary
 from av/packet import Packet
@@ -50,21 +50,15 @@ proc close_input(selfArg: InputContainer): cint =
   if cfInputWasOpened notin selfArg.containerFlags or selfArg.raw == nil:
     selfArg.containerFlags.excl cfInputWasOpened
     return 0
-  # With io_open, AVFMT_FLAG_CUSTOM_IO stops avformat_close_input() from
-  # avio_close()ing the main input, which would crash on our AVIOContext, so
-  # close it the way io_close2 would. FFmpeg's reference to its PyIOFile
-  # keeps pb alive until then. (Ask before closing: a pb FFmpeg made, it
-  # frees.)
-  let pb: ptr lib.AVIOContext = selfArg.raw.pb
-  let main_file = heldPyIO(pb)
-  if main_file != nil and selfArg.open_files != nil:
-    discard selfArg.open_files.pop(cast[int64](pb.opaque), nil)
   releaseGil:
     # This causes `self.ptr` to be set to NULL.
     lib.avformat_close_input(addr selfArg.raw)
 
   selfArg.containerFlags.excl cfInputWasOpened
-  if main_file != nil: closeHeld(main_file, pb) else: 0
+  # With io_open, AVFMT_FLAG_CUSTOM_IO stops avformat_close_input() from
+  # avio_close()ing the main input, which would crash on our AVIOContext, so
+  # close it, and any other file FFmpeg left open, the way io_close2 would.
+  selfArg.closeAllHeld()
 
 type InputContainer* {.final.} = ref object of Container
 
