@@ -1,7 +1,7 @@
 import libav as lib
 from av/container/core import Container, ContainerFlag, assertOpen, set_timeout, start_timeout
 from av/packet import Packet, rebaseTime, refPadded
-from av/stream import Stream, wrap_stream
+from av/stream import Stream, assertOpen, wrap_stream
 from av/bitstream import BitStreamFilterContext
 from av/codec/codec import Codec
 from av/codec/context import CodecContext, CtxFlag, wrap_codec_context
@@ -110,7 +110,6 @@ proc close_output(selfArg: OutputContainer) =
 
 type OutputContainer* {.final.} = ref object of Container
   packet_ptr: ptr lib.AVPacket
-  blockingDepth: cint
   extradataBsfs: PyDict
   bufferedPackets: PyListOf[Packet]
 
@@ -367,6 +366,8 @@ proc add_stream_from_template(self: OutputContainer; `template`: Stream; opaque:
   setStreamAttrs(result, py_codec_context, kwargs)
 
 proc `_ add_stream_without_codec_from_template`(self: OutputContainer; `template`: Stream; kwargs: PyKwargs): Stream {.def.} =
+  self.assertOpen()
+  `template`.assertOpen()
   let codecType: cint = `template`.raw.codecpar.codec_type
   if codecType notin {lib.AVMEDIA_TYPE_ATTACHMENT, lib.AVMEDIA_TYPE_DATA}:
     raise ValueError(&"template stream of type {`template`.`type`} has no codec context")

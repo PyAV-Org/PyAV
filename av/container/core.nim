@@ -179,6 +179,8 @@ type Container* = ref object of RootObj
   interrupt_callback_info: timeout_info
   buffer_size: cint
   containerFlags*: set[ContainerFlag]
+  blockingDepth*: cint
+    ## libav calls in flight without the GIL; close() refuses while nonzero.
   heldFile: pointer
     ## `file`, referenced while FFmpeg may use its AVIOContext (until the
     ## AVFormatContext is freed). A C field: the GC can't clear it, while it

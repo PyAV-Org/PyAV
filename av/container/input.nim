@@ -211,6 +211,11 @@ proc duration_estimation_method(self: InputContainer): OrNone[PyStr] {.def, prop
   else: "bitrate"
 
 proc close(self: InputContainer) {.def.} =
+  if self.blockingDepth:
+    # Another thread, or this container's own file object, is inside a
+    # libav read: freeing the context here would be a use-after-free.
+    raise RuntimeError("Cannot close an InputContainer while it is reading")
+
   let res = close_input(self)
   if res < 0:
     self.err_check(res)
@@ -269,8 +274,12 @@ iterator demux(self: InputContainer; args: varargs[PyObject]; kwargs: PyKwargs):
 
       try:
         self.start_timeout()
-        releaseGil:
-          ret = lib.av_read_frame(self.raw, readPacket)
+        self.blockingDepth += 1
+        try:
+          releaseGil:
+            ret = lib.av_read_frame(self.raw, readPacket)
+        finally:
+          self.blockingDepth -= 1
 
         self.err_check(ret)
       except EOFError:
@@ -363,8 +372,12 @@ proc seek(self: InputContainer; offset: auto; _: KwOnly; backward: bool = true; 
   if unsupported_byte_offset:
     flags = flags or lib.AVSEEK_FLAG_BYTE
   let streamIndex: cint = (if stream != nil: stream.index else: -1)
-  releaseGil:
-    ret = lib.av_seek_frame(self.raw, streamIndex, cOffset, flags)
+  self.blockingDepth += 1
+  try:
+    releaseGil:
+      ret = lib.av_seek_frame(self.raw, streamIndex, cOffset, flags)
+  finally:
+    self.blockingDepth -= 1
 
   self.err_check(ret)
   self.flush_buffers()
