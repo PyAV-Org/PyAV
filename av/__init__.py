@@ -1,3 +1,39 @@
+# The compiled modules of this package are linked into one binary, av._bundle,
+# rather than one shared library each. This finder hands them out under their
+# own names, so it has to be installed before any of them is imported.
+import importlib.abc as _abc
+import importlib.machinery as _machinery
+import sys as _sys
+from collections.abc import Sequence as _Sequence
+from types import ModuleType as _ModuleType
+
+from av import _bundle
+
+
+class _BundleFinder(_abc.MetaPathFinder, _abc.Loader):
+    _names = frozenset(_bundle.names())
+
+    def find_spec(
+        self,
+        fullname: str,
+        path: _Sequence[str] | None = None,
+        target: _ModuleType | None = None,
+    ) -> _machinery.ModuleSpec | None:
+        if fullname not in self._names:
+            return None
+        spec = _machinery.ModuleSpec(fullname, self, origin=_bundle.__file__)
+        spec.has_location = True
+        return spec
+
+    def create_module(self, spec: _machinery.ModuleSpec) -> _ModuleType:
+        return _bundle.create(spec)
+
+    def exec_module(self, module: _ModuleType) -> None:
+        _bundle.exec(module)
+
+
+_sys.meta_path.insert(0, _BundleFinder())
+
 # MUST import the core before anything else in order to initialize the underlying
 # library that is being wrapped.
 from av._core import time_base, library_versions, ffmpeg_version_info
