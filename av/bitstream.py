@@ -99,7 +99,7 @@ class BitStreamFilterContext:
             tmp = lib.av_packet_alloc()
             if tmp == cython.NULL:
                 raise MemoryError("Failed to allocate a packet")
-            res = lib.av_packet_ref(tmp, packet.ptr)
+            res = packet._ref_padded(tmp)
             if res >= 0:
                 with cython.nogil:
                     res = lib.av_bsf_send_packet(self.ptr, tmp)

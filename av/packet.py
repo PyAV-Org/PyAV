@@ -252,6 +252,7 @@ class Packet(Buffer):
         # `__init__` may be called again: drop what the packet held first.
         lib.av_packet_unref(self.ptr)
         self._readonly = False
+        self._unpadded = False
 
         if isinstance(input, int):
             size = input
@@ -279,6 +280,7 @@ class Packet(Buffer):
                 self.ptr.buf = buf
                 self.ptr.data = source.ptr
                 self.ptr.size = cython.cast(cython.int, size)
+                self._unpadded = True
 
     def __repr__(self):
         return (
@@ -298,6 +300,37 @@ class Packet(Buffer):
     @cython.cfunc
     def _buffer_writable(self) -> cython.bint:
         return not self._readonly
+
+    @cython.cfunc
+    def _ref_padded(self, dst: cython.pointer[lib.AVPacket]) -> cython.int:
+        # Like av_packet_ref(), but FFmpeg may read up to
+        # AV_INPUT_BUFFER_PADDING_SIZE bytes past the end of a packet's data,
+        # so borrowed Python memory, which has no padding, is copied.
+        if not self._unpadded:
+            return lib.av_packet_ref(dst, self.ptr)
+
+        ret: cython.int = lib.av_new_packet(dst, self.ptr.size)
+        if ret < 0:
+            return ret
+        memcpy(dst.data, self.ptr.data, self.ptr.size)
+        ret = lib.av_packet_copy_props(dst, self.ptr)
+        if ret < 0:
+            lib.av_packet_unref(dst)
+        return ret
+
+    @cython.cfunc
+    @cython.exceptval(check=True)
+    def _padded_copy(self) -> cython.pointer[lib.AVPacket]:
+        # A new packet that refers to, or copies, this one's data: see
+        # _ref_padded(). The caller frees it with av_packet_free().
+        dst: cython.pointer[lib.AVPacket] = lib.av_packet_alloc()
+        if dst == cython.NULL:
+            raise MemoryError("Could not allocate packet")
+        ret: cython.int = self._ref_padded(dst)
+        if ret < 0:
+            lib.av_packet_free(cython.address(dst))
+            err_check(ret)
+        return dst
 
     @cython.cfunc
     def _rebase_time(self, dst: lib.AVRational) -> cython.void:

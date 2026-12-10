@@ -793,7 +793,7 @@ class OutputContainer(Container):
 
         # Make another reference to the packet, as `av_interleaved_write_frame()`
         # takes ownership of the reference.
-        self.err_check(lib.av_packet_ref(self.packet_ptr, packet.ptr))
+        self.err_check(packet._ref_padded(self.packet_ptr))
 
         ret: cython.int
         arm_write_timeout(self)
@@ -861,7 +861,7 @@ class OutputContainer(Container):
         sd: cython.pointer[uint8_t]
         try:
             # Clone the packet so the filter does not consume the caller's data.
-            if lib.av_packet_ref(tmp, packet.ptr) < 0:
+            if packet._ref_padded(tmp) < 0:
                 return
 
             if lib.av_bsf_send_packet(bsf, tmp) < 0:
