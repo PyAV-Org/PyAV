@@ -122,15 +122,17 @@ class SubtitleCodecContext(CodecContext):
     def _decode_one(self, packet: Packet):
         proxy: SubtitleProxy = SubtitleProxy()
         got_frame: cython.int = 0
+        sent: cython.pointer[lib.AVPacket] = packet.ptr
+        padded: cython.pointer[lib.AVPacket] = cython.NULL
+        if packet._unpadded:
+            padded = packet._padded_copy()
+            sent = padded
 
-        err_check(
-            lib.avcodec_decode_subtitle2(
-                self.ptr,
-                cython.address(proxy.struct),
-                cython.address(got_frame),
-                packet.ptr,
-            )
+        ret: cython.int = lib.avcodec_decode_subtitle2(
+            self.ptr, cython.address(proxy.struct), cython.address(got_frame), sent
         )
+        lib.av_packet_free(cython.address(padded))
+        err_check(ret)
 
         if got_frame:
             return SubtitleSet(proxy)
@@ -146,18 +148,4 @@ class SubtitleCodecContext(CodecContext):
 
         self.open(strict=False)
 
-        proxy: SubtitleProxy = SubtitleProxy()
-        got_frame: cython.int = 0
-
-        err_check(
-            lib.avcodec_decode_subtitle2(
-                self.ptr,
-                cython.address(proxy.struct),
-                cython.address(got_frame),
-                packet.ptr,
-            )
-        )
-
-        if got_frame:
-            return SubtitleSet(proxy)
-        return None
+        return self._decode_one(packet)

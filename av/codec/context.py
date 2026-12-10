@@ -523,69 +523,83 @@ class CodecContext:
 
         source: ByteSource = bytesource(raw_input, allow_none=True)
 
-        in_data: cython.p_uchar = source.ptr if source is not None else cython.NULL
         in_size: cython.int = (
             cython.cast(cython.int, source.length) if source is not None else 0
         )
+        # The parser may read past the end of its input, so it gets a padded copy.
+        padded: cython.p_uchar = cython.NULL
+        if in_size:
+            padded = cython.cast(
+                cython.p_uchar,
+                lib.av_malloc(in_size + lib.AV_INPUT_BUFFER_PADDING_SIZE),
+            )
+            if padded == cython.NULL:
+                raise MemoryError("Could not allocate parser input")
+            memcpy(padded, source.ptr, in_size)
+            memset(padded + in_size, 0, lib.AV_INPUT_BUFFER_PADDING_SIZE)
+        in_data: cython.p_uchar = padded
+        try:
+            out_data: cython.p_uchar
+            out_size: cython.int
+            consumed: cython.int
+            packet: Packet = None
+            packets: list[Packet] = []
 
-        out_data: cython.p_uchar
-        out_size: cython.int
-        consumed: cython.int
-        packet: Packet = None
-        packets: list[Packet] = []
+            while True:
+                with cython.nogil:
+                    consumed = lib.av_parser_parse2(
+                        self.parser,
+                        self.ptr,
+                        cython.address(out_data),
+                        cython.address(out_size),
+                        in_data,
+                        in_size,
+                        lib.AV_NOPTS_VALUE,
+                        lib.AV_NOPTS_VALUE,
+                        0,
+                    )
+                err_check(consumed)
 
-        while True:
-            with cython.nogil:
-                consumed = lib.av_parser_parse2(
-                    self.parser,
-                    self.ptr,
-                    cython.address(out_data),
-                    cython.address(out_size),
-                    in_data,
-                    in_size,
-                    lib.AV_NOPTS_VALUE,
-                    lib.AV_NOPTS_VALUE,
-                    0,
-                )
-            err_check(consumed)
+                if out_size:
+                    # We copy the data immediately, as we have yet to figure out
+                    # the expected lifetime of the buffer we get back. All of the
+                    # examples decode it immediately.
+                    #
+                    # We've also tried:
+                    #   packet = Packet()
+                    #   packet.data = out_data
+                    #   packet.size = out_size
+                    #   packet.source = source
+                    #
+                    # ... but this results in corruption.
 
-            if out_size:
-                # We copy the data immediately, as we have yet to figure out
-                # the expected lifetime of the buffer we get back. All of the
-                # examples decode it immediately.
-                #
-                # We've also tried:
-                #   packet = Packet()
-                #   packet.data = out_data
-                #   packet.size = out_size
-                #   packet.source = source
-                #
-                # ... but this results in corruption.
+                    packet = Packet(out_size)
+                    memcpy(packet.ptr.data, out_data, out_size)
 
-                packet = Packet(out_size)
-                memcpy(packet.ptr.data, out_data, out_size)
+                    # Propagate the timing information the parser inferred for
+                    # this frame onto the packet (mirrors FFmpeg's parse_packet).
+                    packet.ptr.pts = self.parser.pts
+                    packet.ptr.dts = self.parser.dts
+                    packet.ptr.pos = self.parser.pos
+                    if self.parser.duration:
+                        packet.ptr.duration = self.parser.duration
+                    if self.parser.key_frame == 1:
+                        packet.ptr.flags |= lib.AV_PKT_FLAG_KEY
 
-                # Propagate the timing information the parser inferred for
-                # this frame onto the packet (mirrors FFmpeg's parse_packet).
-                packet.ptr.pts = self.parser.pts
-                packet.ptr.dts = self.parser.dts
-                packet.ptr.pos = self.parser.pos
-                if self.parser.duration:
-                    packet.ptr.duration = self.parser.duration
-                if self.parser.key_frame == 1:
-                    packet.ptr.flags |= lib.AV_PKT_FLAG_KEY
+                    packets.append(packet)
 
-                packets.append(packet)
+                if not in_size:
+                    # This was a drain. Only one packet should ever be returned.
+                    break
 
-            if not in_size:
-                # This was a drain. Only one packet should ever be returned.
-                break
+                in_data += consumed
+                in_size -= consumed
 
-            in_data += consumed
-            in_size -= consumed
+                if not in_size:
+                    break
 
-            if not in_size:
-                break
+        finally:
+            lib.av_free(padded)
 
         return packets
 
@@ -804,10 +818,16 @@ class CodecContext:
         self.open(strict=False)
 
         res: cython.int
+        sent: cython.pointer[lib.AVPacket] = cython.NULL
+        padded: cython.pointer[lib.AVPacket] = cython.NULL
+        if packet is not None:
+            sent = packet.ptr
+            if packet._unpadded:
+                padded = packet._padded_copy()
+                sent = padded
         with cython.nogil:
-            res = lib.avcodec_send_packet(
-                self.ptr, packet.ptr if packet is not None else cython.NULL
-            )
+            res = lib.avcodec_send_packet(self.ptr, sent)
+            lib.av_packet_free(cython.address(padded))
         err_check(res, "avcodec_send_packet()")
 
         out: list[Frame] = []
