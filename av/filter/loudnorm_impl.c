@@ -67,6 +67,12 @@ char* loudnorm_get_stats(
     char ch_layout_str[64];
     av_channel_layout_describe(&codecpar->ch_layout, ch_layout_str, sizeof(ch_layout_str));
 
+    // NULL when no decoder could be opened; printing it with %s is undefined.
+    const char *sample_fmt_name = av_get_sample_fmt_name(codec_ctx->sample_fmt);
+    if (!sample_fmt_name) {
+        goto end;
+    }
+
     filter_graph = avfilter_graph_alloc();
 
     char args[512];
@@ -75,7 +81,7 @@ char* loudnorm_get_stats(
         fmt_ctx->streams[audio_stream_index]->time_base.num,
         fmt_ctx->streams[audio_stream_index]->time_base.den,
         codecpar->sample_rate,
-        av_get_sample_fmt_name(codec_ctx->sample_fmt),
+        sample_fmt_name,
         ch_layout_str);
 
     if (avfilter_graph_create_filter(&src_ctx, avfilter_get_by_name("abuffer"),

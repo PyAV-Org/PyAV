@@ -59,6 +59,7 @@ cdef extern from "libavformat/avformat.h" nogil:
         int seekable
         int max_packet_size
         void *opaque
+        int (*read_packet)(void *opaque, uint8_t *buf, int buf_size)
 
     cdef struct AVIOInterruptCB:
         int (*callback)(void*)

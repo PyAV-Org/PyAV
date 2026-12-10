@@ -37,6 +37,23 @@ def test_filter_chomp() -> None:
     assert bytes(result_packets[0]) == b"\x0012345"
 
 
+def test_filter_keeps_input_packet() -> None:
+    # The filter gets its own reference to the packet, so the caller's packet,
+    # and a buffer view of it, still hold the data afterwards.
+    ctx = BitStreamFilterContext("chomp")
+    packet = Packet(b"\x0012345\0\0\0")
+    view = memoryview(packet)
+
+    assert [bytes(p) for p in ctx.filter(packet)] == [b"\x0012345"]
+    assert bytes(packet) == b"\x0012345\0\0\0"
+    assert bytes(view) == b"\x0012345\0\0\0"
+
+    # An empty packet still means the end of the stream.
+    assert ctx.filter(Packet()) == []
+    with pytest.raises(av.ArgumentError):
+        ctx.filter(Packet(b"more"))
+
+
 def test_filter_setts() -> None:
     ctx = BitStreamFilterContext("setts=pts=N")
 

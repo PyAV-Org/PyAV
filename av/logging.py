@@ -234,20 +234,23 @@ def log(level: cython.int, name: str, message: str):
 
     This is mostly for testing.
     """
+    message_bytes: bytes = message.encode("utf-8")
     obj: cython.pointer[log_context] = cython.cast(
         cython.pointer[log_context], malloc(cython.sizeof(log_context))
     )
-    obj.class_ = cython.address(log_class)
-    obj.name = name
-    message_bytes: bytes = message.encode("utf-8")
-
-    lib.av_log(
-        cython.cast(cython.p_void, obj),
-        level,
-        "%s",
-        cython.cast(cython.p_char, message_bytes),
-    )
-    free(obj)
+    if obj == cython.NULL:
+        raise MemoryError("Failed to allocate a log context")
+    try:
+        obj.class_ = cython.address(log_class)
+        obj.name = name  # may raise, for a str that is not valid UTF-8
+        lib.av_log(
+            cython.cast(cython.p_void, obj),
+            level,
+            "%s",
+            cython.cast(cython.p_char, message_bytes),
+        )
+    finally:
+        free(obj)
 
 
 @cython.cfunc

@@ -7,6 +7,10 @@ from av.video.format cimport VideoFormat
 from av.video.reformatter cimport VideoReformatter
 
 
+cdef class _CachedFrames:
+    cdef lib.AVBufferRef *ptr
+
+
 cdef class CudaContext:
     cdef readonly int device_id
     cdef readonly c_bool primary_ctx

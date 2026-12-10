@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import gc
 import io
 import types
 from io import BytesIO
@@ -255,6 +256,44 @@ class TestPythonIO(TestCase):
             # try to close file
             with pytest.raises(OSError):
                 container.close()
+
+    def test_custom_io_closed_by_gc(self) -> None:
+        # A container left open is in a cycle with its streams; collecting it
+        # must still close the files io_open gave it.
+        files: list[io.BufferedReader] = []
+
+        def io_open(url: str, flags: int, options: object) -> io.BufferedReader:
+            files.append(open(url, "rb"))
+            return files[-1]
+
+        gc.disable()
+        try:
+            container = av.open(fate_suite("h264/interlaced_crop.mp4"), io_open=io_open)
+            stream = container.streams.video[0]
+            next(container.decode(stream))
+            del container, stream
+            gc.collect()
+        finally:
+            gc.enable()
+
+        assert files
+        assert all(f.closed for f in files)
+
+    def test_file_container_collected_by_gc(self) -> None:
+        with open(fate_suite("h264/interlaced_crop.mp4"), "rb") as fh:
+            buf = BytesIO(fh.read())
+
+        gc.disable()
+        try:
+            container = av.open(buf, "r")
+            stream = container.streams.video[0]
+            next(container.decode(stream))
+            del container, stream
+            gc.collect()
+        finally:
+            gc.enable()
+
+        assert not buf.closed
 
     def test_writing_to_custom_io_image2(self) -> None:
         if not has_pillow:

@@ -1,7 +1,7 @@
 import cython
 from cython.cimports.av.codec.context import CodecContext, wrap_codec_context
 from cython.cimports.av.codec.hwaccel import HWAccel
-from cython.cimports.av.container.pyio import PyIOFile, pyio_close_custom_gil
+from cython.cimports.av.container.pyio import PyIOFile, close_held, held_pyio
 from cython.cimports.av.container.streams import StreamContainer
 from cython.cimports.av.dictionary import Dictionary
 from cython.cimports.av.packet import Packet
@@ -79,11 +79,13 @@ def close_input(self: InputContainer) -> cython.int:
 
     # With io_open, AVFMT_FLAG_CUSTOM_IO stops avformat_close_input() from
     # avio_close()ing the main input, which would crash on our AVIOContext, so
-    # close it the way io_close2 would. The PyIOFile keeps pb alive until then.
+    # close it the way io_close2 would. FFmpeg's reference to its PyIOFile
+    # keeps pb alive until then. (Ask before closing: a pb FFmpeg made, it
+    # frees.)
     pb: cython.pointer[lib.AVIOContext] = self.ptr.pb
-    main_file: PyIOFile = None
-    if pb != cython.NULL and self.open_files:
-        main_file = self.open_files.pop(cython.cast(int64_t, pb.opaque), None)
+    main_file: PyIOFile = held_pyio(pb)
+    if main_file is not None and self.open_files is not None:
+        self.open_files.pop(cython.cast(int64_t, pb.opaque), None)
 
     with cython.nogil:
         # This causes `self.ptr` to be set to NULL.
@@ -91,7 +93,7 @@ def close_input(self: InputContainer) -> cython.int:
     self._myflag &= ~2  # enum.input_was_opened = False
 
     if main_file is not None:
-        return pyio_close_custom_gil(pb)
+        return close_held(main_file, pb)
     return 0
 
 

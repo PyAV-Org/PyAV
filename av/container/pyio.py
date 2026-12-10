@@ -3,6 +3,7 @@ import cython
 from cython import NULL
 from cython.cimports import libav as lib
 from cython.cimports.av.error import stash_exception
+from cython.cimports.cpython.ref import Py_DECREF, Py_INCREF
 from cython.cimports.libc.stdint import int64_t, uint8_t
 from cython.cimports.libc.string import memcpy
 
@@ -217,3 +218,38 @@ def pyio_close_custom_gil(pb: cython.pointer[lib.AVIOContext]) -> cython.int:
         return 0
     except Exception:
         return stash_exception()
+
+
+@cython.cfunc
+def hold_for_ffmpeg(file: PyIOFile) -> cython.void:
+    # For a file io_open made: FFmpeg holds a reference to it (and so to its
+    # AVIOContext) until io_close, which calls close_held(). The GC can't see
+    # that reference, so it neither frees nor clears the file while FFmpeg may
+    # still use it, even when the container's open_files is collected.
+    file.held_by_ffmpeg = True
+    Py_INCREF(file)
+
+
+@cython.cfunc
+def held_pyio(pb: cython.pointer[lib.AVIOContext]) -> PyIOFile:
+    # The file io_open made `pb` for, or None for a context FFmpeg made. This
+    # does not depend on open_files, which the GC may have emptied.
+    file: PyIOFile
+    if pb != NULL and cython.cast(cython.p_void, pb.read_packet) == cython.cast(
+        cython.p_void, pyio_read
+    ):
+        file = cython.cast(PyIOFile, pb.opaque)
+        if file.held_by_ffmpeg:
+            return file
+    return None
+
+
+@cython.cfunc
+@cython.exceptval(check=False)
+def close_held(file: PyIOFile, pb: cython.pointer[lib.AVIOContext]) -> cython.int:
+    # Closes a file io_open made and drops FFmpeg's reference to it, which may
+    # free it, and `pb` with it.
+    ret: cython.int = pyio_close_custom_gil(pb)
+    file.held_by_ffmpeg = False
+    Py_DECREF(file)
+    return ret

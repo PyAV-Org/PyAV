@@ -76,6 +76,11 @@ class Buffer:
     def _buffer_writable(self) -> cython.bint:
         return True
 
+    @cython.cfunc
+    def _buffer_exported(self, delta: cython.int) -> cython.void:
+        # A buffer view of it was made (+1) or released (-1).
+        pass
+
     def __getbuffer__(self, view: cython.pointer[Py_buffer], flags: cython.int):
         if flags & PyBUF_WRITABLE and not self._buffer_writable():
             raise ValueError("buffer is not writable")
@@ -88,6 +93,10 @@ class Buffer:
             not self._buffer_writable(),
             flags,
         )
+        self._buffer_exported(1)
+
+    def __releasebuffer__(self, view: cython.pointer[Py_buffer]):
+        self._buffer_exported(-1)
 
     @property
     def buffer_size(self):

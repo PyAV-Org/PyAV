@@ -144,9 +144,6 @@ class OutputContainer(Container):
         if self.packet_ptr == cython.NULL:
             raise MemoryError("Could not allocate packet")
 
-    def __del__(self):
-        close_output(self)
-
     def __dealloc__(self):
         with cython.nogil:
             lib.av_packet_free(cython.address(self.packet_ptr))

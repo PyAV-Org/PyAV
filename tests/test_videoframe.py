@@ -1151,6 +1151,26 @@ def test_ndarray_nv12_align() -> None:
     assertNdarraysEqual(frame.to_ndarray(), array)
 
 
+def test_make_writable_with_plane_views() -> None:
+    array = numpy.arange(64, dtype=numpy.uint8).reshape(8, 8)
+    array.flags.writeable = False
+    frame = VideoFrame.from_numpy_buffer(array, "gray")
+
+    # Making a read-only frame writable copies its data, which would leave a
+    # view of a plane pointing at the old data.
+    view = memoryview(frame.planes[0])
+    with pytest.raises(BufferError):
+        frame.make_writable()
+    view.release()
+
+    frame.make_writable()
+    assertNdarraysEqual(frame.to_ndarray(), array)
+
+    # A writable frame is not copied, so views do not stop it.
+    with memoryview(frame.planes[0]):
+        frame.make_writable()
+
+
 def test_shares_memory_gray() -> None:
     array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
     frame = VideoFrame.from_numpy_buffer(array, "gray")

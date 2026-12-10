@@ -83,11 +83,27 @@ class BitStreamFilterContext:
         """
         res: cython.int
         new_packet: Packet
+        tmp: cython.pointer[lib.AVPacket]
 
-        with cython.nogil:
-            res = lib.av_bsf_send_packet(
-                self.ptr, packet.ptr if packet is not None else cython.NULL
-            )
+        if packet is None or (
+            packet.ptr.data == cython.NULL and packet.ptr.side_data_elems == 0
+        ):
+            # No packet, or an empty one, which FFmpeg reads as the end of the
+            # stream (a reference to it would not be empty).
+            with cython.nogil:
+                res = lib.av_bsf_send_packet(self.ptr, cython.NULL)
+        else:
+            # Send another reference to the packet: the filter takes the one it
+            # is given, which would leave the caller's packet empty, and a
+            # buffer view of it pointing at data the filter has taken.
+            tmp = lib.av_packet_alloc()
+            if tmp == cython.NULL:
+                raise MemoryError("Failed to allocate a packet")
+            res = lib.av_packet_ref(tmp, packet.ptr)
+            if res >= 0:
+                with cython.nogil:
+                    res = lib.av_bsf_send_packet(self.ptr, tmp)
+            lib.av_packet_free(cython.address(tmp))  # unreferences it if unsent
         err_check(res)
 
         output: list[Packet] = []

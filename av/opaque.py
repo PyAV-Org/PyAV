@@ -29,8 +29,12 @@ class OpaqueContainer:
     def add(self, v: object) -> cython.pointer[lib.AVBufferRef]:
         # A fresh key per buffer. Keying on id(v) instead would give the same key
         # to one object held by two frames, and freeing either would drop the
-        # entry out from under the other.
-        key: uint64_t = self._next_key
+        # entry out from under the other. Threads (without a GIL) each take
+        # their own key.
+        key: uint64_t
+        with cython.critical_section(self):
+            key = self._next_key
+            self._next_key += 1
 
         data: u8ptr = cython.cast(u8ptr, lib.av_malloc(sizeof(uint64_t)))
         if data == NULL:
@@ -50,7 +54,6 @@ class OpaqueContainer:
 
         # Register only once key_free() is in place to unregister it again.
         self._objects[key] = v
-        self._next_key += 1
         return buffer_ref
 
     def get(self, name) -> object:
