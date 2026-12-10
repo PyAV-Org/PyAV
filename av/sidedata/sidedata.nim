@@ -78,13 +78,25 @@ proc get_display_rotation*(frame: Frame): cint =
 type SideData* = ref object of Buffer
   frame*: Frame
   raw* {.exportc: "ptr".}: ptr lib.AVFrameSideData
+  itsEntry: lib.AVFrameSideData
+    ## A copy of the frame's entry, with its own reference to the data:
+    ## the frame frees its entries when it is replaced or made writable.
 
 proc `=cinit`(self: SideData; sentinel: auto; frame: Frame; index: cint) =
   if sentinel isnot cinitBypassSentinel:
     raise RuntimeError("cannot manually instantiate SideData")
 
   self.frame = frame
-  self.raw = frame.raw.side_data[index]
+  self.itsEntry = frame.raw.side_data[index][]
+  self.itsEntry.metadata = nil   # owned by the frame's entry
+  if self.itsEntry.buf != nil:
+    self.itsEntry.buf = lib.av_buffer_ref(self.itsEntry.buf)
+    if self.itsEntry.buf == nil:
+      raise MemoryError("Could not reference side data")
+  self.raw = addr self.itsEntry
+
+proc `=destroy`(self: SideData) =
+  lib.av_buffer_unref(addr self.itsEntry.buf)
 
 method bufSize(self: SideData): csize_t =
   self.raw.size
