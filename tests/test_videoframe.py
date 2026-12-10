@@ -1171,6 +1171,27 @@ def test_make_writable_with_plane_views() -> None:
         frame.make_writable()
 
 
+def test_plane_view_collected_with_plane() -> None:
+    array = numpy.zeros((8, 8), dtype=numpy.uint8)
+    array.flags.writeable = False
+    frame = VideoFrame.from_numpy_buffer(array, "gray")
+
+    class Holder:
+        pass
+
+    def make_cycle() -> None:
+        # The plane is tracked before the holder, so the GC clears it
+        # before the view it exports.
+        plane = frame.planes[0]
+        holder = Holder()
+        holder.view = memoryview(plane)  # type: ignore[attr-defined]
+        holder.cycle = holder  # type: ignore[attr-defined]
+
+    make_cycle()
+    gc.collect()
+    frame.make_writable()
+
+
 def test_shares_memory_gray() -> None:
     array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
     frame = VideoFrame.from_numpy_buffer(array, "gray")
