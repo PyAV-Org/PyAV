@@ -62,11 +62,11 @@ proc encode_subtitle(self: SubtitleCodecContext; subtitle: SubtitleSet): Packet 
     lib.av_free(buf)
     err_check(ret, "avcodec_encode_subtitle()")
   result = Packet(ret)
-  memcpy(result.raw.data, buf, ret)
+  memcpy(result.raw.data, buf, csize_t(ret))
   lib.av_free(buf)
   result.raw.pts = subtitle.proxy.struct.pts
   result.raw.dts = subtitle.proxy.struct.pts
-  result.raw.duration = subtitle.proxy.struct.end_display_time - subtitle.proxy.struct.start_display_time
+  result.raw.duration = int64(subtitle.proxy.struct.end_display_time - subtitle.proxy.struct.start_display_time)
 
 method decodePacket(self: SubtitleCodecContext; packet: OrNone[Packet]): PyList =
   ## Decode a subtitle packet, returning a list of :class:`.Subtitle` objects

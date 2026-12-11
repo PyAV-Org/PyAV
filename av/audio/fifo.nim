@@ -69,7 +69,7 @@ method write(self: AudioFifo; frame: OrNone[AudioFrame]) {.cpdef.} =
       raise ValueError(&"Frame.pts ({frame.raw.pts}) != expected ({expectedPts}); fix or set to None.")
 
   err_check(lib.av_audio_fifo_write(self.raw, cast[ptr pointer](frame.raw.extended_data), frame.raw.nb_samples))
-  self.samples_written += frame.raw.nb_samples
+  self.samples_written += uint64(frame.raw.nb_samples)
 
 method read(self: AudioFifo; samples: cint = 0; partial: bool = false): AudioFrame {.cpdef.} =
   ## read(samples=0, partial=False)
@@ -97,14 +97,14 @@ method read(self: AudioFifo; samples: cint = 0; partial: bool = false): AudioFra
       return
   result = alloc_audio_frame()
   result.copyInternalAttributes(self.`template`)
-  result.setup(cast[lib.AVSampleFormat](self.`template`.raw.format), cast[lib.AVChannelLayout](self.`template`.raw.ch_layout), samples, 1)
+  result.setup(cast[lib.AVSampleFormat](self.`template`.raw.format), cast[lib.AVChannelLayout](self.`template`.raw.ch_layout), cuint(samples), 1)
   # Align?
   err_check(lib.av_audio_fifo_read(self.raw, cast[ptr pointer](result.raw.extended_data), samples))
   if self.pts_per_sample:
     result.raw.pts = cast[int64](self.pts_per_sample * self.samples_read)
   else:
     result.raw.pts = lib.AV_NOPTS_VALUE
-  self.samples_read += samples
+  self.samples_read += uint64(samples)
 
 method read_many(self: AudioFifo; samples: cint; partial: bool = false): PyListOf[AudioFrame] {.cpdef.} =
   ## read_many(samples, partial=False)

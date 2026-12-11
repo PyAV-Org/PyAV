@@ -51,7 +51,7 @@ proc `=cinit`(self: HWConfig; sentinel: auto) =
     raise RuntimeError("Cannot instantiate CodecContext")
 
 proc `=repr`(self: HWConfig): PyStr =
-  &"<av.{self.className} device_type={lib.av_hwdevice_get_type_name(self.device_type)} format={(if self.format != nil: self.format.name else: nil)} is_supported={self.is_supported} at 0x{cast[Py_ssize_t](self.raw):x}>"
+  &"<av.{self.className} device_type={lib.av_hwdevice_get_type_name(self.raw.device_type)} format={(if self.format != nil: self.format.name else: nil)} is_supported={self.is_supported} at 0x{cast[Py_ssize_t](self.raw):x}>"
 
 proc device_type(self: HWConfig): HWDeviceType {.def, property.} =
   HWDeviceType(self.raw.device_type)

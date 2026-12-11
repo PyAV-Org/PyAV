@@ -354,7 +354,7 @@ method err_check(self: Container; value: cint): cint {.exceptval: -1, discardabl
 proc dumps_format(self: Container): PyStr {.def.} =
   self.assertOpen()
   with LogCapture() as logs:
-    lib.av_dump_format(self.raw, 0, "", self of OutputContainer)
+    lib.av_dump_format(self.raw, 0, "", cint(self of OutputContainer))
   "".join((for log in logs: log[2]))
 
 proc set_timeout*(self: Container; timeout: PyObject) =

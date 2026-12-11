@@ -34,7 +34,7 @@ proc add*(self: OpaqueContainer; v: PyObject): ptr lib.AVBufferRef =
 
   memcpy(data, addr key, csize_t(sizeof(uint64)))
   # Create the buffer with our free callback
-  result = lib.av_buffer_create(data, sizeof(uint64), key_free, nil, 0)
+  result = lib.av_buffer_create(data, csize_t(sizeof(uint64)), key_free, nil, 0)
   if result == nil:
     # av_buffer_create() leaves the data to us when it fails.
     lib.av_free(data)

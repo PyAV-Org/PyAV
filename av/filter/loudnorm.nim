@@ -21,7 +21,7 @@ proc captureJson(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib.
   if start != nil:
     let size: csize_t = min(strlen(start), csize_t(2047))
     memcpy(jsonBuffer, start, size)
-    jsonBuffer[size] = 0
+    jsonBuffer[size] = '\0'
     jsonCaptured = true
 
 proc pump(formatCtx: ptr lib.AVFormatContext; codecCtx: ptr lib.AVCodecContext; src, sink: ptr lib.AVFilterContext; streamIndex: cint; packet: ptr lib.AVPacket; frame, filtered: ptr lib.AVFrame): cint {.nogil, raises: [].} =
