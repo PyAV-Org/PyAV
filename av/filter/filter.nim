@@ -1,5 +1,5 @@
 import libav as lib
-from av/filter/link import alloc_filter_pads
+from av/filter/link import FilterPad, alloc_filter_pads
 
 var cinitSentinel: PyObject = PyObject()
 proc wrap_filter*(raw: ptr Const[lib.AVFilter]): Filter =

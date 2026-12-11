@@ -131,7 +131,7 @@ proc pyio_seek_gil(opaque: pointer, offset: int64, whence: cint): int64 {.raises
   var self: PyIOFile
   try:
     self = cast[PyIOFile](opaque)
-    var res = self.fseek(offset, whence)
+    var res: PyObject = self.fseek(offset, whence)
     # Track the position for the user.
     if whence == 0:
       self.pos = offset

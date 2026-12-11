@@ -467,7 +467,7 @@ proc pict_type(self: VideoFrame): lib.AVPictureType {.def, property.} =
   ## :type: int
   self.raw.pict_type
 
-proc `pict_type=`(self: VideoFrame, value: PyObject) {.def.} =
+proc `pict_type=`(self: VideoFrame, value: lib.AVPictureType) {.def.} =
   self.raw.pict_type = value
 
 proc repeat_pict(self: VideoFrame): cint {.def, property.} =
@@ -494,7 +494,7 @@ proc colorspace(self: VideoFrame): lib.AVColorSpace {.def, property.} =
   ## :type: int
   self.raw.colorspace
 
-proc `colorspace=`(self: VideoFrame, value: PyObject) {.def.} =
+proc `colorspace=`(self: VideoFrame, value: lib.AVColorSpace) {.def.} =
   self.raw.colorspace = value
 
 proc color_range(self: VideoFrame): lib.AVColorRange {.def, property.} =
@@ -506,7 +506,7 @@ proc color_range(self: VideoFrame): lib.AVColorRange {.def, property.} =
   ## :type: int
   self.raw.color_range
 
-proc `color_range=`(self: VideoFrame, value: PyObject) {.def.} =
+proc `color_range=`(self: VideoFrame, value: lib.AVColorRange) {.def.} =
   self.raw.color_range = value
 
 proc color_trc(self: VideoFrame): lib.AVColorTransferCharacteristic {.def, property.} =
@@ -519,7 +519,7 @@ proc color_trc(self: VideoFrame): lib.AVColorTransferCharacteristic {.def, prope
   ## :type: int
   self.raw.color_trc
 
-proc `color_trc=`(self: VideoFrame, value: PyObject) {.def.} =
+proc `color_trc=`(self: VideoFrame, value: lib.AVColorTransferCharacteristic) {.def.} =
   self.raw.color_trc = value
 
 proc color_primaries(self: VideoFrame): lib.AVColorPrimaries {.def, property.} =
@@ -531,7 +531,7 @@ proc color_primaries(self: VideoFrame): lib.AVColorPrimaries {.def, property.} =
   ## :type: int
   self.raw.color_primaries
 
-proc `color_primaries=`(self: VideoFrame, value: PyObject) {.def.} =
+proc `color_primaries=`(self: VideoFrame, value: lib.AVColorPrimaries) {.def.} =
   self.raw.color_primaries = value
 
 proc chroma_location(self: VideoFrame): lib.AVChromaLocation {.def, property.} =
@@ -545,7 +545,7 @@ proc chroma_location(self: VideoFrame): lib.AVChromaLocation {.def, property.} =
   ## :type: int
   self.raw.chroma_location
 
-proc `chroma_location=`(self: VideoFrame, value: PyObject) {.def.} =
+proc `chroma_location=`(self: VideoFrame, value: lib.AVChromaLocation) {.def.} =
   self.raw.chroma_location = value
 
 proc reformat(self: VideoFrame, args: varargs[PyObject], kwargs: PyKwargs): VideoFrame {.def.} =

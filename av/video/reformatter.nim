@@ -317,7 +317,7 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
     # the alignment: swscale's SIMD output can write past the row width,
     # and with only 16-byte alignment that spills into the next row, which
     # races with another slice thread (#2431).
-    result.setup(dst_format, width, height, 0)
+    result.setup(dst_format, cuint(width), cuint(height), 0)
     releaseGil:
       ret = sws_scale_frame(self.raw, result.raw, frame.raw)
   finally:

@@ -47,7 +47,7 @@ proc `=cinit`(self: VideoPlane, frame: VideoFrame, index: cint) =
 proc refresh(self: VideoPlane) =
   # Recompute the geometry derived from the frame. Called whenever the
   # frame's dimensions or data pointer change, e.g. after apply_cropping().
-  let frame: VideoFrame = self.frame
+  let frame = cast[VideoFrame](self.frame)
   let index: cint = self.index
   let linesize = frame.raw.linesize[index]
   let data: pointer = frame.raw.data[index]
@@ -85,7 +85,7 @@ proc refresh(self: VideoPlane) =
       if buf != nil:
         let start: ptr cuchar = frame.raw.data[index]
         var `end`: ptr cuchar = buf.data + buf.size
-        if buf.data <= start < `end` and cast[csize_t](`end` - start) < self.size:
+        if buf.data <= start and start < `end` and cast[csize_t](`end` - start) < self.size:
           self.size = csize_t(`end` - start)
   self.seenData = data
   self.seenWidth = frame.raw.width
@@ -121,7 +121,7 @@ proc `=getbuffer`(self: VideoPlane, view: ptr Py_buffer, flags: cint) =
   if self.frame.raw.hw_frames_ctx != nil:
     raise TypeError("Hardware frame planes do not support the Python buffer protocol. Use DLPack (__dlpack__) or download to a software frame.")
 
-  if (flags and PyBUF_WRITABLE) and not self.bufWriteable():
+  if (flags and PyBUF_WRITABLE) != 0 and not self.bufWriteable():
     raise ValueError("buffer is not writable")
 
   let size = self.bufSize()
@@ -255,7 +255,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
     if itemsize != 1 and itemsize != 2:
       raise NotImplementedError("only 8- and 16-bit components are supported for DLPack export")
 
-    if itemsize == 2 and (desc.flags and lib.AV_PIX_FMT_FLAG_BE):
+    if itemsize == 2 and (desc.flags and lib.AV_PIX_FMT_FLAG_BE) != 0:
       raise NotImplementedError("big-endian formats are not supported for DLPack export")
 
     bits = itemsize * 8
@@ -328,7 +328,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
   managed.dl_tensor.device_type = deviceType
   managed.dl_tensor.device_id = deviceId
   managed.dl_tensor.ndim = ndim
-  managed.dl_tensor.dtype = DLDataType(code = 1, bits = bits, lanes = 1)
+  managed.dl_tensor.dtype = DLDataType(code = 1, bits = uint8(bits), lanes = 1)
   managed.dl_tensor.shape = shape
   managed.dl_tensor.strides = strides
   managed.dl_tensor.byte_offset = 0

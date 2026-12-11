@@ -116,7 +116,7 @@ proc `=setattr`(self: Stream, name, value: PyObject) {.def.} =
     self.raw.disposition = value
     return
   if name == "discard":
-    self.raw.`discard` = Discard(value).value
+    self.raw.`discard` = lib.AVDiscard(cint(Discard(value)))
     return
   if name == "time_base":
     to_avrational(value, addr self.raw.time_base)

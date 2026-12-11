@@ -4,7 +4,7 @@ from av/filter/graph import Graph
 from av/audio/frame import alloc_audio_frame
 from av/dictionary import Dictionary
 from av/error import err_check
-from av/filter/link import alloc_filter_pads
+from av/filter/link import FilterPad, alloc_filter_pads
 from av/frame import Frame
 from av/rational import from_avrational
 from av/video/frame import alloc_video_frame
@@ -112,7 +112,7 @@ proc push(self: FilterContext, frame: OrNone[Frame]) {.def.} =
   if len(inputs) != 1:
     raise ValueError(&"cannot delegate push without single input; found {len(inputs)}")
 
-  if not inputs[0].link:
+  if inputs[0].link == nil:
     raise ValueError("cannot delegate push without linked input")
 
   inputs[0].linked.context.push(frame)
@@ -129,7 +129,7 @@ proc pull(self: FilterContext): Frame {.def.} =
     if len(outputs) != 1:
       raise ValueError(&"cannot delegate pull without single output; found {len(outputs)}")
 
-    if not outputs[0].link:
+    if outputs[0].link == nil:
       raise ValueError("cannot delegate pull without linked output")
 
     return outputs[0].linked.context.pull()
@@ -153,7 +153,7 @@ proc process_command(self: FilterContext, cmd: PyObject, arg: PyObject = nil, re
     cArg = arg
   var cRes: ptr cchar = nil
   var ret: cint
-  var res_buf: bytearray = nil
+  var res_buf: OrNone[bytearray] = nil
   var view: MemoryView[cuchar]
   var b: PyBytes
   var nul: Py_ssize_t
