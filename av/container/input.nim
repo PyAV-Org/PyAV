@@ -20,7 +20,7 @@ proc supportsDeviceType(codec: ptr Const[lib.AVCodec], device_type: cint): bool 
     config = lib.avcodec_get_hw_config(codec, i)
     if config == nil:
       return false
-    if (config.methods and lib.AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) and cint(config.device_type) == device_type:
+    if (config.methods and lib.AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) != 0 and cint(config.device_type) == device_type:
       return true
     i += 1
 
@@ -282,7 +282,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
       # may also appear in av_read_frame(). They are past the end of
       # include_stream, and nothing selected them anyway.
       # http://ffmpeg.org/doxygen/trunk/structAVFormatContext.html
-      if cuint(readPacket.stream_index) < nbStreams and includeStream[readPacket.stream_index]:
+      if cuint(readPacket.stream_index) < nbStreams and includeStream[readPacket.stream_index] != 0:
         if readPacket.stream_index < len(self.streams):
           # Move the encoded data out of the read buffer into a
           # fresh Packet for the caller.
@@ -290,7 +290,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
           releaseGil:
             lib.av_packet_move_ref(packet.raw, readPacket)
 
-          packet.itsStream = self.streams[packet.raw.stream_index]
+          packet.itsStream = self.streams.streams[packet.raw.stream_index]
           # Keep track of this so that remuxing is easier.
           packet.raw.time_base = packet.itsStream.raw.time_base
           yield packet
@@ -299,7 +299,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
       self.assertOpen()
       if includeStream[i]:
         packet = Packet()
-        packet.itsStream = self.streams[i]
+        packet.itsStream = self.streams.streams[i]
         packet.raw.time_base = packet.itsStream.raw.time_base
         yield packet
   finally:
@@ -463,4 +463,4 @@ proc `discard`(self: Program): Discard {.def, property.} =
   Discard(self.programPtr().`discard`)
 
 proc `discard=`(self: Program, value: PyObject) {.def.} =
-  self.programPtr().`discard` = Discard(value).value
+  self.programPtr().`discard` = lib.AVDiscard(cint(Discard(value)))

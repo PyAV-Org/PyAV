@@ -77,7 +77,7 @@ proc `=eq`(self: FilterPad, other: PyObject): PyObject =
   ## wrappers while this compares what they point at.
   if not (other of FilterPad):
     return NotImplemented
-  let o: FilterPad = other
+  let o = cast[FilterPad](other)
   if self.base_ptr != o.base_ptr or self.index != o.index:
     return false
   if self.is_input != o.is_input:

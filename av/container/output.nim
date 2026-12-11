@@ -43,7 +43,7 @@ proc arm_write_timeout(selfArg: OutputContainer) =
   ## sized for a stalled peer would abandon a large file part-written rather
   ## than protect it, so only unseekable outputs, which are the ones that can
   ## stall indefinitely, get one.
-  if selfArg.raw.pb == nil or (selfArg.raw.pb.seekable and lib.AVIO_SEEKABLE_NORMAL):
+  if selfArg.raw.pb == nil or (selfArg.raw.pb.seekable and lib.AVIO_SEEKABLE_NORMAL) != 0:
     return
   selfArg.set_timeout(selfArg.read_timeout)
   selfArg.start_timeout()

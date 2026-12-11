@@ -33,7 +33,7 @@ type StreamContainer* {.final.} = ref object of RootObj
   ##     first = container.streams[0]
   ##     video = container.streams.video[0]
   ##     audio = container.streams.get(audio=(0, 1))
-  streams: PyListOf[Stream]
+  streams*: PyListOf[Stream]
 
 proc `=cinit`(self: StreamContainer) =
   self.streams = []

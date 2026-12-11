@@ -160,7 +160,7 @@ proc make_writable(self: Frame) {.def.} =
     raise BufferError("the frame's planes have buffer views (e.g. NumPy arrays); release them first")
   err_check(lib.av_frame_make_writable(self.raw))
 
-proc opaque(self: Frame): OrNone[PyObject] {.def, property.} =
+proc opaque(self: Frame): PyObject {.def, property.} =
   if self.raw.opaque_ref isnot nil:
     opaque_container.get(cast[ptr cchar](self.raw.opaque_ref.data))
   else:

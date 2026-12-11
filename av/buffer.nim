@@ -60,7 +60,7 @@ method bufExported(self: Buffer, delta: cint) {.raises: [].} =
   discard
 
 proc `=getbuffer`(self: Buffer, view: ptr Py_buffer, flags: cint) =
-  if (flags and PyBUF_WRITABLE) and not self.bufWriteable():
+  if (flags and PyBUF_WRITABLE) != 0 and not self.bufWriteable():
     raise ValueError("buffer is not writable")
 
   PyBuffer_FillInfo(view, self, self.bufPtr(), Py_ssize_t(self.bufSize()), not self.bufWriteable(), flags)

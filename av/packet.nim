@@ -20,7 +20,7 @@ proc packet_sidedata_type_to_literal(dtype: lib.AVPacketSideDataType): PktSideDa
   get_args(PktSideDataT)[cast[PyInt](dtype)]
 
 proc packet_sidedata_type_from_literal(dtype: PktSideDataT): lib.AVPacketSideDataType {.def.} =
-  get_args(PktSideDataT).index(dtype)
+  lib.AVPacketSideDataType(cint(get_args(PktSideDataT).index(dtype)))
 
 type PacketSideData* {.final.} = ref object of Buffer
   data: ptr uint8
@@ -183,7 +183,7 @@ proc `=init`(self: Packet, input: PyObject = nil) =
       # Create a buffer that references the source data directly.
       # _readonly is set when that data is borrowed from a read-only
       # Python object.
-      self.readonly = not source.has_view or source.view.readonly
+      self.readonly = not source.has_view or source.view.readonly != 0
       Py_INCREF(source)
       buf = lib.av_buffer_create(source.raw, size, pythonFree, cast[pointer](source), (if self.readonly: lib.AV_BUFFER_FLAG_READONLY else: 0))
       if buf == nil:
@@ -355,7 +355,7 @@ proc is_trusted(self: Packet): PyBool {.def, property.} =
 proc is_disposable(self: Packet): PyBool {.def, property.} =
   PyBool(self.raw.flags and lib.AV_PKT_FLAG_DISPOSABLE)
 
-proc opaque(self: Packet): OrNone[PyObject] {.def, property.} =
+proc opaque(self: Packet): PyObject {.def, property.} =
   if self.raw.opaque_ref isnot nil:
     opaque_container.get(cast[ptr cchar](self.raw.opaque_ref.data))
   else:

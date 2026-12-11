@@ -466,7 +466,7 @@ proc is_hwaccel(self: CodecContext): bool {.def, property.} =
 # resampling audio to a higher rate with a fixed frame size), and the
 # send/recv buffer may hold only one frame. So it is emptied as often as
 # possible.
-iterator `_ send_frame_and_recv`(self: CodecContext, frame: OrNone[Frame]): PyObject {.def.} =
+iterator `_ send_frame_and_recv`(self: CodecContext, frame: OrNone[Frame]): Packet {.def.} =
   var packet: Packet
   var res: cint
   releaseGil:

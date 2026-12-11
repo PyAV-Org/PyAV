@@ -7,6 +7,7 @@ from av/audio/frame import AudioFrame
 from av/audio/layout import AudioLayout
 from av/error import err_check
 from av/filter/filter import Filter, wrap_filter
+from av/frame import Frame
 from av/rational import AVRational
 from av/video/format import VideoFormat
 from av/video/frame import VideoFrame
@@ -39,10 +40,11 @@ proc `=cinit`(self: Graph, hw_device: PyObject = nil) =
   if self.raw == nil:
     raise MemoryError("Could not allocate AVFilterGraph")
 
-  if hw_device != nil and not (hw_device of HWDevice):
+  if hw_device of HWDevice:
+    self.itsHWDevice = hw_device
+  elif hw_device != nil:
     raise TypeError("hw_device must be an HWDevice or None")
 
-  self.itsHWDevice = hw_device
   self.configured = false
   self.nameCounts = {:}
   self.nbFiltersSeen = 0
@@ -117,7 +119,7 @@ proc add(self: Graph, filter: PyObject, args: PyObject = nil, kwargs: PyKwargs):
   if raw == nil:
     raise RuntimeError("Could not allocate AVFilterContext")
 
-  if self.itsHWDevice != nil and (cy_filter.raw.flags and lib.AVFILTER_FLAG_HWDEVICE):
+  if self.itsHWDevice != nil and (cy_filter.raw.flags and lib.AVFILTER_FLAG_HWDEVICE) != 0:
     raw.hw_device_ctx = lib.av_buffer_ref(self.itsHWDevice.raw)
     if raw.hw_device_ctx == nil:
       raise MemoryError("Could not reference graph hardware device")
@@ -248,14 +250,15 @@ proc push(self: Graph, frame: PyObject, at: cint = -1) {.def.} =
   else:
     raise ValueError(&"can only AudioFrame, VideoFrame or None; got {builtins.type(frame)}")
 
+  let pushed = cast[Frame](frame)
   if at >= 0:
     if at >= len(contexts):
       raise IndexError(&"buffer source index {at} out of range; found {len(contexts)}")
 
-    contexts[at].push(frame)
+    contexts[at].push(pushed)
     return
   for ctx in contexts:
-    ctx.push(frame)
+    ctx.push(pushed)
 
 proc vpush(self: Graph, frame: OrNone[VideoFrame], at: cint = -1) {.def.} =
   ## Like :meth:`push`, but only for :class:`.VideoFrame`.

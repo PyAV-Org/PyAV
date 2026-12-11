@@ -215,7 +215,7 @@ type Container* {.noGcClear.} = ref object of RootObj
     ## The files io_open made that FFmpeg hasn't closed yet, linked
     ## through `heldNext`.
 
-proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, container_options, hwaccel, buffer_size, open_timeout, read_timeout, io_open: PyObject) =
+proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, container_options: PyObject, hwaccel: OrNone[HWAccel], buffer_size, open_timeout, read_timeout, io_open: PyObject) =
   var `file _` = `file _`
   var format_name = format_name
   if sentinel isnot cinitSentinel:
@@ -246,7 +246,7 @@ proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, contain
   self.read_timeout = read_timeout
   self.buffer_size = buffer_size
   self.io_open = io_open
-  var acodec = nil  # no audio codec specified
+  var acodec: OrNone[PyStr] = nil  # no audio codec specified
   if format_name != nil:
     if ":" in format_name:
       (format_name, acodec) = format_name.split(":")
@@ -270,7 +270,7 @@ proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, contain
     # We need the context before we open the input AND setup Python IO.
     self.raw = lib.avformat_alloc_context()
     if acodec != nil:
-      self.raw.audio_codec_id = getattr(AudioCodec, acodec)
+      self.raw.audio_codec_id = lib.AVCodecID(cint(getattr(AudioCodec, acodec)))
   # Setup interrupt callback. Muxing needs it as much as demuxing does,
   # since writing the header to a network URL can block indefinitely.
   if self.open_timeout != nil or self.read_timeout != nil:

@@ -101,7 +101,9 @@ proc encodeUploadFrame(self: VideoCodecContext, vframe: VideoFrame): VideoFrame 
 method prepareFramesForEncode(self: VideoCodecContext, input: OrNone[Frame]): PyListOf[OrNone[Frame]] =
   if input == nil:
     return [nil]
-  var vframe: VideoFrame = input
+  if not (input of VideoFrame):
+    raise TypeError("a video codec context encodes only a VideoFrame")
+  var vframe: VideoFrame = cast[VideoFrame](input)
   # Hardware-accelerated encoding: upload the (software) frame to the device.
   if self.raw.hw_frames_ctx != nil:
     return [self.encodeUploadFrame(vframe)]
@@ -118,7 +120,7 @@ method allocNextFrame(self: VideoCodecContext): Frame =
 
 method setupDecodedFrame(self: VideoCodecContext, frame: Frame, packet: Packet) =
   CodecContext.setupDecodedFrame(self, frame, packet)
-  let vframe: VideoFrame = frame
+  let vframe = cast[VideoFrame](frame)
   vframe.initUserAttributes()
 
 method transferHwframe(self: VideoCodecContext, frame: Frame): Frame =
@@ -269,7 +271,7 @@ proc color_range(self: VideoCodecContext): lib.AVColorRange {.def, property.} =
   ## :type: int
   self.raw.color_range
 
-proc `color_range=`(self: VideoCodecContext, value: PyObject) {.def.} =
+proc `color_range=`(self: VideoCodecContext, value: lib.AVColorRange) {.def.} =
   self.raw.color_range = value
 
 proc color_primaries(self: VideoCodecContext): lib.AVColorPrimaries {.def, property.} =
@@ -281,7 +283,7 @@ proc color_primaries(self: VideoCodecContext): lib.AVColorPrimaries {.def, prope
   ## :type: int
   self.raw.color_primaries
 
-proc `color_primaries=`(self: VideoCodecContext, value: PyObject) {.def.} =
+proc `color_primaries=`(self: VideoCodecContext, value: lib.AVColorPrimaries) {.def.} =
   self.raw.color_primaries = value
 
 proc color_trc(self: VideoCodecContext): lib.AVColorTransferCharacteristic {.def, property.} =
@@ -294,7 +296,7 @@ proc color_trc(self: VideoCodecContext): lib.AVColorTransferCharacteristic {.def
   ## :type: int
   self.raw.color_trc
 
-proc `color_trc=`(self: VideoCodecContext, value: PyObject) {.def.} =
+proc `color_trc=`(self: VideoCodecContext, value: lib.AVColorTransferCharacteristic) {.def.} =
   self.raw.color_trc = value
 
 proc colorspace(self: VideoCodecContext): lib.AVColorSpace {.def, property.} =
@@ -306,7 +308,7 @@ proc colorspace(self: VideoCodecContext): lib.AVColorSpace {.def, property.} =
   ## :type: int
   self.raw.colorspace
 
-proc `colorspace=`(self: VideoCodecContext, value: PyObject) {.def.} =
+proc `colorspace=`(self: VideoCodecContext, value: lib.AVColorSpace) {.def.} =
   self.raw.colorspace = value
 
 proc field_order(self: VideoCodecContext): lib.AVFieldOrder {.def, property.} =
