@@ -67,8 +67,8 @@ proc refresh(self: VideoPlane) =
     for i in 0 ..< fmt.raw.nb_components:
       if fmt.raw.comp[i].plane == index:
         let component = VideoFormatComponent(fmt, i)
-        self.itsWidth = component.width
-        self.itsHeight = component.height
+        self.itsWidth = cuint(component.width)
+        self.itsHeight = cuint(component.height)
         found = true
         break
     if not found:
@@ -128,7 +128,7 @@ proc `=getbuffer`(self: VideoPlane; view: ptr Py_buffer; flags: cint) =
   var raw: pointer = self.bufPtr()
   let lineSize = self.frame.raw.linesize[self.index]
   if lineSize < 0:
-    let height: cint = self.itsHeight
+    let height = cint(self.itsHeight)
     raw = cast[ptr cchar](raw) + (height - 1) * lineSize
   PyBuffer_FillInfo(view, self, raw, size, not self.bufWriteable(), flags)
   self.bufExported(1)
@@ -340,7 +340,7 @@ proc `=dlpack`(self: VideoPlane; _: KwOnly; stream: OrNone[PyInt] = nil): PyObje
     dlpackManagedTensorDeleter(managed)
     raise
 
-proc dlpackManagedTensorDeleter(managed: ptr DLManagedTensor) {.nogil, raises: [].} =
+proc dlpackManagedTensorDeleter(managed: ptr DLManagedTensor) {.cdecl, nogil, raises: [].} =
   if managed == nil:
     return
   let ctx = cast[ptr pointer](managed.manager_ctx)
@@ -357,7 +357,7 @@ proc dlpackManagedTensorDeleter(managed: ptr DLManagedTensor) {.nogil, raises: [
     free(ctx)
   free(managed)
 
-proc dlpackCapsuleDestructor(capsule: PyObject) {.raises: [].} =
+proc dlpackCapsuleDestructor(capsule: PyObject) {.cdecl, raises: [].} =
   if PyCapsule_IsValid(capsule, b"dltensor"):
     # The capsule was just found valid, so getting its pointer does not fail.
     var managed: ptr DLManagedTensor
