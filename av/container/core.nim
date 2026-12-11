@@ -265,7 +265,7 @@ proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, contain
       # This does not actually open the file.
       res = lib.avformat_alloc_output_context2(addr self.raw, ofmt, nil, name)
 
-    self.err_check(res)
+    self.checkError(res)
   else:
     # We need the context before we open the input AND setup Python IO.
     self.raw = lib.avformat_alloc_context()
@@ -307,7 +307,7 @@ proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, contain
     if res < 0:
       # FFmpeg freed the context, but not the files io_open made for it.
       discard self.closeAllHeld()
-    self.err_check(res)
+    self.checkError(res)
     self.containerFlags.incl cfInputWasOpened
     # `options` also go to the streams' decoders, so only these can be
     # known to be unused now.
@@ -324,7 +324,7 @@ proc `=destroy`(self: Container) =
     lib.avformat_free_context(self.raw)
   if self.closeAllHeld() < 0:
     try:
-      self.err_check(-1)
+      self.checkError(-1)
     except Exception:
       discard  # Nowhere to raise to; don't leave the exception stashed.
 
@@ -340,7 +340,7 @@ proc close(self: Container) {.def.} =
 proc `=repr`(self: Container): PyStr =
   &"<av.{self.className} {self.file or self.name!r}>"
 
-method err_check(self: Container, value: cint): cint {.exceptval: -1, discardable.} =
+proc checkError*(self: Container, value: cint): cint {.exceptval: -1, discardable.} =
   try:
     return err_check(value, filename = self.name)
   except ExitError as e:

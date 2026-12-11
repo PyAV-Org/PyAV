@@ -1,5 +1,5 @@
 import libav as lib
-from av/container/core import Container, ContainerFlag, assertOpen, closeAllHeld, set_timeout, start_timeout
+from av/container/core import Container, ContainerFlag, assertOpen, checkError, closeAllHeld, set_timeout, start_timeout
 from av/packet import Packet, rebaseTime, refPadded
 from av/stream import Stream, assertOpen, wrap_stream
 from av/bitstream import BitStreamFilterContext
@@ -86,7 +86,7 @@ proc close_output(selfArg: OutputContainer) =
         releaseGil:
           ret = lib.av_write_trailer(selfArg.raw)
 
-        selfArg.err_check(ret)
+        selfArg.checkError(ret)
       finally:
         if selfArg.file == nil and (selfArg.raw.oformat.flags and lib.AVFMT_NOFILE) == 0:
           # No fresh deadline: the trailer and this flush share one,
@@ -112,7 +112,7 @@ proc close_output(selfArg: OutputContainer) =
     heldRes = selfArg.closeAllHeld()
     selfArg.blockingDepth -= 1
   if heldRes < 0:
-    selfArg.err_check(heldRes)
+    selfArg.checkError(heldRes)
 
 type OutputContainer* {.final.} = ref object of Container
   packet_ptr: ptr lib.AVPacket
@@ -528,7 +528,7 @@ method start_encoding(self: OutputContainer) {.cpdef.} =
       releaseGil:
         ret = lib.avio_open2(addr self.raw.pb, name, lib.AVIO_FLAG_WRITE, addr self.raw.interrupt_callback, optionsPtr)
 
-      self.err_check(ret)
+      self.checkError(ret)
       openedPb = true
     # Copy the metadata dict.
     dict_to_avdict(addr self.raw.metadata, self.metadata)
@@ -536,7 +536,7 @@ method start_encoding(self: OutputContainer) {.cpdef.} =
       ret = lib.avformat_write_header(self.raw, optionsPtr)
 
     try:
-      self.err_check(ret)
+      self.checkError(ret)
     except Exception:
       # started is never set, so close_output() will not close pb.
       # Nothing else will either, and a stalled header write is an
@@ -617,7 +617,7 @@ proc muxPacket(self: OutputContainer, packet: Packet) =
   packet.rebaseTime(stream.time_base)
   # Make another reference to the packet, as `av_interleaved_write_frame()`
   # takes ownership of the reference.
-  self.err_check(packet.refPadded(self.packet_ptr))
+  self.checkError(packet.refPadded(self.packet_ptr))
   var ret: cint
   arm_write_timeout(self)
   self.blockingDepth += 1
@@ -627,7 +627,7 @@ proc muxPacket(self: OutputContainer, packet: Packet) =
   finally:
     self.blockingDepth -= 1
     self.set_timeout(nil)
-  self.err_check(ret)
+  self.checkError(ret)
 
 proc bufferForExtradata(self: OutputContainer, packet: Packet): bool =
   ## Buffer ``packet`` until extradata is known for all mux streams that
