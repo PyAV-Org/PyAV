@@ -10,6 +10,7 @@ from av/container/streams import StreamContainer, add_stream
 from av/dictionary import Dictionary
 from av/error import err_check
 from av/utils import dict_to_avdict, to_avrational
+from av/video/stream import VideoStream, applyDisplayMatrix
 from libc/string import memcpy, memset
 from py/av/dictionary import warn_unused_options
 export Container, Packet, Stream
@@ -488,6 +489,21 @@ proc add_data_stream(self: OutputContainer, codec_name: PyObject = nil, options:
     result.options.update(options)
   if py_codec_context != nil:
     shareOptions(self, py_codec_context)
+
+proc finalizeForOutput(stream: Stream) =
+  dict_to_avdict(addr stream.raw.metadata, stream.metadata)
+  if stream.cctx == nil:
+    return
+  if stream.raw.time_base.num == 0:
+    stream.raw.time_base = stream.cctx.raw.time_base
+  # It prefers if we pass it parameters via this other object. Let's just copy what we want.
+  err_check(lib.avcodec_parameters_from_context(stream.raw.codecpar, stream.cctx.raw))
+  if stream of VideoStream:
+    stream.raw.avg_frame_rate = stream.cctx.raw.framerate
+    # avcodec_parameters_from_context() overwrites codecpar.coded_side_data,
+    # so inject the display matrix after it, before avformat_write_header().
+    if stream.hasDisplayMatrix:
+      stream.applyDisplayMatrix()
 
 method start_encoding(self: OutputContainer) {.cpdef.} =
   ## Write the file header! Called automatically.
