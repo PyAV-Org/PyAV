@@ -7,7 +7,7 @@ from py/`enum` import IntEnum, IntFlag
 from av/error import err_check
 from av/index import wrap_index_entries, IndexEntries
 from av/rational import from_avrational, AVRational
-from av/utils import avdict_to_dict, dict_to_avdict, to_avrational
+from av/utils import avdict_to_dict, to_avrational
 export CodecContext, Container, Frame, Packet
 
 type Disposition {.pyclass.} = ref object of IntFlag
@@ -129,15 +129,6 @@ proc `=setattr`(self: Stream, name, value: PyObject) {.def.} =
   # Convenience setter for codec context properties.
   if self.cctx != nil:
     setattr(self.cctx, name, value)
-
-method finalizeForOutput(self: Stream) =
-  dict_to_avdict(addr self.raw.metadata, self.metadata)
-  if self.cctx == nil:
-    return
-  if self.raw.time_base.num == 0:
-    self.raw.time_base = self.cctx.raw.time_base
-  # It prefers if we pass it parameters via this other object. Let's just copy what we want.
-  err_check(lib.avcodec_parameters_from_context(self.raw.codecpar, self.cctx.raw))
 
 proc index_entries(self: Stream): IndexEntries {.def, property.} =
   wrap_index_entries(self)
