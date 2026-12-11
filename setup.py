@@ -7,12 +7,14 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 
 from Cython.Build import cythonize
 from Cython.Compiler.AutoDocTransforms import EmbedSignature
 from setuptools import Extension, find_packages, setup
 from setuptools.command.build_ext import build_ext
 from setuptools.command.build_py import build_py
+from setuptools.errors import CompileError, LinkError
 
 FFMPEG_LIBRARIES = [
     "avformat",
@@ -157,6 +159,10 @@ compiler_directives = {
     "language_level": 3,
     "freethreading_compatible": True,
     "emit_code_comments": False,
+    # Otherwise every cdef class gets a __reduce_cython__ and a
+    # __setstate_cython__, which for all but a few only raise the TypeError
+    # that pickle raises without them. A class that pickles asks for them.
+    "auto_pickle": False,
 }
 
 
@@ -314,7 +320,7 @@ def make_bundle(modules):
     names = sorted(ext.name for ext in modules)
     source = BUNDLE_SOURCE % {
         "prototypes": "\n".join(
-            f"PyMODINIT_FUNC {init_symbol(name)}(void);" for name in names
+            f"PyObject *{init_symbol(name)}(void);" for name in names
         ),
         "entries": "\n".join(
             f'    {{"{name}", {init_symbol(name)}}},' for name in names
@@ -328,6 +334,9 @@ def make_bundle(modules):
         path.write_text(source)
 
     bundle = make_extension(BUNDLE_NAME, [str(path)])
+    # Only the bundle's own init function is exported: the modules' are called
+    # from inside it.
+    bundle.define_macros = [*bundle.define_macros, ("CYTHON_NO_PYINIT_EXPORT", None)]
     # Every module's init function is named after its last component alone
     # (`PyInit_frame` for av.frame, av.audio.frame and av.video.frame), so
     # each source is compiled with its own renamed to the full path.
@@ -342,7 +351,53 @@ def make_bundle(modules):
 
 class build_bundle(build_ext):
     """Compiles the bundle's sources one by one, each with its own macros,
-    in parallel, and only those that changed."""
+    in parallel, and only those that changed. A release build (one without
+    --debug) is optimized for size."""
+
+    def accepts(self, flags):
+        """Whether the compiler and the linker both take `flags`."""
+        with tempfile.TemporaryDirectory() as tmp:
+            source = os.path.join(tmp, "probe.c")
+            pathlib.Path(source).write_text("int probe(void) { return 0; }\n")
+            try:
+                objects = self.compiler.compile(
+                    [source], output_dir=tmp, extra_postargs=flags
+                )
+                self.compiler.link_shared_object(
+                    objects, os.path.join(tmp, "probe.so"), extra_postargs=flags
+                )
+            except (CompileError, LinkError):
+                return False
+        return True
+
+    def size_flags(self):
+        """The (compiler, linker) arguments that make a release build small.
+
+        The code here is glue between Python and FFmpeg, which is where the
+        time goes, so it is built for size, with -Os: that costs no speed
+        that can be measured. -Oz is a third smaller still, but calls into
+        PyAV then take half as long again.
+        An -O level in CFLAGS is left alone.
+        """
+        if self.debug:
+            return [], []
+        chosen = re.search(r"(^|\s)[-/]O", os.environ.get("CFLAGS", ""))
+        if self.compiler.compiler_type == "msvc":
+            # setuptools already asks for link-time code generation.
+            return ([] if chosen else ["/O1"]) + ["/Gw"], []
+
+        compile_args = ["-fvisibility=hidden"]
+        level = [] if chosen else ["-Os"]
+        compile_args += level
+        # Without the names of the thousands of static functions, which are
+        # about a quarter of the file.
+        link_args = ["-Wl,-x,-S" if sys.platform == "darwin" else "-Wl,--strip-all"]
+        # Link-time optimization drops what one module leaves unused and
+        # shares code between them.
+        if self.accepts(["-flto"]):
+            compile_args.append("-flto")
+            link_args += ["-flto", *level]
+        return compile_args, link_args
 
     def build_extension(self, ext):
         renames = getattr(ext, "init_renames", None)
@@ -350,7 +405,8 @@ class build_bundle(build_ext):
             return super().build_extension(ext)
 
         macros = ext.define_macros + [(undef,) for undef in ext.undef_macros]
-        extra_args = ext.extra_compile_args or []
+        size_compile_args, size_link_args = self.size_flags()
+        extra_args = (ext.extra_compile_args or []) + size_compile_args
 
         # Apart from objects a per-module build may have left behind: those
         # were compiled without the renames.
@@ -384,7 +440,7 @@ class build_bundle(build_ext):
             libraries=self.get_libraries(ext),
             library_dirs=ext.library_dirs,
             runtime_library_dirs=ext.runtime_library_dirs,
-            extra_postargs=ext.extra_link_args or [],
+            extra_postargs=(ext.extra_link_args or []) + size_link_args,
             export_symbols=self.get_export_symbols(ext),
             debug=self.debug,
             build_temp=self.build_temp,

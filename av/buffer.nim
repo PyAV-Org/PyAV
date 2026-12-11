@@ -69,6 +69,12 @@ proc `=getbuffer`(self: Buffer, view: ptr Py_buffer, flags: cint) =
 proc `=releasebuffer`(self: Buffer, view: ptr Py_buffer) =
   self.bufExported(-1)
 
+proc `=reduce`(self: Buffer): PyTuple =
+  # A Buffer has no state of its own; what its subclasses wrap can't be pickled.
+  if builtins.type(self) isnot Buffer:
+    raise TypeError(&"cannot pickle '{builtins.type(self).`=name`}' object")
+  (Buffer, ())
+
 proc buffer_size(self: Buffer): csize_t {.def, property.} =
   self.bufSize()
 

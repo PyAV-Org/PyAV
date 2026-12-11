@@ -160,7 +160,7 @@ proc get_last_error*(): PyTuple {.cpdef.} =
 
 var global_captures: PyList = []
 var thread_captures: PyDict = {:}
-type Capture {.final.} = ref object of RootObj
+type Capture {.final, decorator: cython.auto_pickle(true).} = ref object of RootObj
   ## A context manager for capturing logs.
   ##
   ## :param bool local: Should logs from all threads be captured, or just one
