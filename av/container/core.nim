@@ -341,6 +341,9 @@ proc `=repr`(self: Container): PyStr =
   &"<av.{self.className} {self.file or self.name!r}>"
 
 proc checkError*(self: Container, value: cint): cint {.exceptval: -1, discardable.} =
+  if value >= 0:
+    # Still raises an exception a callback stashed.
+    return err_check(value)
   try:
     return err_check(value, filename = self.name)
   except ExitError as e:
@@ -365,7 +368,8 @@ proc set_timeout*(self: Container, timeout: PyObject) =
     self.interrupt_callback_info.timeout = timeout
 
 proc start_timeout*(self: Container) =
-  self.interrupt_callback_info.start_time = time.monotonic()
+  if self.interrupt_callback_info.timeout >= 0:
+    self.interrupt_callback_info.start_time = time.monotonic()
 
 proc assertOpen*(self: Container) =
   if self.raw == nil:

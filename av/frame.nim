@@ -24,12 +24,10 @@ type Frame* = ref object of RootObj
   exports*: cint   ## buffer views of its planes, which pin its data
 
 proc `=cinit`(self: Frame, args: varargs[PyObject], kwargs: PyKwargs) =
-  releaseGil:
-    self.raw = lib.av_frame_alloc()
+  self.raw = lib.av_frame_alloc()
 
 proc `=destroy`(self: Frame) =
-  releaseGil:
-    lib.av_frame_free(addr self.raw)
+  lib.av_frame_free(addr self.raw)
 
 proc `=repr`(self: Frame): PyStr =
   &"<av.{self.className} pts={self.pts} at 0x{builtins.id(self):x}>"
