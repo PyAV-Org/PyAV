@@ -9,7 +9,7 @@ type AudioChannel {.pyclass.} = ref object
 proc `=repr`(self: AudioChannel): PyStr =
   &"<av.AudioChannel '{self.name}' ({self.description})>"
 
-proc `=eq`(self: AudioChannel; other: auto): PyObject =
+proc `=eq`(self: AudioChannel, other: PyObject): PyObject =
   ## Two channels are equal when their name and description are.
   ##
   ## Channels are built on access rather than cached, so this compares what
@@ -33,7 +33,7 @@ type AudioLayout* {.final.} = ref object of RootObj
 proc `=destroy`(self: AudioLayout) =
   lib.av_channel_layout_uninit(addr self.layout)
 
-proc `=cinit`(self: AudioLayout; layout: auto) =
+proc `=cinit`(self: AudioLayout, layout: auto) =
   if layout is cinitBypassSentinel:
     return
   if builtins.type(layout) is PyStr:
@@ -48,7 +48,7 @@ proc `=cinit`(self: AudioLayout; layout: auto) =
 proc `=repr`(self: AudioLayout): PyStr =
   &"<av.{self.className} {self.name!r}>"
 
-proc `=eq`(self: AudioLayout; other: auto): bool =
+proc `=eq`(self: AudioLayout, other: PyObject): bool =
   if not (other of AudioLayout):
     return false
   var cOther: lib.AVChannelLayout = cast[AudioLayout](other).layout

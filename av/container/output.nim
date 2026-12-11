@@ -14,7 +14,7 @@ from libc/string import memcpy, memset
 from py/av/dictionary import warn_unused_options
 export Container, Packet, Stream
 
-proc setCodecparExtradata(stream: ptr lib.AVStream; data: ptr uint8; size: cint) =
+proc setCodecparExtradata(stream: ptr lib.AVStream, data: ptr uint8, size: cint) =
   let buf = cast[ptr cuchar](lib.av_malloc(size + lib.AV_INPUT_BUFFER_PADDING_SIZE))
   if buf == nil:
     raise MemoryError("Could not allocate extradata")
@@ -25,7 +25,7 @@ proc setCodecparExtradata(stream: ptr lib.AVStream; data: ptr uint8; size: cint)
   stream.codecpar.extradata = buf
   stream.codecpar.extradata_size = size
 
-proc setStreamAttrs(stream: Stream; ctx: CodecContext; kwargs: PyDict) =
+proc setStreamAttrs(stream: Stream, ctx: CodecContext, kwargs: PyDict) =
   # These go straight to the codec context, since the stream passthroughs
   # for them are deprecated.
   for k, v in kwargs:
@@ -48,7 +48,7 @@ proc arm_write_timeout(selfArg: OutputContainer) =
   selfArg.set_timeout(selfArg.read_timeout)
   selfArg.start_timeout()
 
-proc shareOptions(selfArg: OutputContainer; ctx: CodecContext) =
+proc shareOptions(selfArg: OutputContainer, ctx: CodecContext) =
   ## Give a new stream's codec the container's `options`.
   ##
   ## Done when the stream is added, as encode() opens the codec on the first
@@ -119,7 +119,7 @@ type OutputContainer* {.final.} = ref object of Container
   extradataBsfs: PyDict
   bufferedPackets: PyListOf[Packet]
 
-proc `=cinit`(self: OutputContainer; args: varargs[PyObject]; kwargs: PyKwargs) =
+proc `=cinit`(self: OutputContainer, args: varargs[PyObject], kwargs: PyKwargs) =
   self.streams = StreamContainer()
   self.extradataBsfs = {:}
   self.bufferedPackets = []
@@ -133,7 +133,7 @@ proc `=destroy`(self: OutputContainer) =
   releaseGil:
     lib.av_packet_free(addr self.packet_ptr)
 
-proc add_stream(self: OutputContainer; codec_name: auto; rate: auto = nil; options: OrNone[PyDict] = nil; hwaccel: OrNone[HWAccel] = nil; kwargs: PyKwargs): Stream {.def.} =
+proc add_stream(self: OutputContainer, codec_name: auto, rate: auto = nil, options: OrNone[PyDict] = nil, hwaccel: OrNone[HWAccel] = nil, kwargs: PyKwargs): Stream {.def.} =
   ## add_stream(codec_name, rate=None, *, hwaccel=None)
   ##
   ## Creates a new stream from a codec name and returns it.
@@ -237,7 +237,7 @@ proc add_stream(self: OutputContainer; codec_name: auto; rate: auto = nil; optio
   shareOptions(self, py_codec_context)
   setStreamAttrs(result, py_codec_context, kwargs)
 
-proc add_mux_stream(self: OutputContainer; codec_name: PyStr; rate: auto = nil; kwargs: PyKwargs): Stream {.def.} =
+proc add_mux_stream(self: OutputContainer, codec_name: PyStr, rate: auto = nil, kwargs: PyKwargs): Stream {.def.} =
   ## add_mux_stream(codec_name, rate=None)
   ##
   ## Creates a new stream for muxing pre-encoded data without creating a
@@ -305,7 +305,7 @@ proc add_mux_stream(self: OutputContainer; codec_name: PyStr; rate: auto = nil; 
   for k, v in kwargs:
     setattr(result, k, v)
 
-proc add_stream_from_template(self: OutputContainer; `template`: Stream; opaque: OrNone[PyBool] = nil; kwargs: PyKwargs): Stream {.def.} =
+proc add_stream_from_template(self: OutputContainer, `template`: Stream, opaque: OrNone[PyBool] = nil, kwargs: PyKwargs): Stream {.def.} =
   ## Creates a new stream from a template. Supports video, audio, subtitle, data and attachment streams.
   ##
   ## :param template: Copy codec from another :class:`~av.stream.Stream` instance.
@@ -371,7 +371,7 @@ proc add_stream_from_template(self: OutputContainer; `template`: Stream; opaque:
   self.streams.add_stream(result)
   setStreamAttrs(result, py_codec_context, kwargs)
 
-proc `_ add_stream_without_codec_from_template`(self: OutputContainer; `template`: Stream; kwargs: PyKwargs): Stream {.def.} =
+proc `_ add_stream_without_codec_from_template`(self: OutputContainer, `template`: Stream, kwargs: PyKwargs): Stream {.def.} =
   self.assertOpen()
   `template`.assertOpen()
   let codecType: cint = `template`.raw.codecpar.codec_type
@@ -394,7 +394,7 @@ proc `_ add_stream_without_codec_from_template`(self: OutputContainer; `template
   for k, v in kwargs:
     setattr(result, k, v)
 
-proc add_attachment(self: OutputContainer; name, mimetype: PyStr; data: PyBytes): Stream {.def.} =
+proc add_attachment(self: OutputContainer, name, mimetype: PyStr, data: PyBytes): Stream {.def.} =
   ## Create an attachment stream and embed its payload into the container header.
   ##
   ## - Only supported by formats that support attachments (e.g. Matroska).
@@ -421,7 +421,7 @@ proc add_attachment(self: OutputContainer; name, mimetype: PyStr; data: PyBytes)
   result = wrap_stream(self, stream, nil)
   self.streams.add_stream(result)
 
-proc add_data_stream(self: OutputContainer; codec_name: auto = nil; options: OrNone[PyDict] = nil): Stream {.def.} =
+proc add_data_stream(self: OutputContainer, codec_name: auto = nil, options: OrNone[PyDict] = nil): Stream {.def.} =
   ## add_data_stream(codec_name=None)
   ##
   ## Creates a new data stream and returns it.
@@ -592,7 +592,7 @@ proc close(self: OutputContainer) {.def.} =
 
   close_output(self)
 
-proc mux(self: OutputContainer; packets: auto) {.def.} =
+proc mux(self: OutputContainer, packets: auto) {.def.} =
   # We accept either a Packet, or a sequence of packets. This should smooth out
   # the transition to the new encode API which returns a sequence of packets.
   if packets of Packet:
@@ -601,13 +601,13 @@ proc mux(self: OutputContainer; packets: auto) {.def.} =
     for packet in packets:
       self.mux_one(packet)
 
-proc mux_one(self: OutputContainer; packet: Packet) {.def.} =
+proc mux_one(self: OutputContainer, packet: Packet) {.def.} =
   self.assertOpen()
   if cfStarted notin self.containerFlags and self.bufferForExtradata(packet):
     return
   self.muxPacket(packet)
 
-proc muxPacket(self: OutputContainer; packet: Packet) =
+proc muxPacket(self: OutputContainer, packet: Packet) =
   self.start_encoding()
   # Assert the packet is in stream time.
   if packet.raw.stream_index < 0 or cast[cuint](packet.raw.stream_index) >= self.raw.nb_streams:
@@ -629,7 +629,7 @@ proc muxPacket(self: OutputContainer; packet: Packet) =
     self.set_timeout(nil)
   self.err_check(ret)
 
-proc bufferForExtradata(self: OutputContainer; packet: Packet): bool =
+proc bufferForExtradata(self: OutputContainer, packet: Packet): bool =
   ## Buffer ``packet`` until extradata is known for all mux streams that
   ## need it. Returns True if the packet was buffered (caller should stop).
   if cfExtradataPlanned notin self.containerFlags:
@@ -658,7 +658,7 @@ proc bufferForExtradata(self: OutputContainer; packet: Packet): bool =
     self.muxPacket(buffered_packet)
   true
 
-proc tryExtractExtradata(self: OutputContainer; packet: Packet) =
+proc tryExtractExtradata(self: OutputContainer, packet: Packet) =
   let idx: cint = packet.raw.stream_index
   if idx notin self.extradataBsfs:
     return

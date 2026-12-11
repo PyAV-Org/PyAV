@@ -41,7 +41,7 @@ type Discard {.pyclass.} = ref object of IntEnum
   all = lib.AVDISCARD_ALL
 
 var cinitBypassSentinel: PyObject = PyObject()
-proc wrap_stream*(container: Container; c_stream: ptr lib.AVStream; codec_context: CodecContext): Stream =
+proc wrap_stream*(container: Container, c_stream: ptr lib.AVStream, codec_context: CodecContext): Stream =
   ## Build an av.Stream for an existing AVStream.
   ##
   ## The AVStream MUST be fully constructed and ready for use before this is called.
@@ -86,7 +86,7 @@ type Stream* = ref object of RootObj
   metadata* {.readonly.}: PyDict
   cctx* {.readonly.}: CodecContext
 
-proc `=cinit`(self: Stream; name: auto) =
+proc `=cinit`(self: Stream, name: auto) =
   if name is cinitBypassSentinel:
     return
   raise RuntimeError("cannot manually instantiate Stream")
@@ -98,7 +98,7 @@ proc assertOpen*(self: Stream) =
   if self.container == nil or self.container.raw == nil:
     raise AssertionError("Container is not open")
 
-proc assertHasCodecContext*(self: Stream; err: cint = lib.AVERROR_DECODER_NOT_FOUND) =
+proc assertHasCodecContext*(self: Stream, err: cint = lib.AVERROR_DECODER_NOT_FOUND) =
   if self.cctx == nil:
     err_check(err)
 
@@ -106,7 +106,7 @@ proc `=repr`(self: Stream): PyStr =
   if not self.isOpen(): &"<av.{self.className} (container closed) at 0x{builtins.id(self):x}>"
   else: &"<av.{self.className} #{self.index} {self.`type` or \"<notype>\"}/{self.name or \"<nocodec>\"} at 0x{builtins.id(self):x}>"
 
-proc `=setattr`(self: Stream; name, value: auto) {.def.} =
+proc `=setattr`(self: Stream, name, value: auto) {.def.} =
   if name in ("id", "disposition", "discard", "time_base"):
     self.assertOpen()
   if name == "id":
@@ -147,7 +147,7 @@ proc id(self: Stream): cint {.def, property.} =
   self.assertOpen()
   self.raw.id
 
-proc setId(self: Stream; value: auto) =
+proc setId(self: Stream, value: auto) =
   if value == nil:
     self.raw.id = 0
   else:

@@ -23,7 +23,7 @@ type Frame* = ref object of RootObj
   readonly*: bool
   exports*: cint   ## buffer views of its planes, which pin its data
 
-proc `=cinit`(self: Frame; args: varargs[PyObject]; kwargs: PyKwargs) =
+proc `=cinit`(self: Frame, args: varargs[PyObject], kwargs: PyKwargs) =
   releaseGil:
     self.raw = lib.av_frame_alloc()
 
@@ -34,7 +34,7 @@ proc `=destroy`(self: Frame) =
 proc `=repr`(self: Frame): PyStr =
   &"<av.{self.className} pts={self.pts} at 0x{builtins.id(self):x}>"
 
-proc copyInternalAttributes*(self, source: Frame; data_layout: bool = true) =
+proc copyInternalAttributes*(self, source: Frame, data_layout: bool = true) =
   # Mimic another frame
   self.itsTimeBase = source.itsTimeBase
   discard lib.av_frame_copy_props(self.raw, source.raw)
@@ -48,7 +48,7 @@ proc copyInternalAttributes*(self, source: Frame; data_layout: bool = true) =
 method initUserAttributes(self: Frame) =
   discard  # Dummy to match the API of the others.
 
-proc rebaseTime*(self: Frame; dst: lib.AVRational) =
+proc rebaseTime*(self: Frame, dst: lib.AVRational) =
   if dst.num == 0:
     raise ValueError("Cannot rebase to zero time.")
 
@@ -69,7 +69,7 @@ proc dts(self: Frame): OrNone[PyInt] {.def, property.} =
   ## (if frame threading isn't used) This is also the Presentation time of this frame calculated from only :attr:`.Packet.dts` values without pts values.
   if self.raw.pkt_dts == lib.AV_NOPTS_VALUE: nil else: self.raw.pkt_dts
 
-proc `dts=`(self: Frame; value: auto) {.def.} =
+proc `dts=`(self: Frame, value: auto) {.def.} =
   if value == nil: self.raw.pkt_dts = lib.AV_NOPTS_VALUE
   else: self.raw.pkt_dts = value
 
@@ -79,7 +79,7 @@ proc pts(self: Frame): OrNone[PyInt] {.def, property.} =
   ## This is the time at which the frame should be shown to the user.
   if self.raw.pts == lib.AV_NOPTS_VALUE: nil else: self.raw.pts
 
-proc `pts=`(self: Frame; value: auto) {.def.} =
+proc `pts=`(self: Frame, value: auto) {.def.} =
   if value == nil: self.raw.pts = lib.AV_NOPTS_VALUE
   else: self.raw.pts = value
 
@@ -98,7 +98,7 @@ proc duration(self: Frame): int64 {.def, property.} =
   ## The duration of the frame in :attr:`time_base` units
   self.raw.duration
 
-proc `duration=`(self: Frame; value: auto) {.def.} =
+proc `duration=`(self: Frame, value: auto) {.def.} =
   self.raw.duration = value
 
 proc time(self: Frame): OrNone[PyFloat] {.def, property, cdivision.} =
@@ -115,7 +115,7 @@ proc time_base(self: Frame): AVRational {.def, property.} =
   if self.itsTimeBase.num == 0: AVRational(0, 1)
   else: from_avrational(self.itsTimeBase)
 
-proc `time_base=`(self: Frame; value: auto) {.def.} =
+proc `time_base=`(self: Frame, value: auto) {.def.} =
   to_avrational(value, addr self.itsTimeBase)
 
 proc is_corrupt(self: Frame): bool {.def, property.} =
@@ -138,7 +138,7 @@ proc key_frame(self: Frame): PyBool {.def, property.} =
   ## removed the ``AVFrame.key_frame`` field this used to wrap.
   PyBool(self.raw.flags and lib.AV_FRAME_FLAG_KEY)
 
-proc `key_frame=`(self: Frame; v: auto) {.def.} =
+proc `key_frame=`(self: Frame, v: auto) {.def.} =
   # PyAV makes no guarantees this does anything.
   if v:
     self.raw.flags = self.raw.flags or lib.AV_FRAME_FLAG_KEY
@@ -166,7 +166,7 @@ proc opaque(self: Frame): OrNone[PyObject] {.def, property.} =
   else:
     nil
 
-proc `opaque=`(self: Frame; v: auto) {.def.} =
+proc `opaque=`(self: Frame, v: auto) {.def.} =
   lib.av_buffer_unref(addr self.raw.opaque_ref)
   if v != nil:
     self.raw.opaque_ref = opaque_container.add(v)

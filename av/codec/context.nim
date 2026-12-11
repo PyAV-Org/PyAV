@@ -19,10 +19,10 @@ from py/av/packet import packet_sidedata_type_to_literal
 export ByteSource, Codec, HWAccel, Frame, Packet
 
 var cinitSentinel: PyObject = PyObject()
-proc toPyBytes(data: ptr uint8; size: csize_t): PyBytes =
+proc toPyBytes(data: ptr uint8, size: csize_t): PyBytes =
   PyBytes_FromStringAndSize(cast[ptr cchar](data), Py_ssize_t(size))
 
-proc wrap_codec_context*(c_ctx: ptr lib.AVCodecContext; c_codec: ptr Const[lib.AVCodec]; hwaccel: HWAccel): CodecContext =
+proc wrap_codec_context*(c_ctx: ptr lib.AVCodecContext, c_codec: ptr Const[lib.AVCodec], hwaccel: HWAccel): CodecContext =
   ## Build an bv.CodecContext for an existing AVCodecContext.
   if c_ctx.codec_type == lib.AVMEDIA_TYPE_VIDEO:
     from py/av/video/codeccontext import VideoCodecContext
@@ -135,7 +135,7 @@ type CodecOptionSet {.pyclass, decorator: dataclass(frozen = true, slots = true)
   generic: PyTupleOf[CodecOption]
   private: PyTupleOf[CodecOption]
 
-proc getOptionDefault(obj: pointer; name: ptr Const[cchar]): PyObject =
+proc getOptionDefault(obj: pointer, name: ptr Const[cchar]): PyObject =
   var value: ptr uint8 = nil
   if lib.av_opt_get(obj, name, 0, addr value) < 0:
     return nil
@@ -184,7 +184,7 @@ type CodecContext* = ref object of RootObj
   itsStatsIn: PyBytes
   ctxFlags*: set[CtxFlag]
 
-proc create(_: typedesc[CodecContext]; codec: auto; mode, hwaccel: auto = nil): CodecContext {.def, staticmethod.} =
+proc create(_: typedesc[CodecContext], codec: auto, mode, hwaccel: auto = nil): CodecContext {.def, staticmethod.} =
   let cy_codec: Codec = (if codec of Codec: codec else: Codec(codec, mode))
   let cCtx: ptr lib.AVCodecContext = lib.avcodec_alloc_context3(cy_codec.raw)
   if cCtx == nil:
@@ -192,7 +192,7 @@ proc create(_: typedesc[CodecContext]; codec: auto; mode, hwaccel: auto = nil): 
 
   wrap_codec_context(cCtx, cy_codec.raw, hwaccel)
 
-proc `=cinit`(self: CodecContext; sentinel: auto = nil; args: varargs[PyObject]; kwargs: PyKwargs) =
+proc `=cinit`(self: CodecContext, sentinel: auto = nil, args: varargs[PyObject], kwargs: PyKwargs) =
   if sentinel isnot cinitSentinel:
     raise RuntimeError("Cannot instantiate CodecContext")
 
@@ -220,7 +220,7 @@ proc supported_options(self: CodecContext): CodecOptionSet {.def, property.} =
   finally:
     lib.avcodec_free_context(addr ctx)
 
-method setup(self: CodecContext; raw: ptr lib.AVCodecContext; codec: ptr Const[lib.AVCodec]; hwaccel: HWAccel) =
+method setup(self: CodecContext, raw: ptr lib.AVCodecContext, codec: ptr Const[lib.AVCodec], hwaccel: HWAccel) =
   self.raw = raw
   if self.raw.codec != nil and codec != nil and self.raw.codec != codec:
     raise RuntimeError("Wrapping CodecContext with mismatched codec.")
@@ -229,7 +229,7 @@ method setup(self: CodecContext; raw: ptr lib.AVCodecContext; codec: ptr Const[l
   self.raw.thread_count = 0  # use as many threads as there are CPUs.
   self.raw.thread_type = 2  # thread within a frame. Does not change the API.
 
-proc assertNotOpen*(self: CodecContext; name: auto) =
+proc assertNotOpen*(self: CodecContext, name: auto) =
   if lib.avcodec_is_open(self.raw):
     raise RuntimeError(&"Cannot change {name} after codec is open.")
 
@@ -239,7 +239,7 @@ proc flags(self: CodecContext): cint {.def, property.} =
   ## :rtype: int
   self.raw.flags
 
-proc `flags=`(self: CodecContext; value: cint) {.def.} =
+proc `flags=`(self: CodecContext, value: cint) {.def.} =
   self.raw.flags = value
 
 proc qscale(self: CodecContext): PyBool {.def, property.} =
@@ -248,7 +248,7 @@ proc qscale(self: CodecContext): PyBool {.def, property.} =
   ## :rtype: bool
   PyBool(self.raw.flags and lib.AV_CODEC_FLAG_QSCALE)
 
-proc `qscale=`(self: CodecContext; value: auto) {.def.} =
+proc `qscale=`(self: CodecContext, value: auto) {.def.} =
   if value:
     self.raw.flags = self.raw.flags or lib.AV_CODEC_FLAG_QSCALE
   else:
@@ -257,7 +257,7 @@ proc `qscale=`(self: CodecContext; value: auto) {.def.} =
 proc copy_opaque(self: CodecContext): PyBool {.def, property.} =
   PyBool(self.raw.flags and lib.AV_CODEC_FLAG_COPY_OPAQUE)
 
-proc `copy_opaque=`(self: CodecContext; value: auto) {.def.} =
+proc `copy_opaque=`(self: CodecContext, value: auto) {.def.} =
   if value:
     self.raw.flags = self.raw.flags or lib.AV_CODEC_FLAG_COPY_OPAQUE
   else:
@@ -269,7 +269,7 @@ proc flags2(self: CodecContext): cint {.def, property.} =
   ## :rtype: int
   self.raw.flags2
 
-proc `flags2=`(self: CodecContext; value: cint) {.def.} =
+proc `flags2=`(self: CodecContext, value: cint) {.def.} =
   self.raw.flags2 = value
 
 proc extradata(self: CodecContext): OrNone[PyBytes] {.def, property.} =
@@ -280,7 +280,7 @@ proc extradata(self: CodecContext): OrNone[PyBytes] {.def, property.} =
   else:
     nil
 
-proc `extradata=`(self: CodecContext; data: auto) {.def.} =
+proc `extradata=`(self: CodecContext, data: auto) {.def.} =
   if data == nil:
     lib.av_freep(addr self.raw.extradata)
     self.raw.extradata_size = 0
@@ -316,7 +316,7 @@ proc is_open(self: CodecContext): bool {.def, property.} =
   if self.raw is nil: false
   else: PyBool(lib.avcodec_is_open(self.raw))
 
-method open(self: CodecContext; strict: bool = true) {.cpdef.} =
+method open(self: CodecContext, strict: bool = true) {.cpdef.} =
   ## open(strict=True)
   ##
   ## Open the codec, readying the context to encode or decode.
@@ -379,7 +379,7 @@ proc `=repr`(self: CodecContext): PyStr =
   let name = self.name or "<nocodec>"
   &"<av.{self.className} {typeName}/{name} at 0x{builtins.id(self):x}>"
 
-proc parse(self: CodecContext; raw_input: auto = nil): PyListOf[Packet] {.def.} =
+proc parse(self: CodecContext, raw_input: auto = nil): PyListOf[Packet] {.def.} =
   ## Split up a byte stream into list of :class:`.Packet`.
   ##
   ## This is only effectively splitting up a byte stream, and does no
@@ -466,7 +466,7 @@ proc is_hwaccel(self: CodecContext): bool {.def, property.} =
 # resampling audio to a higher rate with a fixed frame size), and the
 # send/recv buffer may hold only one frame. So it is emptied as often as
 # possible.
-iterator `_ send_frame_and_recv`(self: CodecContext; frame: OrNone[Frame]): auto {.def.} =
+iterator `_ send_frame_and_recv`(self: CodecContext, frame: OrNone[Frame]): auto {.def.} =
   var packet: Packet
   var res: cint
   releaseGil:
@@ -524,7 +524,7 @@ proc setupEncodeHwframes(self: CodecContext) =
   self.raw.sw_pix_fmt = swFormat
   self.raw.pix_fmt = hwFormat
 
-method prepareFramesForEncode(self: CodecContext; frame: OrNone[Frame]): PyListOf[OrNone[Frame]] =
+method prepareFramesForEncode(self: CodecContext, frame: OrNone[Frame]): PyListOf[OrNone[Frame]] =
   [frame]
 
 method allocNextFrame(self: CodecContext): Frame =
@@ -548,7 +548,7 @@ proc recvFrame(self: CodecContext): OrNone[Frame] =
   else:
     nil
 
-method transferHwframe(self: CodecContext; frame: Frame): Frame =
+method transferHwframe(self: CodecContext, frame: Frame): Frame =
   frame
 
 proc recvPacket(self: CodecContext): OrNone[Packet] =
@@ -562,7 +562,7 @@ proc recvPacket(self: CodecContext): OrNone[Packet] =
   err_check(res, "avcodec_receive_packet()")
   if res == 0: packet else: nil
 
-proc prepareAndTimeRebaseFramesForEncode(self: CodecContext; frame: Frame): PyListOf[OrNone[Frame]] =
+proc prepareAndTimeRebaseFramesForEncode(self: CodecContext, frame: Frame): PyListOf[OrNone[Frame]] =
   if self.raw.codec_type notin [lib.AVMEDIA_TYPE_VIDEO, lib.AVMEDIA_TYPE_AUDIO]:
     raise NotImplementedError("Encoding is only supported for audio and video.")
 
@@ -579,7 +579,7 @@ proc prepareAndTimeRebaseFramesForEncode(self: CodecContext; frame: Frame): PyLi
     if frame != nil:
       frame.rebaseTime(self.raw.time_base)
 
-method encode(self: CodecContext; frame: OrNone[Frame] = nil): PyListOf[Packet] {.cpdef.} =
+method encode(self: CodecContext, frame: OrNone[Frame] = nil): PyListOf[Packet] {.cpdef.} =
   ## Encode a list of :class:`.Packet` from the given :class:`.Frame`.
   ##
   ## If the frame is None, the encoder is drained: it returns the packets it
@@ -589,13 +589,13 @@ method encode(self: CodecContext; frame: OrNone[Frame] = nil): PyListOf[Packet] 
       self.setupEncodedPacket(packet)
       result.append(packet)
 
-iterator encode_lazy(self: CodecContext; frame: OrNone[Frame] = nil): Packet {.def.} =
+iterator encode_lazy(self: CodecContext, frame: OrNone[Frame] = nil): Packet {.def.} =
   for frame in self.prepareAndTimeRebaseFramesForEncode(frame):
     for packet in self.`_ send_frame_and_recv`(frame):
       self.setupEncodedPacket(packet)
       yield packet
 
-proc setupEncodedPacket(self: CodecContext; packet: Packet) {.raises: [].} =
+proc setupEncodedPacket(self: CodecContext, packet: Packet) {.raises: [].} =
   # We coerced the frame's time_base into the CodecContext's during encoding,
   # and FFmpeg copied the frame's pts/dts to the packet, so keep track of
   # this time_base in case the frame needs to be muxed to a container with
@@ -605,7 +605,7 @@ proc setupEncodedPacket(self: CodecContext; packet: Packet) {.raises: [].} =
   # are off!
   packet.raw.time_base = self.raw.time_base
 
-method decode(self: CodecContext; packet: OrNone[Packet] = nil): PyList {.cpdef.} =
+method decode(self: CodecContext, packet: OrNone[Packet] = nil): PyList {.cpdef.} =
   ## Decode a list of :class:`.Frame` from the given :class:`.Packet`.
   ##
   ## If the packet is None, the decoder is drained: it returns the frames it
@@ -620,7 +620,7 @@ method decode(self: CodecContext; packet: OrNone[Packet] = nil): PyList {.cpdef.
   ##     from multiple threads, give each thread its own :class:`CodecContext`.
   self.decodePacket(packet)
 
-method decodePacket(self: CodecContext; packet: OrNone[Packet]): PyList =
+method decodePacket(self: CodecContext, packet: OrNone[Packet]): PyList =
   if self.raw.codec == nil:
     raise ValueError("cannot decode unknown codec")
 
@@ -675,7 +675,7 @@ method flush_buffers(self: CodecContext) {.cpdef, raises: [].} =
     releaseGil:
       lib.avcodec_flush_buffers(self.raw)
 
-method setupDecodedFrame(self: CodecContext; frame: Frame; packet: OrNone[Packet]) =
+method setupDecodedFrame(self: CodecContext, frame: Frame, packet: OrNone[Packet]) =
   # Propagate our manual times.
   # While decoding, frame times are in stream time_base, which PyAV
   # is carrying around. `packet` is None when draining directly with
@@ -712,7 +712,7 @@ proc profile(self: CodecContext): OrNone[PyStr] {.def, property.} =
       return desc.profiles[i].name
     i += 1
 
-proc `profile=`(self: CodecContext; value: auto) {.def.} =
+proc `profile=`(self: CodecContext, value: auto) {.def.} =
   let desc: ptr Const[lib.AVCodecDescriptor] = lib.avcodec_descriptor_get(self.raw.codec_id)
   if self.raw.codec == nil or desc == nil or desc.profiles == nil:
     return
@@ -729,7 +729,7 @@ proc level(self: CodecContext): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.level`.
   self.raw.level
 
-proc `level=`(self: CodecContext; value: cint) {.def.} =
+proc `level=`(self: CodecContext, value: cint) {.def.} =
   self.raw.level = value
 
 proc time_base(self: CodecContext): AVRational {.def, property.} =
@@ -738,7 +738,7 @@ proc time_base(self: CodecContext): AVRational {.def, property.} =
 
   from_avrational(self.raw.time_base)
 
-proc `time_base=`(self: CodecContext; value: auto) {.def.} =
+proc `time_base=`(self: CodecContext, value: auto) {.def.} =
   if self.is_decoder:
     raise RuntimeError("Cannot access 'time_base' as a decoder")
 
@@ -757,7 +757,7 @@ proc codec_tag(self: CodecContext): PyBytes {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.codec_tag`.
   self.raw.codec_tag.to_bytes(4, byteorder = "little", signed = false).decode(encoding = "latin-1")
 
-proc `codec_tag=`(self: CodecContext; value: auto) {.def.} =
+proc `codec_tag=`(self: CodecContext, value: auto) {.def.} =
   var tag: PyObject
   if isinstance(value, (PyBytes, bytearray)) and len(value) == 4:
     tag = PyBytes(value)
@@ -780,13 +780,13 @@ proc global_quality(self: CodecContext): cint {.def, property, cdivision.} =
   ## Wraps :ffmpeg:`AVCodecContext.global_quality`.
   self.raw.global_quality div lib.FF_QP2LAMBDA
 
-proc `global_quality=`(self: CodecContext; value: cint) {.def.} =
+proc `global_quality=`(self: CodecContext, value: cint) {.def.} =
   self.raw.global_quality = value * lib.FF_QP2LAMBDA
 
 proc bit_rate(self: CodecContext): OrNone[PyInt] {.def, property.} =
   if self.raw.bit_rate > 0: self.raw.bit_rate else: nil
 
-proc `bit_rate=`(self: CodecContext; value: clonglong) {.def.} =
+proc `bit_rate=`(self: CodecContext, value: clonglong) {.def.} =
   self.raw.bit_rate = value
 
 proc max_bit_rate(self: CodecContext): OrNone[PyInt] {.def, property.} =
@@ -798,7 +798,7 @@ proc max_bit_rate(self: CodecContext): OrNone[PyInt] {.def, property.} =
   else:
     nil
 
-proc `max_bit_rate=`(self: CodecContext; value: clonglong) {.def.} =
+proc `max_bit_rate=`(self: CodecContext, value: clonglong) {.def.} =
   self.raw.rc_max_rate = value
 
 proc min_bit_rate(self: CodecContext): OrNone[PyInt] {.def, property.} =
@@ -810,7 +810,7 @@ proc min_bit_rate(self: CodecContext): OrNone[PyInt] {.def, property.} =
   else:
     nil
 
-proc `min_bit_rate=`(self: CodecContext; value: clonglong) {.def.} =
+proc `min_bit_rate=`(self: CodecContext, value: clonglong) {.def.} =
   self.raw.rc_min_rate = value
 
 proc rc_buffer_size(self: CodecContext): cint {.def, property.} =
@@ -819,7 +819,7 @@ proc rc_buffer_size(self: CodecContext): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.rc_buffer_size`.
   self.raw.rc_buffer_size
 
-proc `rc_buffer_size=`(self: CodecContext; value: cint) {.def.} =
+proc `rc_buffer_size=`(self: CodecContext, value: cint) {.def.} =
   self.raw.rc_buffer_size = value
 
 proc compression_level(self: CodecContext): cint {.def, property.} =
@@ -828,13 +828,13 @@ proc compression_level(self: CodecContext): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.compression_level`.
   self.raw.compression_level
 
-proc `compression_level=`(self: CodecContext; value: cint) {.def.} =
+proc `compression_level=`(self: CodecContext, value: cint) {.def.} =
   self.raw.compression_level = value
 
 proc bit_rate_tolerance(self: CodecContext): cint {.def, property.} =
   self.raw.bit_rate_tolerance
 
-proc `bit_rate_tolerance=`(self: CodecContext; value: cint) {.def.} =
+proc `bit_rate_tolerance=`(self: CodecContext, value: cint) {.def.} =
   self.raw.bit_rate_tolerance = value
 
 proc thread_count(self: CodecContext): cint {.def, property.} =
@@ -843,7 +843,7 @@ proc thread_count(self: CodecContext): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.thread_count`.
   self.raw.thread_count
 
-proc `thread_count=`(self: CodecContext; value: cint) {.def.} =
+proc `thread_count=`(self: CodecContext, value: cint) {.def.} =
   if lib.avcodec_is_open(self.raw):
     raise RuntimeError("Cannot change thread_count after codec is open.")
 
@@ -855,7 +855,7 @@ proc thread_type(self: CodecContext): ThreadType {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.thread_type`.
   ThreadType(self.raw.thread_type)
 
-proc `thread_type=`(self: CodecContext; value: auto) {.def.} =
+proc `thread_type=`(self: CodecContext, value: auto) {.def.} =
   if lib.avcodec_is_open(self.raw):
     raise RuntimeError("Cannot change thread_type after codec is open.")
 
@@ -900,7 +900,7 @@ proc skip_frame(self: CodecContext): PyStr {.def, property.} =
     return "NONKEY"
   if value == lib.AVDISCARD_ALL: "ALL" else: &"{value}"
 
-proc `skip_frame=`(self: CodecContext; value: auto) {.def.} =
+proc `skip_frame=`(self: CodecContext, value: auto) {.def.} =
   if value == "NONE":
     self.raw.skip_frame = lib.AVDISCARD_NONE
   elif value == "DEFAULT":
@@ -933,7 +933,7 @@ proc pkt_timebase(self: CodecContext): AVRational {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.pkt_timebase`.
   from_avrational(self.raw.pkt_timebase)
 
-proc `pkt_timebase=`(self: CodecContext; value: auto) {.def.} =
+proc `pkt_timebase=`(self: CodecContext, value: auto) {.def.} =
   to_avrational(value, addr self.raw.pkt_timebase)
 
 proc frame_num(self: CodecContext): int64 {.def, property.} =
@@ -952,7 +952,7 @@ proc bits_per_raw_sample(self: CodecContext): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.bits_per_raw_sample`.
   self.raw.bits_per_raw_sample
 
-proc `bits_per_raw_sample=`(self: CodecContext; value: cint) {.def.} =
+proc `bits_per_raw_sample=`(self: CodecContext, value: cint) {.def.} =
   self.raw.bits_per_raw_sample = value
 
 proc initial_padding(self: CodecContext): cint {.def, property.} =
@@ -968,7 +968,7 @@ proc initial_padding(self: CodecContext): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.initial_padding`.
   self.raw.initial_padding
 
-proc `initial_padding=`(self: CodecContext; value: cint) {.def.} =
+proc `initial_padding=`(self: CodecContext, value: cint) {.def.} =
   self.raw.initial_padding = value
 
 proc trailing_padding(self: CodecContext): cint {.def, property.} =
@@ -981,7 +981,7 @@ proc trailing_padding(self: CodecContext): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.trailing_padding`.
   self.raw.trailing_padding
 
-proc `trailing_padding=`(self: CodecContext; value: cint) {.def.} =
+proc `trailing_padding=`(self: CodecContext, value: cint) {.def.} =
   self.raw.trailing_padding = value
 
 proc seek_preroll(self: CodecContext): cint {.def, property.} =
@@ -1010,7 +1010,7 @@ proc stats_in(self: CodecContext): OrNone[PyStr] {.def, property.} =
   if self.raw.stats_in == nil: nil
   else: PyBytes_FromString(self.raw.stats_in).decode("utf-8", "replace")
 
-proc `stats_in=`(self: CodecContext; value: auto) {.def.} =
+proc `stats_in=`(self: CodecContext, value: auto) {.def.} =
   var value = value
   self.assertNotOpen("stats_in")
   if value == nil:

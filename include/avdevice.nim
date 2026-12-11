@@ -16,8 +16,8 @@ type AVDeviceInfoList* {.importc: "struct AVDeviceInfoList".} = object
   nb_devices*: cint
   default_device*: cint
 
-proc avdevice_list_input_sources*(device: ptr Const[AVInputFormat]; device_name: ptr Const[cchar]; device_options: ptr AVDictionary; device_list: ptr ptr AVDeviceInfoList): cint
-proc avdevice_list_output_sinks*(device: ptr Const[AVOutputFormat]; device_name: ptr Const[cchar]; device_options: ptr AVDictionary; device_list: ptr ptr AVDeviceInfoList): cint
+proc avdevice_list_input_sources*(device: ptr Const[AVInputFormat], device_name: ptr Const[cchar], device_options: ptr AVDictionary, device_list: ptr ptr AVDeviceInfoList): cint
+proc avdevice_list_output_sinks*(device: ptr Const[AVOutputFormat], device_name: ptr Const[cchar], device_options: ptr AVDictionary, device_list: ptr ptr AVDeviceInfoList): cint
 proc avdevice_free_list_devices*(device_list: ptr ptr AVDeviceInfoList)
 
 {.pop.}

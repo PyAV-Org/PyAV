@@ -40,7 +40,7 @@ type VideoPlane* {.final.} = ref object of Plane
   seenLinesize: cint
   seenData: pointer
 
-proc `=cinit`(self: VideoPlane; frame: VideoFrame; index: cint) =
+proc `=cinit`(self: VideoPlane, frame: VideoFrame, index: cint) =
   self.seenData = nil
   self.refresh()
 
@@ -117,7 +117,7 @@ method bufWriteable(self: VideoPlane): bool =
   if self.frame.raw.hw_frames_ctx != nil or self.frame.readonly: false
   else: true
 
-proc `=getbuffer`(self: VideoPlane; view: ptr Py_buffer; flags: cint) =
+proc `=getbuffer`(self: VideoPlane, view: ptr Py_buffer, flags: cint) =
   if self.frame.raw.hw_frames_ctx != nil:
     raise TypeError("Hardware frame planes do not support the Python buffer protocol. Use DLPack (__dlpack__) or download to a software frame.")
 
@@ -133,7 +133,7 @@ proc `=getbuffer`(self: VideoPlane; view: ptr Py_buffer; flags: cint) =
   PyBuffer_FillInfo(view, self, raw, size, not self.bufWriteable(), flags)
   self.bufExported(1)
 
-proc `=releasebuffer`(self: VideoPlane; view: ptr Py_buffer) =
+proc `=releasebuffer`(self: VideoPlane, view: ptr Py_buffer) =
   self.bufExported(-1)
 
 proc `=dlpack_device`(self: VideoPlane): PyTuple {.def.} =
@@ -145,7 +145,7 @@ proc `=dlpack_device`(self: VideoPlane): PyTuple {.def.} =
   else:
     (kCPU, 0)
 
-proc `=dlpack`(self: VideoPlane; _: KwOnly; stream: OrNone[PyInt] = nil): PyObject {.def.} =
+proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObject {.def.} =
   if self.frame.raw.buf[0] == nil:
     raise TypeError("DLPack export requires a refcounted AVFrame (frame.buf[0] is NULL)")
 

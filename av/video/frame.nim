@@ -55,7 +55,7 @@ type CudaContext* {.final.} = ref object of RootObj
   deviceRef: ptr lib.AVBufferRef
   framesCache: PyDict
 
-proc `=cinit`(self: CudaContext; device_id: cint = 0; primary_ctx: bool = true; current_ctx: bool = false; cuda_stream: PyObject = nil) =
+proc `=cinit`(self: CudaContext, device_id: cint = 0, primary_ctx: bool = true, current_ctx: bool = false, cuda_stream: PyObject = nil) =
   self.device_id = device_id
   self.primary_ctx = primary_ctx
   self.current_ctx = current_ctx
@@ -126,7 +126,7 @@ proc getDeviceRef(self: CudaContext): ptr lib.AVBufferRef =
 
   self.deviceRef = result
 
-proc get_frames_ctx(self: CudaContext; sw_fmt: lib.AVPixelFormat; width, height: cint): ptr lib.AVBufferRef =
+proc get_frames_ctx(self: CudaContext, sw_fmt: lib.AVPixelFormat, width, height: cint): ptr lib.AVBufferRef =
   let key = (PyInt(sw_fmt), PyInt(width), PyInt(height))
   let cached = self.framesCache.get(key)
   var cachedRef: ptr lib.AVBufferRef
@@ -180,12 +180,12 @@ proc consumeDlpack(obj, stream: PyObject): ptr DLManagedTensor =
   if PyCapsule_SetName(capsule, b"used_dltensor") != 0:
     raise RuntimeError("PyCapsule_SetName failed")
 
-proc dlpackAvbufferFree(opaque: pointer; data: ptr uint8) {.cdecl, nogil, raises: [].} =
+proc dlpackAvbufferFree(opaque: pointer, data: ptr uint8) {.cdecl, nogil, raises: [].} =
   let managed = cast[ptr DLManagedTensor](opaque)
   if managed != nil and managed.deleter != nil:   # DLPack allows no deleter
     managed.deleter(managed)
 
-proc numpyAvbufferFree(opaque: pointer; data: ptr uint8) {.cdecl, nogil, raises: [].} =
+proc numpyAvbufferFree(opaque: pointer, data: ptr uint8) {.cdecl, nogil, raises: [].} =
   if opaque != nil:
     acquireGil:
       Py_DECREF(cast[PyObject](opaque))
@@ -203,7 +203,7 @@ proc alloc_video_frame*(): VideoFrame =
   ## before exposing to the user.
   VideoFrame(cinitBypassSentinel)
 
-proc `_ check_crop`(value, other, size, names: auto): PyObject {.def.} =
+proc `_ check_crop`(value, other, size, names: PyObject): PyObject {.def.} =
   var value = value
   # Mirror av_frame_apply_cropping(): the two crops on an axis must leave at
   # least one pixel. Some hardware filters read these fields unchecked.
@@ -227,13 +227,13 @@ type PictureType {.pyclass.} = ref object of IntEnum
   BI = lib.AV_PICTURE_TYPE_BI  # BI type
 
 var isBigEndian: bool = sys.byteorder == "big"
-proc byteswap_array(array: auto; big_endian: bool): PyObject {.inline.} =
+proc byteswap_array(array: auto, big_endian: bool): PyObject {.inline.} =
   if isBigEndian != big_endian: array.byteswap() else: array
 
 # Planar RGB that swscale packs without changing a value, several times faster
 # than numpy interleaves the planes. Not 9 to 14 bit, which it rescales to 16.
 let `_ packed_rgb` = {"gbrp": "rgb24", "gbrap": "rgba", "gbrp16le": "rgb48le", "gbrp16be": "rgb48be", "gbrap16le": "rgba64le", "gbrap16be": "rgba64be"}
-proc copy_bytes_to_plane(img_bytes: auto; plane: VideoPlane; bytes_per_pixel: cuint; flip_horizontal, flip_vertical: bool) =
+proc copy_bytes_to_plane(img_bytes: auto, plane: VideoPlane, bytes_per_pixel: cuint, flip_horizontal, flip_vertical: bool) =
   let i_buf: MemoryView[Const[uint8]] = img_bytes
   var iPos: csize_t = 0
   let iStride: csize_t = plane.width * bytes_per_pixel
@@ -259,13 +259,13 @@ proc copy_bytes_to_plane(img_bytes: auto; plane: VideoPlane; bytes_per_pixel: cu
       o_buf[oPos..<oPos + iStride] = i_buf[iPos..<iPos + iStride]
     oPos += oStride
 
-proc copy_array_to_plane(array: auto; plane: VideoPlane; bytes_per_pixel: cuint) =
+proc copy_array_to_plane(array: auto, plane: VideoPlane, bytes_per_pixel: cuint) =
   var array = array
   if not array.flags.c_contiguous:
     array = array.copy()
   copy_bytes_to_plane(memoryview(array).`cast`("B"), plane, bytes_per_pixel, false, false)
 
-proc views_frame(array: auto; frame: VideoFrame): bool =
+proc views_frame(array: auto, frame: VideoFrame): bool =
   ## Whether `array` is a view of one of `frame`'s planes.
   var base = array.base
   while base != nil:
@@ -274,7 +274,7 @@ proc views_frame(array: auto; frame: VideoFrame): bool =
     base = getattr(base, "base", nil)
   false
 
-proc useful_array(plane: VideoPlane; bytes_per_pixel: cuint = 1; dtype: PyStr = "uint8"): PyObject {.inline.} =
+proc useful_array(plane: VideoPlane, bytes_per_pixel: cuint = 1, dtype: PyStr = "uint8"): PyObject {.inline.} =
   ## Return the useful part of the VideoPlane as a strided array.
   ##
   ## We are simply creating a view that discards any padding which was added for
@@ -300,13 +300,13 @@ proc useful_array(plane: VideoPlane; bytes_per_pixel: cuint = 1; dtype: PyStr = 
   else:
     np.ndarray(shape, dtype = dtype_obj, buffer = plane, strides = strides)
 
-proc fillColor(frame: VideoFrame; color: ptr uint32) =
+proc fillColor(frame: VideoFrame, color: ptr uint32) =
   var linesize: array[4, ptrdiff_t]
   for i in 0 ..< 4:
     linesize[i] = frame.raw.linesize[i]
   err_check(lib.av_image_fill_color(frame.raw.data, linesize, cast[lib.AVPixelFormat](frame.raw.format), color, frame.raw.width, frame.raw.height, 0))
 
-proc check_ndarray_shape(array: PyObject; ok: bool) =
+proc check_ndarray_shape(array: PyObject, ok: bool) =
   if not ok:
     raise ValueError(&"Unexpected numpy array shape `{array.shape}`")
 
@@ -315,12 +315,12 @@ type VideoFrame* {.final.} = ref object of Frame
   format* {.readonly.}: VideoFormat
   itsDeviceId*: cint
 
-proc `=cinit`(self: VideoFrame; width, height: auto = 0; format: auto = "yuv420p") =
+proc `=cinit`(self: VideoFrame, width, height: auto = 0, format: auto = "yuv420p") =
   if width is cinitBypassSentinel:
     return
   self.setup(get_pix_fmt(format), width, height)
 
-proc setup*(self: VideoFrame; format: lib.AVPixelFormat; width, height: cuint; align: cint = 16) =
+proc setup*(self: VideoFrame, format: lib.AVPixelFormat, width, height: cuint, align: cint = 16) =
   var res: cint = 0
   releaseGil:
     self.raw.width = width
@@ -410,7 +410,7 @@ proc crop_top(self: VideoFrame): csize_t {.def, property.} =
   ## Wraps :ffmpeg:`AVFrame.crop_top`.
   self.raw.crop_top
 
-proc `crop_top=`(self: VideoFrame; value: auto) {.def.} =
+proc `crop_top=`(self: VideoFrame, value: auto) {.def.} =
   self.raw.crop_top = `_ check_crop`(value, self.raw.crop_bottom, self.raw.height, ("crop_top", "crop_bottom", "height"))
 
 proc crop_bottom(self: VideoFrame): csize_t {.def, property.} =
@@ -419,7 +419,7 @@ proc crop_bottom(self: VideoFrame): csize_t {.def, property.} =
   ## Wraps :ffmpeg:`AVFrame.crop_bottom`.
   self.raw.crop_bottom
 
-proc `crop_bottom=`(self: VideoFrame; value: auto) {.def.} =
+proc `crop_bottom=`(self: VideoFrame, value: auto) {.def.} =
   self.raw.crop_bottom = `_ check_crop`(value, self.raw.crop_top, self.raw.height, ("crop_bottom", "crop_top", "height"))
 
 proc crop_left(self: VideoFrame): csize_t {.def, property.} =
@@ -428,7 +428,7 @@ proc crop_left(self: VideoFrame): csize_t {.def, property.} =
   ## Wraps :ffmpeg:`AVFrame.crop_left`.
   self.raw.crop_left
 
-proc `crop_left=`(self: VideoFrame; value: auto) {.def.} =
+proc `crop_left=`(self: VideoFrame, value: auto) {.def.} =
   self.raw.crop_left = `_ check_crop`(value, self.raw.crop_right, self.raw.width, ("crop_left", "crop_right", "width"))
 
 proc crop_right(self: VideoFrame): csize_t {.def, property.} =
@@ -437,10 +437,10 @@ proc crop_right(self: VideoFrame): csize_t {.def, property.} =
   ## Wraps :ffmpeg:`AVFrame.crop_right`.
   self.raw.crop_right
 
-proc `crop_right=`(self: VideoFrame; value: auto) {.def.} =
+proc `crop_right=`(self: VideoFrame, value: auto) {.def.} =
   self.raw.crop_right = `_ check_crop`(value, self.raw.crop_left, self.raw.width, ("crop_right", "crop_left", "width"))
 
-proc apply_cropping(self: VideoFrame; unaligned: auto = false) {.def.} =
+proc apply_cropping(self: VideoFrame, unaligned: auto = false) {.def.} =
   ## Crop the frame in place according to its ``crop_*`` attributes.
   ##
   ## No pixels are copied; the planes are narrowed to the cropped region and
@@ -467,7 +467,7 @@ proc pict_type(self: VideoFrame): lib.AVPictureType {.def, property.} =
   ## :type: int
   self.raw.pict_type
 
-proc `pict_type=`(self: VideoFrame; value: auto) {.def.} =
+proc `pict_type=`(self: VideoFrame, value: auto) {.def.} =
   self.raw.pict_type = value
 
 proc repeat_pict(self: VideoFrame): cint {.def, property.} =
@@ -482,7 +482,7 @@ proc repeat_pict(self: VideoFrame): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVFrame.repeat_pict`.
   self.raw.repeat_pict
 
-proc `repeat_pict=`(self: VideoFrame; value: auto) {.def.} =
+proc `repeat_pict=`(self: VideoFrame, value: auto) {.def.} =
   self.raw.repeat_pict = value
 
 proc colorspace(self: VideoFrame): lib.AVColorSpace {.def, property.} =
@@ -494,7 +494,7 @@ proc colorspace(self: VideoFrame): lib.AVColorSpace {.def, property.} =
   ## :type: int
   self.raw.colorspace
 
-proc `colorspace=`(self: VideoFrame; value: auto) {.def.} =
+proc `colorspace=`(self: VideoFrame, value: auto) {.def.} =
   self.raw.colorspace = value
 
 proc color_range(self: VideoFrame): lib.AVColorRange {.def, property.} =
@@ -506,7 +506,7 @@ proc color_range(self: VideoFrame): lib.AVColorRange {.def, property.} =
   ## :type: int
   self.raw.color_range
 
-proc `color_range=`(self: VideoFrame; value: auto) {.def.} =
+proc `color_range=`(self: VideoFrame, value: auto) {.def.} =
   self.raw.color_range = value
 
 proc color_trc(self: VideoFrame): lib.AVColorTransferCharacteristic {.def, property.} =
@@ -519,7 +519,7 @@ proc color_trc(self: VideoFrame): lib.AVColorTransferCharacteristic {.def, prope
   ## :type: int
   self.raw.color_trc
 
-proc `color_trc=`(self: VideoFrame; value: auto) {.def.} =
+proc `color_trc=`(self: VideoFrame, value: auto) {.def.} =
   self.raw.color_trc = value
 
 proc color_primaries(self: VideoFrame): lib.AVColorPrimaries {.def, property.} =
@@ -531,7 +531,7 @@ proc color_primaries(self: VideoFrame): lib.AVColorPrimaries {.def, property.} =
   ## :type: int
   self.raw.color_primaries
 
-proc `color_primaries=`(self: VideoFrame; value: auto) {.def.} =
+proc `color_primaries=`(self: VideoFrame, value: auto) {.def.} =
   self.raw.color_primaries = value
 
 proc chroma_location(self: VideoFrame): lib.AVChromaLocation {.def, property.} =
@@ -545,10 +545,10 @@ proc chroma_location(self: VideoFrame): lib.AVChromaLocation {.def, property.} =
   ## :type: int
   self.raw.chroma_location
 
-proc `chroma_location=`(self: VideoFrame; value: auto) {.def.} =
+proc `chroma_location=`(self: VideoFrame, value: auto) {.def.} =
   self.raw.chroma_location = value
 
-proc reformat(self: VideoFrame; args: varargs[PyObject]; kwargs: PyKwargs): VideoFrame {.def.} =
+proc reformat(self: VideoFrame, args: varargs[PyObject], kwargs: PyKwargs): VideoFrame {.def.} =
   ## reformat(width=None, height=None, format=None, src_colorspace=None, dst_colorspace=None, interpolation=None, threads=None)
   ##
   ## Create a new :class:`VideoFrame` with the given width/height/format/colorspace.
@@ -563,7 +563,7 @@ proc reformat(self: VideoFrame; args: varargs[PyObject]; kwargs: PyKwargs): Vide
     `_ thread_local`.reformatter = reformatter
   reformatter.reformat(self, *args, **kwargs)
 
-proc to_rgb(self: VideoFrame; kwargs: PyKwargs): VideoFrame {.def.} =
+proc to_rgb(self: VideoFrame, kwargs: PyKwargs): VideoFrame {.def.} =
   ## Get an RGB version of this frame.
   ##
   ## Any ``**kwargs`` are passed to :meth:`.VideoReformatter.reformat`.
@@ -575,7 +575,7 @@ proc to_rgb(self: VideoFrame; kwargs: PyKwargs): VideoFrame {.def.} =
   ## 'rgb24'
   self.reformat(format = "rgb24", **kwargs)
 
-proc save(self: VideoFrame; filepath: PyObject; options: PyKwargs) {.def.} =
+proc save(self: VideoFrame, filepath: PyObject, options: PyKwargs) {.def.} =
   ## Save a VideoFrame as a JPG or PNG.
   ##
   ## :param filepath: str | Path
@@ -603,7 +603,7 @@ proc save(self: VideoFrame; filepath: PyObject; options: PyKwargs) {.def.} =
     output.mux(output_stream.encode(self.reformat(format = pix_fmt)))
     output.mux(output_stream.encode(nil))
 
-proc to_image(self: VideoFrame; kwargs: PyKwargs): PyObject {.def.} =
+proc to_image(self: VideoFrame, kwargs: PyKwargs): PyObject {.def.} =
   ## Get an RGB ``PIL.Image`` of this frame.
   ##
   ## Any ``**kwargs`` are passed to :meth:`.VideoReformatter.reformat`.
@@ -617,7 +617,7 @@ proc to_image(self: VideoFrame; kwargs: PyKwargs): PyObject {.def.} =
   let lineSize: cint = plane.line_size
   Image.frombytes("RGB", (plane.width, plane.height), plane, "raw", "RGB", abs(lineSize), (if lineSize < 0: -1 else: 1))
 
-proc to_ndarray(self: VideoFrame; channel_last: auto = false; copy: auto = nil; kwargs: PyKwargs): PyObject {.def, cdivision.} =
+proc to_ndarray(self: VideoFrame, channel_last: auto = false, copy: auto = nil, kwargs: PyKwargs): PyObject {.def, cdivision.} =
   ## Get a numpy array of this frame.
   ##
   ## Any ``**kwargs`` are passed to :meth:`.VideoReformatter.reformat`.
@@ -655,7 +655,7 @@ proc to_ndarray(self: VideoFrame; channel_last: auto = false; copy: auto = nil; 
 
   if isTuple: PyTuple(arrays) else: arrays[0]
 
-proc makeNdarray(self: VideoFrame; channel_last: PyObject; kwargs: PyDict): PyObject =
+proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyObject =
   ## `to_ndarray` without `copy`. `kwargs` is reformat()'s.
   var kwargs = kwargs
   if self.raw.hw_frames_ctx != nil and "format" notin kwargs:
@@ -736,19 +736,19 @@ proc makeNdarray(self: VideoFrame; channel_last: PyObject; kwargs: PyDict): PyOb
     return np.hstack([useful_array(planes[0]).reshape(-1), useful_array(planes[1], 2).reshape(-1)]).reshape(-1, frame.raw.width)
   raise ValueError(&"Conversion to numpy array with format `{format_name}` is not yet supported")
 
-proc set_image(self: VideoFrame; img: auto) {.def.} =
+proc set_image(self: VideoFrame, img: auto) {.def.} =
   ## Update content from a ``PIL.Image``.
   var img = img
   if img.mode != "RGB":
     img = img.convert("RGB")
   copy_bytes_to_plane(img.tobytes(), self.planes[0], 3, false, false)
 
-proc from_image(_: typedesc[VideoFrame]; img: auto): VideoFrame {.def, staticmethod.} =
+proc from_image(_: typedesc[VideoFrame], img: auto): VideoFrame {.def, staticmethod.} =
   ## Construct a frame from a ``PIL.Image``.
   result = VideoFrame(img.size[0], img.size[1], "rgb24")
   result.set_image(img)
 
-proc from_numpy_buffer(_: typedesc[VideoFrame]; array: auto; format: auto = "rgb24"; width: auto = 0): VideoFrame {.def, staticmethod.} =
+proc from_numpy_buffer(_: typedesc[VideoFrame], array: auto, format: auto = "rgb24", width: auto = 0): VideoFrame {.def, staticmethod.} =
   ## Construct a frame from a numpy buffer.
   ##
   ## :param int width: optional width of actual image, if different from the array width.
@@ -906,7 +906,7 @@ proc from_numpy_buffer(_: typedesc[VideoFrame]; array: auto; format: auto = "rgb
   result = VideoFrame(cinitBypassSentinel)
   result.`_ image_fill_pointers_numpy`(array, width, height, linesizes, format)
 
-proc `_ image_fill_pointers_numpy`(self: VideoFrame; buffer, width, height, linesizes, format: auto) {.def.} =
+proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height, linesizes, format: auto) {.def.} =
   # If you want to use the numpy notation, then you need to include the following lines at the top of the file:
   #      cimport numpy as cnp
   #      cnp.import_array()
@@ -951,7 +951,7 @@ proc `_ image_fill_pointers_numpy`(self: VideoFrame; buffer, width, height, line
 
   self.initUserAttributes()
 
-proc from_ndarray(_: typedesc[VideoFrame]; array: auto; format: auto = "rgb24"; channel_last: auto = false): VideoFrame {.def, staticmethod, cdivision.} =
+proc from_ndarray(_: typedesc[VideoFrame], array: auto, format: auto = "rgb24", channel_last: auto = false): VideoFrame {.def, staticmethod, cdivision.} =
   ## Construct a frame from a numpy array.
   ##
   ## :param bool channel_last: If False (default), the shape for the yuv444p and yuvj444p
@@ -1117,7 +1117,7 @@ proc from_ndarray(_: typedesc[VideoFrame]; array: auto; format: auto = "rgb24"; 
   result = VideoFrame(array.shape[1], array.shape[0], format)
   copy_array_to_plane(array, result.planes[0], (if array.ndim == 2: 1 else: array.shape[2]))
 
-proc from_bytes(_: typedesc[VideoFrame]; img_bytes: PyBytes; width, height: PyInt; format: auto = "rgba"; flip_horizontal, flip_vertical: auto = false): VideoFrame {.def, staticmethod.} =
+proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyInt, format: auto = "rgba", flip_horizontal, flip_vertical: auto = false): VideoFrame {.def, staticmethod.} =
   result = VideoFrame(width, height, format)
   if format == "rgba":
     copy_bytes_to_plane(img_bytes, result.planes[0], 4, flip_horizontal, flip_vertical)
@@ -1126,7 +1126,7 @@ proc from_bytes(_: typedesc[VideoFrame]; img_bytes: PyBytes; width, height: PyIn
   else:
     raise NotImplementedError(&"Format '{format}' is not supported.")
 
-proc solid(_: typedesc[VideoFrame]; width, height: PyInt; color: auto = "black"; format: auto = "yuv420p"): VideoFrame {.def, staticmethod.} =
+proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: auto = "black", format: auto = "yuv420p"): VideoFrame {.def, staticmethod.} =
   ## Create a frame filled with a single color.
   ##
   ## :param color: A color FFmpeg can parse, like ``"red"``, ``"#ff8000"``, or
@@ -1171,7 +1171,7 @@ proc solid(_: typedesc[VideoFrame]; width, height: PyInt; color: auto = "black";
   result.raw.colorspace = `block`.raw.colorspace
   result.raw.color_range = `block`.raw.color_range
 
-proc from_dlpack(_: typedesc[VideoFrame]; planes: auto; format: PyStr = "nv12"; width, height: PyInt = 0; stream: auto = nil; device_id: OrNone[PyInt] = nil; primary_ctx: OrNone[PyBool] = nil; cuda_context: auto = nil; current_ctx: OrNone[PyBool] = nil): VideoFrame {.def, staticmethod.} =
+proc from_dlpack(_: typedesc[VideoFrame], planes: auto, format: PyStr = "nv12", width, height: PyInt = 0, stream: auto = nil, device_id: OrNone[PyInt] = nil, primary_ctx: OrNone[PyBool] = nil, cuda_context: auto = nil, current_ctx: OrNone[PyBool] = nil): VideoFrame {.def, staticmethod.} =
   var planes = planes
   var device_id = device_id
   var width = width
@@ -1346,7 +1346,7 @@ proc from_dlpack(_: typedesc[VideoFrame]; planes: auto; format: PyStr = "nv12"; 
       m1.deleter(m1)
     raise
 
-proc `_ from_dlpack_planar`(_: typedesc[VideoFrame]; planes, sw_fmt, format, width, height, stream, device_id: auto): VideoFrame {.def, staticmethod.} =
+proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes, sw_fmt, format, width, height, stream, device_id: auto): VideoFrame {.def, staticmethod.} =
   var width = width
   var height = height
   # CPU-only import for planar formats whose planes each hold a single

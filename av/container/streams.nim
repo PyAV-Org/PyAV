@@ -18,7 +18,7 @@ proc getMediaTypeEnum(`type`: PyStr): lib.AVMediaType =
   else:
     raise ValueError(&"Invalid stream type: {`type`}")
 
-proc getBestStreamIndex(fmtctx: ptr lib.AVFormatContext; enumtype: lib.AVMediaType; related: OrNone[Stream]): cint {.raises: [].} =
+proc getBestStreamIndex(fmtctx: ptr lib.AVFormatContext, enumtype: lib.AVMediaType, related: OrNone[Stream]): cint {.raises: [].} =
   if related == nil:
     result = lib.av_find_best_stream(fmtctx, enumtype, -1, -1, nil, 0)
   else:
@@ -38,7 +38,7 @@ type StreamContainer* {.final.} = ref object of RootObj
 proc `=cinit`(self: StreamContainer) =
   self.streams = []
 
-proc add_stream*(self: StreamContainer; stream: Stream) =
+proc add_stream*(self: StreamContainer, stream: Stream) =
   assert stream.raw.index == len(self.streams)
   self.streams.append(stream)
 
@@ -50,7 +50,7 @@ iterator items(self: StreamContainer): Stream =
   for stream in self.streams:
     yield stream
 
-proc `[]`(self: StreamContainer; index: auto): PyObject =
+proc `[]`(self: StreamContainer, index: auto): PyObject =
   if index of PyInt:
     self.get(index)[0]
   elif isinstance(index, slice):
@@ -73,7 +73,7 @@ proc data(self: StreamContainer): PyTuple {.def, property.} =
 proc attachments(self: StreamContainer): PyTuple {.def, property.} =
   PyTuple((for s in self.streams: (if s.`type` == "attachment": s)))
 
-iterator `_ get_streams`(self: StreamContainer; x: auto): Iterator[Stream] {.def.} =
+iterator `_ get_streams`(self: StreamContainer, x: auto): Iterator[Stream] {.def.} =
   if x == nil:
     discard
   elif x of Stream:
@@ -93,7 +93,7 @@ iterator `_ get_streams`(self: StreamContainer; x: auto): Iterator[Stream] {.def
   else:
     raise TypeError("Argument must be Stream or int.", builtins.type(x))
 
-proc get(self: StreamContainer; args: varargs[PyObject]; kwargs: PyKwargs): PyList {.def.} =
+proc get(self: StreamContainer, args: varargs[PyObject], kwargs: PyKwargs): PyList {.def.} =
   ## get(streams=None, video=None, audio=None, subtitles=None, data=None)
   ##
   ## Get a selection of :class:`.Stream` as a ``list``.
@@ -123,7 +123,7 @@ proc get(self: StreamContainer; args: varargs[PyObject]; kwargs: PyKwargs): PyLi
     selection.extend(self.`_ get_streams`(kwargs))
   selection or self.streams[0..^1]
 
-proc best(self: StreamContainer; `type`: PyStr; _: PosOnly; related: OrNone[Stream] = nil): PyObject {.def.} =
+proc best(self: StreamContainer, `type`: PyStr, _: PosOnly, related: OrNone[Stream] = nil): PyObject {.def.} =
   ## best(type: Literal["video", "audio", "subtitle", "attachment", "data"], /, related: Stream | None)
   ## Finds the "best" stream in the file. Wraps :ffmpeg:`av_find_best_stream`. Example::
   ##

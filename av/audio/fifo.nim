@@ -22,7 +22,7 @@ proc `=destroy`(self: AudioFifo) =
   if self.raw != nil:
     lib.av_audio_fifo_free(self.raw)
 
-method write(self: AudioFifo; frame: OrNone[AudioFrame]) {.cpdef.} =
+method write(self: AudioFifo, frame: OrNone[AudioFrame]) {.cpdef.} =
   ## write(frame)
   ##
   ## Push a frame of samples into the queue.
@@ -71,7 +71,7 @@ method write(self: AudioFifo; frame: OrNone[AudioFrame]) {.cpdef.} =
   err_check(lib.av_audio_fifo_write(self.raw, cast[ptr pointer](frame.raw.extended_data), frame.raw.nb_samples))
   self.samples_written += uint64(frame.raw.nb_samples)
 
-method read(self: AudioFifo; samples: cint = 0; partial: bool = false): AudioFrame {.cpdef.} =
+method read(self: AudioFifo, samples: cint = 0, partial: bool = false): AudioFrame {.cpdef.} =
   ## read(samples=0, partial=False)
   ##
   ## Read samples from the queue.
@@ -106,7 +106,7 @@ method read(self: AudioFifo; samples: cint = 0; partial: bool = false): AudioFra
     result.raw.pts = lib.AV_NOPTS_VALUE
   self.samples_read += uint64(samples)
 
-method read_many(self: AudioFifo; samples: cint; partial: bool = false): PyListOf[AudioFrame] {.cpdef.} =
+method read_many(self: AudioFifo, samples: cint, partial: bool = false): PyListOf[AudioFrame] {.cpdef.} =
   ## read_many(samples, partial=False)
   ##
   ## Read as many frames as we can.

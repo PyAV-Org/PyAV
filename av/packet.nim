@@ -28,7 +28,7 @@ type PacketSideData* {.final.} = ref object of Buffer
   dtype: lib.AVPacketSideDataType
   exports: cint   ## number of live buffer views, which keep the data in use
 
-proc from_packet(_: typedesc[PacketSideData]; packet: Packet; data_type: PktSideDataT): PacketSideData {.def, staticmethod.} =
+proc from_packet(_: typedesc[PacketSideData], packet: Packet, data_type: PktSideDataT): PacketSideData {.def, staticmethod.} =
   ## create new PacketSideData by copying an existing packet's side data
   ##
   ## :param packet: Source packet
@@ -39,7 +39,7 @@ proc from_packet(_: typedesc[PacketSideData]; packet: Packet; data_type: PktSide
   ## :rtype: :class:`~av.packet.PacketSideData`
   packetSidedataFromPacket(packet.raw, packet_sidedata_type_from_literal(data_type))
 
-proc `=cinit`(self: PacketSideData; dtype: lib.AVPacketSideDataType; size: csize_t) =
+proc `=cinit`(self: PacketSideData, dtype: lib.AVPacketSideDataType, size: csize_t) =
   self.dtype = dtype
   releaseGil:
     if size:
@@ -55,7 +55,7 @@ proc `=destroy`(self: PacketSideData) =
   releaseGil:
     lib.av_freep(addr self.data)
 
-proc to_packet(self: PacketSideData; packet: Packet; move: bool = false) {.def.} =
+proc to_packet(self: PacketSideData, packet: Packet, move: bool = false) {.def.} =
   ## copy or move side data to the specified packet
   ##
   ## :param packet: Target packet
@@ -108,14 +108,14 @@ method bufPtr(self: PacketSideData): pointer =
 method bufWriteable(self: PacketSideData): bool =
   true
 
-method bufExported(self: PacketSideData; delta: cint) =
+method bufExported(self: PacketSideData, delta: cint) =
   self.exports += delta
 
 proc `=bool`(self: PacketSideData): PyBool =
   ## True if this object holds side data.
   self.data != nil
 
-proc packetSidedataFromPacket(packet: ptr lib.AVPacket; dtype: lib.AVPacketSideDataType): PacketSideData =
+proc packetSidedataFromPacket(packet: ptr lib.AVPacket, dtype: lib.AVPacketSideDataType): PacketSideData =
   releaseGil:
     let c_ptr = lib.av_packet_side_data_get(packet.side_data, packet.side_data_elems, dtype)
     let found = c_ptr != nil
@@ -125,7 +125,7 @@ proc packetSidedataFromPacket(packet: ptr lib.AVPacket; dtype: lib.AVPacketSideD
     if found:
       memcpy(result.data, c_ptr.data, c_ptr.size)
 
-proc pythonFree(opaque: pointer; data: ptr uint8) {.cdecl, nogil, raises: [].} =
+proc pythonFree(opaque: pointer, data: ptr uint8) {.cdecl, nogil, raises: [].} =
   if opaque != nil:
     acquireGil:
       Py_DECREF(cast[PyObject](opaque))
@@ -144,11 +144,11 @@ type Packet* {.final.} = ref object of Buffer
     ## AV_INPUT_BUFFER_PADDING_SIZE bytes FFmpeg's readers may read past
     ## its end; `refPadded` gives FFmpeg a padded copy.
 
-proc `=class_getitem`(cls: typedesc[Packet]; item: auto): PyObject {.def, classmethod, binding.} =
+proc `=class_getitem`(cls: typedesc[Packet], item: auto): PyObject {.def, classmethod, binding.} =
   # Packet is generic over its stream type in the stubs.
   GenericAlias(cls, item)
 
-proc `=cinit`(self: Packet; input: auto = nil) =
+proc `=cinit`(self: Packet, input: auto = nil) =
   releaseGil:
     self.raw = lib.av_packet_alloc()
 
@@ -159,7 +159,7 @@ proc `=destroy`(self: Packet) =
   releaseGil:
     lib.av_packet_free(addr self.raw)
 
-proc `=init`(self: Packet; input: auto = nil) =
+proc `=init`(self: Packet, input: auto = nil) =
   var size: csize_t = 0
   var source: ByteSource = nil
   var buf: ptr lib.AVBufferRef
@@ -199,7 +199,7 @@ proc needsPadding*(packet: Packet): bool =
   ## Whether FFmpeg must get a padded copy of the data: see `refPadded`.
   packet.unpadded
 
-proc refPadded*(packet: Packet; dst: ptr lib.AVPacket): cint =
+proc refPadded*(packet: Packet, dst: ptr lib.AVPacket): cint =
   ## Like av_packet_ref(dst, packet.raw), for handing `packet` to code that
   ## reads its data (a decoder, a bitstream filter, a muxer): FFmpeg needs
   ## the data padded, so a packet borrowing Python memory is copied.
@@ -226,10 +226,10 @@ method bufPtr(self: Packet): pointer =
 method bufWriteable(self: Packet): bool =
   not self.readonly
 
-method bufExported(self: Packet; delta: cint) =
+method bufExported(self: Packet, delta: cint) =
   self.exports += delta
 
-proc rebaseTime*(self: Packet; dst: lib.AVRational) =
+proc rebaseTime*(self: Packet, dst: lib.AVRational) =
   if dst.num == 0:
     raise ValueError("Cannot rebase to zero time.")
 
@@ -241,7 +241,7 @@ proc rebaseTime*(self: Packet; dst: lib.AVRational) =
   lib.av_packet_rescale_ts(self.raw, self.raw.time_base, dst)
   self.raw.time_base = dst
 
-proc rescale_ts(self: Packet; time_base: auto) {.def.} =
+proc rescale_ts(self: Packet, time_base: auto) {.def.} =
   ## Rescale the packet timestamps to a new time base.
   ##
   ## This rescales :attr:`pts`, :attr:`dts`, and :attr:`duration`, then updates
@@ -272,7 +272,7 @@ proc stream(self: Packet): Stream {.def, property.} =
   ## The :class:`Stream` this packet was demuxed from.
   self.itsStream
 
-proc `stream=`(self: Packet; stream: Stream) {.def.} =
+proc `stream=`(self: Packet, stream: Stream) {.def.} =
   self.raw.stream_index = stream.index
   self.itsStream = stream
 
@@ -280,7 +280,7 @@ proc time_base(self: Packet): AVRational {.def, property.} =
   ## The unit of time (in fractional seconds) in which timestamps are expressed.
   from_avrational(self.raw.time_base)
 
-proc `time_base=`(self: Packet; value: auto) {.def.} =
+proc `time_base=`(self: Packet, value: auto) {.def.} =
   to_avrational(value, addr self.raw.time_base)
 
 proc pts(self: Packet): OrNone[PyInt] {.def, property.} =
@@ -289,7 +289,7 @@ proc pts(self: Packet): OrNone[PyInt] {.def, property.} =
   ## This is the time at which the packet should be shown to the user.
   if self.raw.pts != lib.AV_NOPTS_VALUE: self.raw.pts else: nil
 
-proc `pts=`(self: Packet; v: auto) {.def.} =
+proc `pts=`(self: Packet, v: auto) {.def.} =
   if v == nil:
     self.raw.pts = lib.AV_NOPTS_VALUE
   else:
@@ -299,7 +299,7 @@ proc dts(self: Packet): OrNone[PyInt] {.def, property.} =
   ## The decoding timestamp in :attr:`time_base` units for this packet.
   if self.raw.dts != lib.AV_NOPTS_VALUE: self.raw.dts else: nil
 
-proc `dts=`(self: Packet; v: auto) {.def.} =
+proc `dts=`(self: Packet, v: auto) {.def.} =
   if v == nil:
     self.raw.dts = lib.AV_NOPTS_VALUE
   else:
@@ -322,7 +322,7 @@ proc duration(self: Packet): OrNone[PyInt] {.def, property.} =
   if self.raw.duration != lib.AV_NOPTS_VALUE: self.raw.duration
   else: nil
 
-proc `duration=`(self: Packet; v: auto) {.def.} =
+proc `duration=`(self: Packet, v: auto) {.def.} =
   if v == nil:
     self.raw.duration = lib.AV_NOPTS_VALUE
   else:
@@ -331,7 +331,7 @@ proc `duration=`(self: Packet; v: auto) {.def.} =
 proc is_keyframe(self: Packet): PyBool {.def, property.} =
   PyBool(self.raw.flags and lib.AV_PKT_FLAG_KEY)
 
-proc `is_keyframe=`(self: Packet; v: auto) {.def.} =
+proc `is_keyframe=`(self: Packet, v: auto) {.def.} =
   if v:
     self.raw.flags = self.raw.flags or lib.AV_PKT_FLAG_KEY
   else:
@@ -340,7 +340,7 @@ proc `is_keyframe=`(self: Packet; v: auto) {.def.} =
 proc is_corrupt(self: Packet): PyBool {.def, property.} =
   PyBool(self.raw.flags and lib.AV_PKT_FLAG_CORRUPT)
 
-proc `is_corrupt=`(self: Packet; v: auto) {.def.} =
+proc `is_corrupt=`(self: Packet, v: auto) {.def.} =
   if v:
     self.raw.flags = self.raw.flags or lib.AV_PKT_FLAG_CORRUPT
   else:
@@ -361,20 +361,20 @@ proc opaque(self: Packet): OrNone[PyObject] {.def, property.} =
   else:
     nil
 
-proc `opaque=`(self: Packet; v: auto) {.def.} =
+proc `opaque=`(self: Packet, v: auto) {.def.} =
   lib.av_buffer_unref(addr self.raw.opaque_ref)
   if v == nil:
     return
   self.raw.opaque_ref = opaque_container.add(v)
 
-proc has_sidedata(self: Packet; dtype: PyStr): PyBool {.def.} =
+proc has_sidedata(self: Packet, dtype: PyStr): PyBool {.def.} =
   ## True if this packet has the specified side data
   ##
   ## :param dtype: side data type
   ## :type dtype: str
   lib.av_packet_side_data_get(self.raw.side_data, self.raw.side_data_elems, packet_sidedata_type_from_literal(dtype)) != nil
 
-proc get_sidedata(self: Packet; dtype: PyStr): PacketSideData {.def.} =
+proc get_sidedata(self: Packet, dtype: PyStr): PacketSideData {.def.} =
   ## get a copy of the side data
   ##
   ## :param dtype: side data type (:meth:`~av.packet.PacketSideData.sidedata_types` for the full list of options)
@@ -384,7 +384,7 @@ proc get_sidedata(self: Packet; dtype: PyStr): PacketSideData {.def.} =
   ## :rtype: :class:`~av.packet.PacketSideData`
   PacketSideData.from_packet(self, dtype)
 
-proc set_sidedata(self: Packet; sidedata: PacketSideData; move: bool = false) {.def.} =
+proc set_sidedata(self: Packet, sidedata: PacketSideData, move: bool = false) {.def.} =
   ## copy or move side data to this packet
   ##
   ## :param sidedata: Source packet side data

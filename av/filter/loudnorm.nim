@@ -12,7 +12,7 @@ export AudioStream
 var jsonBuffer: array[2048, cchar]
 var jsonCaptured: bool = false
 
-proc captureJson(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib.va_list) {.cdecl, nogil, raises: [].} =
+proc captureJson(raw: pointer, level: cint, format: ptr Const[cchar], args: lib.va_list) {.cdecl, nogil, raises: [].} =
   ## A log callback. The loudnorm filter prints its stats as a JSON line.
   global jsonCaptured
   var line: array[2048, cchar]
@@ -24,7 +24,7 @@ proc captureJson(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib.
     jsonBuffer[size] = '\0'
     jsonCaptured = true
 
-proc pump(formatCtx: ptr lib.AVFormatContext; codecCtx: ptr lib.AVCodecContext; src, sink: ptr lib.AVFilterContext; streamIndex: cint; packet: ptr lib.AVPacket; frame, filtered: ptr lib.AVFrame): cint {.nogil, raises: [].} =
+proc pump(formatCtx: ptr lib.AVFormatContext, codecCtx: ptr lib.AVCodecContext, src, sink: ptr lib.AVFilterContext, streamIndex: cint, packet: ptr lib.AVPacket, frame, filtered: ptr lib.AVFrame): cint {.nogil, raises: [].} =
   ## Decodes the stream through the filter graph, then flushes both. Returns
   ## a negative error code as soon as decoding or filtering fails.
   var ret: cint
@@ -64,7 +64,7 @@ proc pump(formatCtx: ptr lib.AVFormatContext; codecCtx: ptr lib.AVCodecContext; 
     lib.av_frame_unref(filtered)
   0
 
-proc measure(formatCtx: ptr lib.AVFormatContext; codecCtx: ptr lib.AVCodecContext; streamIndex: cint; srcArgs, loudnormArgs: ptr Const[cchar]): bool {.nogil, raises: [].} =
+proc measure(formatCtx: ptr lib.AVFormatContext, codecCtx: ptr lib.AVCodecContext, streamIndex: cint, srcArgs, loudnormArgs: ptr Const[cchar]): bool {.nogil, raises: [].} =
   ## Runs the stream through `abuffer -> loudnorm -> abuffersink`. True if the
   ## graph could be configured; the stats are then in `jsonBuffer`.
   var graph: ptr lib.AVFilterGraph = lib.avfilter_graph_alloc()
@@ -91,7 +91,7 @@ proc measure(formatCtx: ptr lib.AVFormatContext; codecCtx: ptr lib.AVCodecContex
   # on this thread, so jsonBuffer is populated by the time this returns.
   lib.avfilter_graph_free(addr graph)
 
-proc stats*(loudnorm_args: PyStr; stream: AudioStream): PyBytes {.cpdef.} =
+proc stats*(loudnorm_args: PyStr, stream: AudioStream): PyBytes {.cpdef.} =
   ## Get loudnorm statistics for an audio stream.
   ##
   ## Args:

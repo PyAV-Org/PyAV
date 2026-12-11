@@ -47,7 +47,7 @@ proc delta_qp(self: VideoEncParams): PyList {.def, property.} =
   let p = cast[ptr lib.AVVideoEncParams](self.raw.data)
   [for i in 0 ..< 4: [for j in 0 ..< 2: p.delta_qp[i][j]]]
 
-proc block_params(self: VideoEncParams; idx: auto): VideoBlockParams {.def.} =
+proc block_params(self: VideoEncParams, idx: auto): VideoBlockParams {.def.} =
   ## Get the encoding parameters for a given block
   # Validate given index
   if idx < 0 or idx >= self.nb_blocks:
@@ -84,7 +84,7 @@ type VideoBlockParams* {.final.} = ref object of RootObj
   parent: VideoEncParams
   raw {.exportc: "ptr".}: ptr lib.AVVideoBlockParams
 
-proc `=cinit`(self: VideoBlockParams; video_enc_params: VideoEncParams; idx: cint) =
+proc `=cinit`(self: VideoBlockParams, video_enc_params: VideoEncParams, idx: cint) =
   if idx < 0 or cuint(idx) >= video_enc_params.nb_blocks:
     raise ValueError("Expected idx in range [0, nb_blocks)")
 

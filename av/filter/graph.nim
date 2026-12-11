@@ -34,7 +34,7 @@ type Graph* {.final.} = ref object of RootObj
   configured* {.readonly.}: bool
   nbFiltersSeen: cint
 
-proc `=cinit`(self: Graph; hw_device: auto = nil) =
+proc `=cinit`(self: Graph, hw_device: auto = nil) =
   self.raw = lib.avfilter_graph_alloc()
   if self.raw == nil:
     raise MemoryError("Could not allocate AVFilterGraph")
@@ -67,13 +67,13 @@ proc threads(self: Graph): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVFilterGraph.nb_threads`.
   self.raw.nb_threads
 
-proc `threads=`(self: Graph; value: cint) {.def.} =
+proc `threads=`(self: Graph, value: cint) {.def.} =
   if self.raw.nb_filters:
     raise RuntimeError("Cannot change threads after filters have been added.")
 
   self.raw.nb_threads = value
 
-proc getUniqueName(self: Graph; name: PyStr): PyStr =
+proc getUniqueName(self: Graph, name: PyStr): PyStr =
   let count = self.nameCounts.get(name, 0)
   self.nameCounts[name] = count + 1
   if count:
@@ -81,10 +81,10 @@ proc getUniqueName(self: Graph; name: PyStr): PyStr =
   else:
     name
 
-proc getContextByType(self: Graph; `type _`: PyStr): PyListOf[FilterContext] {.inline.} =
+proc getContextByType(self: Graph, `type _`: PyStr): PyListOf[FilterContext] {.inline.} =
   self.contextByType.get(`type _`, [])
 
-method configure(self: Graph; auto_buffer: bool = true; force: bool = false) {.cpdef.} =
+method configure(self: Graph, auto_buffer: bool = true, force: bool = false) {.cpdef.} =
   if self.configured and not force:
     return
   let graph = self.raw
@@ -97,13 +97,13 @@ method configure(self: Graph; auto_buffer: bool = true; force: bool = false) {.c
   # We get auto-inserted stuff here.
   self.autoRegister()
 
-proc link_nodes(self: Graph; nodes: varargs[PyObject]): Graph {.def.} =
+proc link_nodes(self: Graph, nodes: varargs[PyObject]): Graph {.def.} =
   ## Links nodes together for simple filter graphs.
   for c, n in zip(nodes, nodes[1..^1]):
     c.link_to(n)
   self
 
-proc add(self: Graph; filter: auto; args: auto = nil; kwargs: PyKwargs): FilterContext {.def.} =
+proc add(self: Graph, filter: auto, args: auto = nil, kwargs: PyKwargs): FilterContext {.def.} =
   var cy_filter: Filter
   if isinstance(filter, PyStr):
     cy_filter = Filter(filter)
@@ -133,7 +133,7 @@ proc add(self: Graph; filter: auto; args: auto = nil; kwargs: PyKwargs): FilterC
   # is configured, but we want to be safe.
   self.autoRegister()
 
-proc registerContext(self: Graph; ctx: FilterContext) =
+proc registerContext(self: Graph, ctx: FilterContext) =
   let name: PyStr = ctx.filter.raw.name
   self.contextByPtr[cast[csize_t](ctx.raw)] = ctx
   self.contextByType.setdefault(name, []).append(ctx)
@@ -154,7 +154,7 @@ proc autoRegister(self: Graph) =
   self.nbFiltersSeen = self.raw.nb_filters
 
 
-proc addBufferOf(self: Graph; width, height, format, name, timeBase: PyObject): FilterContext =
+proc addBufferOf(self: Graph, width, height, format, name, timeBase: PyObject): FilterContext =
   ## Adds a `buffer` filter once `add_buffer` has the values from its template.
   if width == nil:
     raise ValueError("missing width")
@@ -169,7 +169,7 @@ proc addBufferOf(self: Graph; width, height, format, name, timeBase: PyObject): 
     timeBase = AVRational(1, 1000)
   self.add("buffer", name = name, video_size = &"{width}x{height}", pix_fmt = PyStr(PyInt(VideoFormat(format))), time_base = PyStr(timeBase), pixel_aspect = "1/1")
 
-proc add_buffer(self: Graph; `template`, width, height, format, name, time_base: auto = nil): FilterContext {.def.} =
+proc add_buffer(self: Graph, `template`, width, height, format, name, time_base: auto = nil): FilterContext {.def.} =
   if `template` == nil:
     return self.addBufferOf(width, height, format, name, time_base)
 
@@ -180,7 +180,7 @@ proc add_buffer(self: Graph; `template`, width, height, format, name, time_base:
     name,
     (if time_base == nil: `template`.time_base else: time_base))
 
-proc add_abuffer(self: Graph; `template`, sample_rate, format, layout, channels, name, time_base: auto = nil): FilterContext {.def.} =
+proc add_abuffer(self: Graph, `template`, sample_rate, format, layout, channels, name, time_base: auto = nil): FilterContext {.def.} =
   ## Convenience method for adding `abuffer <https://ffmpeg.org/ffmpeg-filters.html#abuffer>`_.
   var sample_rate = sample_rate
   var format = format
@@ -216,7 +216,7 @@ proc add_abuffer(self: Graph; `template`, sample_rate, format, layout, channels,
     kwargs["channels"] = &"{channels}"
   self.add("abuffer", name = name, **kwargs)
 
-proc set_audio_frame_size(self: Graph; frame_size: auto) {.def.} =
+proc set_audio_frame_size(self: Graph, frame_size: auto) {.def.} =
   ## Set the audio frame size for the graphs `abuffersink`.
   ## See `av_buffersink_set_frame_size <https://ffmpeg.org/doxygen/trunk/group__lavfi__buffersink.html#ga359d7d1e42c27ca14c07559d4e9adba7>`_.
   if not self.configured:
@@ -229,7 +229,7 @@ proc set_audio_frame_size(self: Graph; frame_size: auto) {.def.} =
   for sink in sinks:
     lib.av_buffersink_set_frame_size(cast[FilterContext](sink).raw, frame_size)
 
-proc push(self: Graph; frame: auto; at: cint = -1) {.def.} =
+proc push(self: Graph, frame: auto, at: cint = -1) {.def.} =
   ## Push a frame into the graph's buffer source(s).
   ##
   ## :param frame: An :class:`.AudioFrame` or :class:`.VideoFrame` to push into
@@ -257,7 +257,7 @@ proc push(self: Graph; frame: auto; at: cint = -1) {.def.} =
   for ctx in contexts:
     ctx.push(frame)
 
-proc vpush(self: Graph; frame: OrNone[VideoFrame]; at: cint = -1) {.def.} =
+proc vpush(self: Graph, frame: OrNone[VideoFrame], at: cint = -1) {.def.} =
   ## Like :meth:`push`, but only for :class:`.VideoFrame`.
   let contexts = self.getContextByType("buffer")
   if at >= 0:

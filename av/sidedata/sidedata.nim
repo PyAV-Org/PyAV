@@ -47,7 +47,7 @@ type Type {.pyclass.} = ref object of Enum
   THREE_D_REFERENCE_DISPLAYS = lib.AV_FRAME_DATA_3D_REFERENCE_DISPLAYS
   EXIF = lib.AV_FRAME_DATA_EXIF
 
-proc `_ missing _`(cls: typedesc[Type]; value: auto): PyObject {.classmethod.} =
+proc `_ missing _`(cls: typedesc[Type], value: auto): PyObject {.classmethod.} =
   ## Name types added by an FFmpeg newer than the one PyAV was written against.
   ##
   ## The members above only cover what the oldest supported FFmpeg defines,
@@ -61,7 +61,7 @@ proc `_ missing _`(cls: typedesc[Type]; value: auto): PyObject {.classmethod.} =
   member.`_ value _` = value
   cls.`_ value2member_map _`.setdefault(value, member)
 
-proc wrap_side_data*(frame: Frame; index: cint): SideData =
+proc wrap_side_data*(frame: Frame, index: cint): SideData =
   if frame.raw.side_data[index].`type` == lib.AV_FRAME_DATA_MOTION_VECTORS:
     MotionVectors(cinitBypassSentinel, frame, index)
   elif frame.raw.side_data[index].`type` == lib.AV_FRAME_DATA_VIDEO_ENC_PARAMS:
@@ -82,7 +82,7 @@ type SideData* = ref object of Buffer
     ## A copy of the frame's entry, with its own reference to the data:
     ## the frame frees its entries when it is unreferenced or made writable.
 
-proc `=cinit`(self: SideData; sentinel: auto; frame: Frame; index: cint) =
+proc `=cinit`(self: SideData, sentinel: auto, frame: Frame, index: cint) =
   if sentinel isnot cinitBypassSentinel:
     raise RuntimeError("cannot manually instantiate SideData")
 
@@ -118,7 +118,7 @@ type `_ SideDataContainer`* = ref object of RootObj
   byIndex*: PyListOf[SideData]
   byType*: PyDict
 
-proc `=init`(self: `_ SideDataContainer`; frame: Frame) =
+proc `=init`(self: `_ SideDataContainer`, frame: Frame) =
   self.frame = frame
   self.byIndex = []
   self.byType = {:}
@@ -138,7 +138,7 @@ iterator items(self: `_ SideDataContainer`): auto =
   for key in self.byType:
     yield key
 
-proc `[]`(self: `_ SideDataContainer`; key: auto): PyObject =
+proc `[]`(self: `_ SideDataContainer`, key: auto): PyObject =
   if isinstance(key, slice):
     # Typed as list[SideData], so slice through an untyped alias.
     let entries: PyObject = self.byIndex
@@ -150,14 +150,14 @@ proc `[]`(self: `_ SideDataContainer`; key: auto): PyObject =
 
 # Mapping's get() and __contains__ only catch KeyError, but an integer key
 # is a position and raises IndexError.
-proc contains(self: `_ SideDataContainer`; key: auto): bool =
+proc contains(self: `_ SideDataContainer`, key: auto): bool =
   try:
     discard self[key]
   except KeyError, IndexError:
     return false
   true
 
-proc get(self: `_ SideDataContainer`; key: auto; default: auto = nil): PyObject {.def.} =
+proc get(self: `_ SideDataContainer`, key: auto, default: auto = nil): PyObject {.def.} =
   try:
     return self[key]
   except KeyError, IndexError:

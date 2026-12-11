@@ -11,14 +11,14 @@ type Plane* {.noGcClear.} = ref object of Buffer
     ## still updates its export count.
   index*: cint
 
-proc `=cinit`(self: Plane; frame: Frame; index: cint) =
+proc `=cinit`(self: Plane, frame: Frame, index: cint) =
   self.frame = frame
   self.index = index
 
 proc `=repr`(self: Plane): PyStr =
   &"<av.{self.className} {self.buffer_size} bytes; buffer_ptr=0x{self.buffer_ptr:x}; at 0x{builtins.id(self):x}>"
 
-method bufExported(self: Plane; delta: cint) =
+method bufExported(self: Plane, delta: cint) =
   self.frame.exports += delta   # the frame's data must stay put meanwhile
 
 method bufPtr(self: Plane): pointer =

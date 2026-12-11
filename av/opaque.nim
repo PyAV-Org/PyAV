@@ -3,7 +3,7 @@ from libc/string import memcpy
 
 var opaque_container*: OpaqueContainer
 # type:ignore
-proc key_free(opaque: pointer; data: ptr uint8) {.cdecl, raises: [], nogil.} =
+proc key_free(opaque: pointer, data: ptr uint8) {.cdecl, raises: [], nogil.} =
   let name = cast[ptr cchar](data)
   acquireGil:
     # A dict's pop with a default, on an integer key, does not fail.
@@ -19,7 +19,7 @@ proc `=cinit`(self: OpaqueContainer) =
   self.objects = {:}
   self.nextKey = 0
 
-proc add*(self: OpaqueContainer; v: PyObject): ptr lib.AVBufferRef =
+proc add*(self: OpaqueContainer, v: PyObject): ptr lib.AVBufferRef =
   # A fresh key per buffer. Keying on id(v) instead would give the same key
   # to one object held by two frames, and freeing either would drop the
   # entry out from under the other. Threads (without a GIL) each take their
@@ -43,10 +43,10 @@ proc add*(self: OpaqueContainer; v: PyObject): ptr lib.AVBufferRef =
   # Register only once key_free() is in place to unregister it again.
   self.objects[key] = v
 
-proc get*(self: OpaqueContainer; name: ptr cchar): PyObject =
+proc get*(self: OpaqueContainer, name: ptr cchar): PyObject =
   self.objects.get(cast[ptr uint64](name)[0])
 
-proc pop(self: OpaqueContainer; name: ptr cchar): PyObject =
+proc pop(self: OpaqueContainer, name: ptr cchar): PyObject =
   self.objects.pop(cast[ptr uint64](name)[0], nil)
 
 opaque_container = OpaqueContainer()

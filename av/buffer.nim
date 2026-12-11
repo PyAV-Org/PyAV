@@ -11,7 +11,7 @@ type ByteSource* {.final.} = ref object of RootObj
   raw* {.exportc: "ptr".}: ptr cuchar
   length*: csize_t
 
-proc `=cinit`(self: ByteSource; owner: auto) =
+proc `=cinit`(self: ByteSource, owner: auto) =
   self.owner = owner
   var size: Py_ssize_t
   # Only immutable objects may be referenced without a buffer export; a
@@ -40,7 +40,7 @@ proc `=destroy`(self: ByteSource) =
   if self.has_view:
     PyBuffer_Release(addr self.view)
 
-proc bytesource*(obj: PyObject; allow_none: bool = false): OrNone[ByteSource] =
+proc bytesource*(obj: PyObject, allow_none: bool = false): OrNone[ByteSource] =
   if allow_none and obj == nil: nil
   elif obj of ByteSource: obj
   else: ByteSource(obj)
@@ -55,18 +55,18 @@ method bufPtr(self: Buffer): pointer {.raises: [].} = nil
 
 method bufWriteable(self: Buffer): bool {.raises: [].} = true
 
-method bufExported(self: Buffer; delta: cint) {.raises: [].} =
+method bufExported(self: Buffer, delta: cint) {.raises: [].} =
   ## A buffer view of it was made (+1) or released (-1).
   discard
 
-proc `=getbuffer`(self: Buffer; view: ptr Py_buffer; flags: cint) =
+proc `=getbuffer`(self: Buffer, view: ptr Py_buffer, flags: cint) =
   if (flags and PyBUF_WRITABLE) and not self.bufWriteable():
     raise ValueError("buffer is not writable")
 
   PyBuffer_FillInfo(view, self, self.bufPtr(), self.bufSize(), not self.bufWriteable(), flags)
   self.bufExported(1)
 
-proc `=releasebuffer`(self: Buffer; view: ptr Py_buffer) =
+proc `=releasebuffer`(self: Buffer, view: ptr Py_buffer) =
   self.bufExported(-1)
 
 proc buffer_size(self: Buffer): csize_t {.def, property.} =
@@ -76,7 +76,7 @@ proc buffer_ptr(self: Buffer): csize_t {.def, property.} =
   ## The memory address of the buffer.
   cast[csize_t](self.bufPtr())
 
-proc update(self: Buffer; input: auto) {.def.} =
+proc update(self: Buffer, input: auto) {.def.} =
   ## Replace the data in this object with the given buffer.
   ##
   ## Accepts anything that supports the `buffer protocol <https://docs.python.org/3/c-api/buffer.html>`_,

@@ -6,15 +6,15 @@ type AVChannel* = cint
 type AVChannelLayout* = object
   nb_channels*: cint
 
-proc av_channel_layout_default*(ch_layout: ptr AVChannelLayout; nb_channels: cint)
-proc av_channel_layout_from_string*(channel_layout: ptr AVChannelLayout; str: ptr Const[cchar]): cint
-proc av_channel_layout_describe*(channel_layout: ptr Const[AVChannelLayout]; buf: ptr cchar; buf_size: csize_t): cint
-proc av_channel_name*(buf: ptr cchar; buf_size: csize_t; channel_id: AVChannel): cint
-proc av_channel_description*(buf: ptr cchar; buf_size: csize_t; channel_id: AVChannel): cint
+proc av_channel_layout_default*(ch_layout: ptr AVChannelLayout, nb_channels: cint)
+proc av_channel_layout_from_string*(channel_layout: ptr AVChannelLayout, str: ptr Const[cchar]): cint
+proc av_channel_layout_describe*(channel_layout: ptr Const[AVChannelLayout], buf: ptr cchar, buf_size: csize_t): cint
+proc av_channel_name*(buf: ptr cchar, buf_size: csize_t, channel_id: AVChannel): cint
+proc av_channel_description*(buf: ptr cchar, buf_size: csize_t, channel_id: AVChannel): cint
 proc av_channel_layout_compare*(chl, chl1: ptr Const[AVChannelLayout]): cint
-proc av_channel_layout_channel_from_index*(channel_layout: ptr Const[AVChannelLayout]; idx: cuint): AVChannel
+proc av_channel_layout_channel_from_index*(channel_layout: ptr Const[AVChannelLayout], idx: cuint): AVChannel
 proc av_channel_layout_uninit*(channel_layout: ptr AVChannelLayout)
-proc av_channel_layout_copy*(dst: ptr AVChannelLayout; src: ptr Const[AVChannelLayout]): cint
+proc av_channel_layout_copy*(dst: ptr AVChannelLayout, src: ptr Const[AVChannelLayout]): cint
 
 {.pop.}
 {.push header: "libavcodec/avcodec.h", importc, nogil.}
@@ -22,7 +22,7 @@ proc av_channel_layout_copy*(dst: ptr AVChannelLayout; src: ptr Const[AVChannelL
 proc avcodec_version*(): cuint
 proc avcodec_configuration*(): ptr Const[cchar]
 proc avcodec_license*(): ptr Const[cchar]
-proc avcodec_find_best_pix_fmt_of_list*(pix_fmt_list: ptr Const[AVPixelFormat]; src_pix_fmt: AVPixelFormat; has_alpha: cint; loss_ptr: ptr cint): AVPixelFormat
+proc avcodec_find_best_pix_fmt_of_list*(pix_fmt_list: ptr Const[AVPixelFormat], src_pix_fmt: AVPixelFormat, has_alpha: cint, loss_ptr: ptr cint): AVPixelFormat
 var AV_INPUT_BUFFER_PADDING_SIZE*: csize_t
 var AV_NOPTS_VALUE*: int64
 
@@ -182,7 +182,7 @@ type AVCodecConfig* {.importc: "enum AVCodecConfig".} = enum
   AV_CODEC_CONFIG_SAMPLE_RATE
   AV_CODEC_CONFIG_SAMPLE_FORMAT
 
-proc avcodec_get_supported_config*(avctx: ptr Const[AVCodecContext]; codec: ptr Const[AVCodec]; config: AVCodecConfig; flags: cuint; out_configs: ptr ptr Const[void]; out_num_configs: ptr cint): cint
+proc avcodec_get_supported_config*(avctx: ptr Const[AVCodecContext], codec: ptr Const[AVCodec], config: AVCodecConfig, flags: cuint, out_configs: ptr ptr Const[void], out_num_configs: ptr cint): cint
 
 type AVProfile* {.importc: "struct AVProfile".} = object
   profile*: cint
@@ -209,7 +209,7 @@ type AVCodecHWConfig* {.importc: "struct AVCodecHWConfig".} = object
   methods*: cint
   device_type*: AVHWDeviceType
 
-proc avcodec_get_hw_config*(codec: ptr Const[AVCodec]; index: cint): ptr Const[AVCodecHWConfig]
+proc avcodec_get_hw_config*(codec: ptr Const[AVCodec], index: cint): ptr Const[AVCodecHWConfig]
 
 type AVHWAccel* {.importc: "struct AVHWAccel", incompleteStruct.} = object
 
@@ -245,7 +245,7 @@ type AVCodecContext* {.importc: "struct AVCodecContext".} = object
   chroma_sample_location*: AVChromaLocation
   field_order*: AVFieldOrder
   has_b_frames*: cint
-  get_format*: proc (s: ptr AVCodecContext; fmt: ptr Const[AVPixelFormat]): AVPixelFormat {.cdecl, raises: [].}
+  get_format*: proc (s: ptr AVCodecContext, fmt: ptr Const[AVPixelFormat]): AVPixelFormat {.cdecl, raises: [].}
   max_b_frames*: cint
   mb_decision*: cint
   gop_size*: cint
@@ -297,7 +297,7 @@ proc av_codec_iterate*(opaque: ptr pointer): ptr Const[AVCodec]
 proc avcodec_descriptor_get*(id: AVCodecID): ptr Const[AVCodecDescriptor]
 proc avcodec_descriptor_get_by_name*(name: ptr Const[cchar]): ptr Const[AVCodecDescriptor]
 proc avcodec_get_name*(id: AVCodecID): ptr Const[cchar]
-proc avcodec_open2*(ctx: ptr AVCodecContext; codec: ptr Const[AVCodec]; options: ptr ptr AVDictionary): cint
+proc avcodec_open2*(ctx: ptr AVCodecContext, codec: ptr Const[AVCodec], options: ptr ptr AVDictionary): cint
 proc avcodec_is_open*(ctx: ptr AVCodecContext): cint
 
 type AVPacketSideDataType* {.importc: "enum AVPacketSideDataType".} = enum
@@ -390,20 +390,20 @@ type AVFrame* {.importc: "struct AVFrame".} = object
 
 proc av_frame_alloc*(): ptr AVFrame
 proc av_frame_free*(arg0: ptr ptr AVFrame)
-proc av_frame_ref*(dst: ptr AVFrame; src: ptr Const[AVFrame]): cint
+proc av_frame_ref*(dst: ptr AVFrame, src: ptr Const[AVFrame]): cint
 proc av_frame_unref*(frame: ptr AVFrame)
-proc av_frame_get_buffer*(frame: ptr AVFrame; align: cint): cint
+proc av_frame_get_buffer*(frame: ptr AVFrame, align: cint): cint
 proc av_frame_make_writable*(frame: ptr AVFrame): cint
 proc av_frame_is_writable*(frame: ptr AVFrame): cint
-proc av_frame_copy_props*(dst: ptr AVFrame; src: ptr Const[AVFrame]): cint
-proc av_frame_apply_cropping*(frame: ptr AVFrame; flags: cint): cint
-proc av_frame_get_plane_buffer*(frame: ptr Const[AVFrame]; plane: cint): ptr AVBufferRef
+proc av_frame_copy_props*(dst: ptr AVFrame, src: ptr Const[AVFrame]): cint
+proc av_frame_apply_cropping*(frame: ptr AVFrame, flags: cint): cint
+proc av_frame_get_plane_buffer*(frame: ptr Const[AVFrame], plane: cint): ptr AVBufferRef
 
 {.pop.}
 {.push header: "libavutil/hwcontext.h", importc, nogil.}
 
-proc av_hwframe_transfer_data*(dst: ptr AVFrame; src: ptr Const[AVFrame]; flags: cint): cint
-proc av_hwframe_get_buffer*(hwframe_ctx: ptr AVBufferRef; frame: ptr AVFrame; flags: cint): cint
+proc av_hwframe_transfer_data*(dst: ptr AVFrame, src: ptr Const[AVFrame], flags: cint): cint
+proc av_hwframe_get_buffer*(hwframe_ctx: ptr AVBufferRef, frame: ptr AVFrame, flags: cint): cint
 
 {.pop.}
 {.push header: "libavcodec/avcodec.h", importc, nogil.}
@@ -424,15 +424,15 @@ type AVPacket* {.importc: "struct AVPacket".} = object
   opaque_ref*: ptr AVBufferRef
   time_base*: AVRational
 
-proc avcodec_fill_audio_frame*(frame: ptr AVFrame; nb_channels: cint; sample_fmt: AVSampleFormat; buf: ptr Const[uint8]; buf_size, align: cint): cint
+proc avcodec_fill_audio_frame*(frame: ptr AVFrame, nb_channels: cint, sample_fmt: AVSampleFormat, buf: ptr Const[uint8], buf_size, align: cint): cint
 proc av_packet_alloc*(): ptr AVPacket
 proc av_packet_free*(arg0: ptr ptr AVPacket)
-proc av_new_packet*(arg0: ptr AVPacket; arg1: cint): cint
-proc av_packet_ref*(dst: ptr AVPacket; src: ptr Const[AVPacket]): cint
-proc av_packet_copy_props*(dst: ptr AVPacket; src: ptr Const[AVPacket]): cint
+proc av_new_packet*(arg0: ptr AVPacket, arg1: cint): cint
+proc av_packet_ref*(dst: ptr AVPacket, src: ptr Const[AVPacket]): cint
+proc av_packet_copy_props*(dst: ptr AVPacket, src: ptr Const[AVPacket]): cint
 proc av_packet_unref*(pkt: ptr AVPacket)
 proc av_packet_move_ref*(dst, src: ptr AVPacket)
-proc av_packet_rescale_ts*(pkt: ptr AVPacket; src_tb, dst_tb: AVRational)
+proc av_packet_rescale_ts*(pkt: ptr AVPacket, src_tb, dst_tb: AVRational)
 
 type AVSubtitleType* {.importc: "enum AVSubtitleType".} = enum
   SUBTITLE_NONE
@@ -461,14 +461,14 @@ type AVSubtitle* {.importc: "struct AVSubtitle".} = object
   rects*: ptr ptr AVSubtitleRect
   pts*: int64
 
-proc avcodec_decode_subtitle2*(ctx: ptr AVCodecContext; sub: ptr AVSubtitle; done: ptr cint; pkt: ptr Const[AVPacket]): cint
-proc avcodec_encode_subtitle*(avctx: ptr AVCodecContext; buf: ptr uint8; buf_size: cint; sub: ptr Const[AVSubtitle]): cint
+proc avcodec_decode_subtitle2*(ctx: ptr AVCodecContext, sub: ptr AVSubtitle, done: ptr cint, pkt: ptr Const[AVPacket]): cint
+proc avcodec_encode_subtitle*(avctx: ptr AVCodecContext, buf: ptr uint8, buf_size: cint, sub: ptr Const[AVSubtitle]): cint
 proc avsubtitle_free*(arg0: ptr AVSubtitle)
 proc avcodec_flush_buffers*(ctx: ptr AVCodecContext)
-proc avcodec_send_packet*(avctx: ptr AVCodecContext; packet: ptr Const[AVPacket]): cint
-proc avcodec_receive_frame*(avctx: ptr AVCodecContext; frame: ptr AVFrame): cint
-proc avcodec_send_frame*(avctx: ptr AVCodecContext; frame: ptr Const[AVFrame]): cint
-proc avcodec_receive_packet*(avctx: ptr AVCodecContext; avpkt: ptr AVPacket): cint
+proc avcodec_send_packet*(avctx: ptr AVCodecContext, packet: ptr Const[AVPacket]): cint
+proc avcodec_receive_frame*(avctx: ptr AVCodecContext, frame: ptr AVFrame): cint
+proc avcodec_send_frame*(avctx: ptr AVCodecContext, frame: ptr Const[AVFrame]): cint
+proc avcodec_receive_packet*(avctx: ptr AVCodecContext, avpkt: ptr AVPacket): cint
 
 type AVCodecParserContext* {.importc: "struct AVCodecParserContext".} = object
   pts*: int64
@@ -479,7 +479,7 @@ type AVCodecParserContext* {.importc: "struct AVCodecParserContext".} = object
   key_frame*: cint
 
 proc av_parser_init*(codec_id: AVCodecID): ptr AVCodecParserContext
-proc av_parser_parse2*(s: ptr AVCodecParserContext; avctx: ptr AVCodecContext; poutbuf: ptr ptr uint8; poutbuf_size: ptr cint; buf: ptr Const[uint8]; buf_size: cint; pts, dts, pos: int64): cint
+proc av_parser_parse2*(s: ptr AVCodecParserContext, avctx: ptr AVCodecContext, poutbuf: ptr ptr uint8, poutbuf_size: ptr cint, buf: ptr Const[uint8], buf_size: cint, pts, dts, pos: int64): cint
 proc av_parser_close*(s: ptr AVCodecParserContext)
 
 type AVCodecParameters* {.importc: "struct AVCodecParameters".} = object
@@ -495,9 +495,9 @@ type AVCodecParameters* {.importc: "struct AVCodecParameters".} = object
   coded_side_data*: ptr AVPacketSideData
   nb_coded_side_data*: cint
 
-proc avcodec_parameters_copy*(dst: ptr AVCodecParameters; src: ptr Const[AVCodecParameters]): cint
-proc avcodec_parameters_from_context*(par: ptr AVCodecParameters; codec: ptr Const[AVCodecContext]): cint
-proc avcodec_parameters_to_context*(codec: ptr AVCodecContext; par: ptr Const[AVCodecParameters]): cint
+proc avcodec_parameters_copy*(dst: ptr AVCodecParameters, src: ptr Const[AVCodecParameters]): cint
+proc avcodec_parameters_from_context*(par: ptr AVCodecParameters, codec: ptr Const[AVCodecContext]): cint
+proc avcodec_parameters_to_context*(codec: ptr AVCodecContext, par: ptr Const[AVCodecParameters]): cint
 
 {.pop.}
 {.push header: "libavcodec/bsf.h", importc, nogil.}
@@ -511,21 +511,21 @@ type AVBSFContext* {.importc: "struct AVBSFContext".} = object
   par_out*: ptr AVCodecParameters
   time_base_in*: AVRational
 
-proc av_bsf_list_parse_str*(str: ptr Const[cchar]; bsf: ptr ptr AVBSFContext): cint
+proc av_bsf_list_parse_str*(str: ptr Const[cchar], bsf: ptr ptr AVBSFContext): cint
 proc av_bsf_init*(ctx: ptr AVBSFContext): cint
 proc av_bsf_free*(ctx: ptr ptr AVBSFContext)
 proc av_bsf_iterate*(opaque: ptr pointer): ptr Const[AVBitStreamFilter]
-proc av_bsf_send_packet*(ctx: ptr AVBSFContext; pkt: ptr AVPacket): cint
-proc av_bsf_receive_packet*(ctx: ptr AVBSFContext; pkt: ptr AVPacket): cint
+proc av_bsf_send_packet*(ctx: ptr AVBSFContext, pkt: ptr AVPacket): cint
+proc av_bsf_receive_packet*(ctx: ptr AVBSFContext, pkt: ptr AVPacket): cint
 proc av_bsf_flush*(ctx: ptr AVBSFContext)
 
 {.pop.}
 {.push header: "libavcodec/packet.h", importc, nogil.}
 
-proc av_packet_side_data_get*(sd: ptr Const[AVPacketSideData]; nb_sd: cint; `type`: AVPacketSideDataType): ptr Const[AVPacketSideData]
-proc av_packet_side_data_new*(psd: ptr ptr AVPacketSideData; pnb_sd: ptr cint; `type`: AVPacketSideDataType; size: csize_t; flags: cint): ptr AVPacketSideData
-proc av_packet_get_side_data*(pkt: ptr Const[AVPacket]; `type`: AVPacketSideDataType; size: ptr csize_t): ptr uint8
-proc av_packet_add_side_data*(pkt: ptr AVPacket; `type`: AVPacketSideDataType; data: ptr uint8; size: csize_t): cint
+proc av_packet_side_data_get*(sd: ptr Const[AVPacketSideData], nb_sd: cint, `type`: AVPacketSideDataType): ptr Const[AVPacketSideData]
+proc av_packet_side_data_new*(psd: ptr ptr AVPacketSideData, pnb_sd: ptr cint, `type`: AVPacketSideDataType, size: csize_t, flags: cint): ptr AVPacketSideData
+proc av_packet_get_side_data*(pkt: ptr Const[AVPacket], `type`: AVPacketSideDataType, size: ptr csize_t): ptr uint8
+proc av_packet_add_side_data*(pkt: ptr AVPacket, `type`: AVPacketSideDataType, data: ptr uint8, size: csize_t): cint
 proc av_packet_side_data_name*(`type`: AVPacketSideDataType): ptr Const[cchar]
 
 {.pop.}

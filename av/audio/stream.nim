@@ -21,7 +21,7 @@ proc `=repr`(self: AudioStream): PyStr =
   let form = (if cc.format: cc.format.name else: nil)
   &"<av.AudioStream #{self.index} {self.name} at {self.rate}Hz, {cc.layout.name}, {form} at 0x{builtins.id(self):x}>"
 
-proc `=getattr`(self: AudioStream; name: auto): PyObject {.def.} =
+proc `=getattr`(self: AudioStream, name: auto): PyObject {.def.} =
   if self.cctx == nil:
     raise AttributeError(&"'{builtins.type(self).`=name`}' object has no attribute '{name}'")
 
@@ -40,7 +40,7 @@ proc format(self: AudioStream): PyObject {.def, property.} =
 
   self.cctx.format
 
-proc `format=`(self: AudioStream; value: auto) {.def.} =
+proc `format=`(self: AudioStream, value: auto) {.def.} =
   warnPassthrough("format")
   if self.cctx != nil:
     self.cctx.format = value
@@ -58,12 +58,12 @@ proc layout(self: AudioStream): PyObject {.def, property.} =
 
   self.cctx.layout
 
-proc `layout=`(self: AudioStream; value: auto) {.def.} =
+proc `layout=`(self: AudioStream, value: auto) {.def.} =
   warnPassthrough("layout")
   if self.cctx != nil:
     self.cctx.layout = value
 
-method encode(self: AudioStream; frame: OrNone[AudioFrame] = nil): PyListOf[Packet] {.cpdef.} =
+method encode(self: AudioStream, frame: OrNone[AudioFrame] = nil): PyListOf[Packet] {.cpdef.} =
   ## Encode an :class:`.AudioFrame` and return a list of :class:`.Packet`.
   ##
   ## After the last frame, call :meth:`drain` (or pass ``None``) for the
@@ -88,7 +88,7 @@ proc drain(self: AudioStream): PyListOf[Packet] {.def.} =
   ## :rtype: list[Packet]
   self.encode(nil)
 
-iterator encode_lazy(self: AudioStream; frame: OrNone[AudioFrame] = nil): Packet {.def.} =
+iterator encode_lazy(self: AudioStream, frame: OrNone[AudioFrame] = nil): Packet {.def.} =
   ## Encode an :class:`.AudioFrame` and yield each :class:`.Packet` as it is produced.
   ##
   ## .. seealso:: This is mostly a passthrough to :meth:`.CodecContext.encode_lazy`.
@@ -99,7 +99,7 @@ iterator encode_lazy(self: AudioStream; frame: OrNone[AudioFrame] = nil): Packet
     packet.itsStream = self
     yield packet
 
-method decode(self: AudioStream; packet: OrNone[Packet] = nil): PyList {.cpdef.} =
+method decode(self: AudioStream, packet: OrNone[Packet] = nil): PyList {.cpdef.} =
   ## Decode a :class:`.Packet` and return a list of :class:`.AudioFrame`.
   ##
   ## :rtype: list[AudioFrame]

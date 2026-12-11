@@ -32,7 +32,7 @@ type AudioResampler* {.final.} = ref object of RootObj
   threads* {.readonly.}: cint
   is_passthrough* {.readonly.}: bool
 
-proc `=cinit`(self: AudioResampler; format, layout, rate, frame_size, options, threads: auto = nil) =
+proc `=cinit`(self: AudioResampler, format, layout, rate, frame_size, options, threads: auto = nil) =
   if format != nil:
     self.format = (if format of AudioFormat: format else: AudioFormat(format))
   if layout != nil:
@@ -43,7 +43,7 @@ proc `=cinit`(self: AudioResampler; format, layout, rate, frame_size, options, t
   self.threads = (if threads: PyInt(threads) else: 0)
   self.graph = nil
 
-method resample(self: AudioResampler; frame: OrNone[AudioFrame]): PyListOf[AudioFrame] {.cpdef.} =
+method resample(self: AudioResampler, frame: OrNone[AudioFrame]): PyListOf[AudioFrame] {.cpdef.} =
   ## resample(frame)
   ##
   ## Convert the ``sample_rate``, ``channel_layout`` and/or ``format`` of

@@ -4,7 +4,7 @@ export Plane
 
 type AudioPlane* {.final.} = ref object of Plane
 
-proc `=cinit`(self: AudioPlane; frame: AudioFrame; index: cint) =
+proc `=cinit`(self: AudioPlane, frame: AudioFrame, index: cint) =
   let nbPlanes = frame.countPlanes()
   if index < 0 or index >= nbPlanes:
     raise ValueError(&"plane index {index} out of range for {nbPlanes} planes")
