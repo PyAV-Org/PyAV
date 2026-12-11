@@ -4,10 +4,10 @@ export Packet, Stream
 
 type SubtitleStream* {.final.} = ref object of Stream
 
-proc `=getattr`(self: SubtitleStream; name: auto): PyObject {.def.} =
+proc `=getattr`(self: SubtitleStream, name: auto): PyObject {.def.} =
   getattr(self.cctx, name)
 
-method decode(self: SubtitleStream; packet: OrNone[Packet] = nil): PyList {.cpdef.} =
+method decode(self: SubtitleStream, packet: OrNone[Packet] = nil): PyList {.cpdef.} =
   ## Decode a :class:`.Packet` and returns a subtitle object.
   ##
   ## :rtype: list[AssSubtitle] | list[BitmapSubtitle]

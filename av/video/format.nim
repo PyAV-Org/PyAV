@@ -1,7 +1,7 @@
 import libav as lib
 
 var cinitBypassSentinel: PyObject = PyObject()
-proc get_video_format*(c_format: lib.AVPixelFormat; width, height: cuint): OrNone[VideoFormat] =
+proc get_video_format*(c_format: lib.AVPixelFormat, width, height: cuint): OrNone[VideoFormat] =
   if c_format == lib.AV_PIX_FMT_NONE:
     return nil
   result = VideoFormat.`=new`(VideoFormat, cinitBypassSentinel)
@@ -22,7 +22,7 @@ type VideoFormat* {.final.} = ref object of RootObj
   width* {.readonly.}: cuint
   height* {.readonly.}: cuint
 
-proc `=cinit`(self: VideoFormat; name: auto; width, height: auto = 0) =
+proc `=cinit`(self: VideoFormat, name: auto, width, height: auto = 0) =
   if name is cinitBypassSentinel:
     return
   if name of VideoFormat:
@@ -31,7 +31,7 @@ proc `=cinit`(self: VideoFormat; name: auto; width, height: auto = 0) =
     return
   self.setup(get_pix_fmt(name), width, height)
 
-proc setup(self: VideoFormat; pix_fmt: lib.AVPixelFormat; width, height: cuint) {.raises: [].} =
+proc setup(self: VideoFormat, pix_fmt: lib.AVPixelFormat, width, height: cuint) {.raises: [].} =
   self.pix_fmt = pix_fmt
   self.raw = lib.av_pix_fmt_desc_get(pix_fmt)
   self.width = width
@@ -83,7 +83,7 @@ proc is_bayer(self: VideoFormat): PyBool {.def, property.} =
   ## The pixel format contains Bayer data.
   PyBool(self.raw.flags and lib.AV_PIX_FMT_FLAG_BAYER)
 
-method chroma_width(self: VideoFormat; luma_width: cint = 0): cint {.cpdef.} =
+method chroma_width(self: VideoFormat, luma_width: cint = 0): cint {.cpdef.} =
   ## chroma_width(luma_width=0)
   ##
   ## Width of a chroma plane relative to a luma plane.
@@ -92,7 +92,7 @@ method chroma_width(self: VideoFormat; luma_width: cint = 0): cint {.cpdef.} =
   var luma_width = pyOr(luma_width, self.width)
   if luma_width: -(-luma_width shr self.raw.log2_chroma_w) else: 0
 
-method chroma_height(self: VideoFormat; luma_height: cint = 0): cint {.cpdef.} =
+method chroma_height(self: VideoFormat, luma_height: cint = 0): cint {.cpdef.} =
   ## chroma_height(luma_height=0)
   ##
   ## Height of a chroma plane relative to a luma plane.
@@ -106,7 +106,7 @@ type VideoFormatComponent* {.final.} = ref object of RootObj
   index* {.readonly.}: cuint
   raw {.exportc: "ptr".}: ptr Const[lib.AVComponentDescriptor]
 
-proc `=cinit`(self: VideoFormatComponent; format: VideoFormat; index: cuint) =
+proc `=cinit`(self: VideoFormatComponent, format: VideoFormat, index: cuint) =
   if index >= format.raw.nb_components:
     raise ValueError(&"component index {index} out of range for {format!r}, which has {format.raw.nb_components}")
 

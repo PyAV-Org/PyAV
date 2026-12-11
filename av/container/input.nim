@@ -13,7 +13,7 @@ from py/av/stream import Discard
 export Container, Stream
 
 var cinitBypassSentinel: PyObject = PyObject()
-proc supportsDeviceType(codec: ptr Const[lib.AVCodec]; device_type: cint): bool {.raises: [].} =
+proc supportsDeviceType(codec: ptr Const[lib.AVCodec], device_type: cint): bool {.raises: [].} =
   var config: ptr Const[lib.AVCodecHWConfig]
   var i: cint = 0
   while true:
@@ -24,7 +24,7 @@ proc supportsDeviceType(codec: ptr Const[lib.AVCodec]; device_type: cint): bool 
       return true
     i += 1
 
-proc findDecoder(codec_id: lib.AVCodecID; hwaccel: OrNone[HWAccel]): ptr Const[lib.AVCodec] {.raises: [].} =
+proc findDecoder(codec_id: lib.AVCodecID, hwaccel: OrNone[HWAccel]): ptr Const[lib.AVCodec] {.raises: [].} =
   # avcodec_find_decoder() returns the first decoder registered for the codec,
   # which is not always one that can use the requested device: for AV1 it is
   # libdav1d when FFmpeg is built with it, while the hwaccels belong to the
@@ -62,7 +62,7 @@ proc close_input(selfArg: InputContainer): cint =
 
 type InputContainer* {.final.} = ref object of Container
 
-proc `=cinit`(self: InputContainer; args: varargs[PyObject]; kwargs: PyKwargs) =
+proc `=cinit`(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs) =
   var py_codec_context: CodecContext
   var stream: ptr lib.AVStream
   var codec: ptr Const[lib.AVCodec]
@@ -214,7 +214,7 @@ proc close(self: InputContainer) {.def.} =
   if res < 0:
     self.err_check(res)
 
-iterator demux(self: InputContainer; args: varargs[PyObject]; kwargs: PyKwargs): auto {.def.} =
+iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs): auto {.def.} =
   ## demux(streams=None, video=None, audio=None, subtitles=None, data=None)
   ##
   ## Yields a series of :class:`.Packet` from the given set of :class:`.Stream`::
@@ -308,7 +308,7 @@ iterator demux(self: InputContainer; args: varargs[PyObject]; kwargs: PyKwargs):
     if readPacket != nil:
       lib.av_packet_free(addr readPacket)
 
-iterator decode(self: InputContainer; args: varargs[PyObject]; kwargs: PyKwargs): auto {.def.} =
+iterator decode(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs): auto {.def.} =
   ## decode(streams=None, video=None, audio=None, subtitles=None, data=None)
   ##
   ## Yields a series of :class:`.Frame`, or subtitles for subtitle streams,
@@ -323,7 +323,7 @@ iterator decode(self: InputContainer; args: varargs[PyObject]; kwargs: PyKwargs)
   for packet in self.demux(*args, **kwargs):
     yieldFrom packet.decode()
 
-proc seek(self: InputContainer; offset: auto; _: KwOnly; backward: bool = true; any_frame: bool = false; stream: OrNone[Stream] = nil; unsupported_frame_offset, unsupported_byte_offset: bool = false) {.def.} =
+proc seek(self: InputContainer, offset: auto, _: KwOnly, backward: bool = true, any_frame: bool = false, stream: OrNone[Stream] = nil, unsupported_frame_offset, unsupported_byte_offset: bool = false) {.def.} =
   ## seek(offset, *, backward=True, any_frame=False, stream=None)
   ##
   ## Seek to a (key)frame nearest to the given timestamp.
@@ -384,7 +384,7 @@ proc flush_buffers(self: InputContainer) =
     if codec_context != nil:
       codec_context.flush_buffers()
 
-proc wrap_program*(container: InputContainer; index: cint): Program =
+proc wrap_program*(container: InputContainer, index: cint): Program =
   result = Program(cinitBypassSentinel)
   result.container = container
   result.index = index
@@ -399,7 +399,7 @@ type Program* {.final.} = ref object of RootObj
   container: InputContainer
   index* {.readonly.}: cint
 
-proc `=cinit`(self: Program; sentinel: auto) =
+proc `=cinit`(self: Program, sentinel: auto) =
   if sentinel isnot cinitBypassSentinel:
     raise RuntimeError("cannot manually instantiate Program")
 
@@ -462,5 +462,5 @@ proc `discard`(self: Program): Discard {.def, property.} =
   ## :type: Discard
   Discard(self.programPtr().`discard`)
 
-proc `discard=`(self: Program; value: auto) {.def.} =
+proc `discard=`(self: Program, value: auto) {.def.} =
   self.programPtr().`discard` = Discard(value).value

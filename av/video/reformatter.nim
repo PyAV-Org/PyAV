@@ -43,7 +43,7 @@ var SWS_CS_BT2020*: cint
 proc sws_alloc_context*(): ptr SwsContext
 proc sws_free_context*(ctx: ptr ptr SwsContext)
 proc sws_is_noop*(dst, src: ptr Const[lib.AVFrame]): cint
-proc sws_scale_frame*(c: ptr SwsContext; dst: ptr lib.AVFrame; src: ptr Const[lib.AVFrame]): cint
+proc sws_scale_frame*(c: ptr SwsContext, dst: ptr lib.AVFrame, src: ptr Const[lib.AVFrame]): cint
 
 {.pop.}
 
@@ -147,7 +147,7 @@ type ChromaLocation {.pyclass.} = ref object of IntEnum
   BOTTOMLEFT {.annotation: "Bottom left".} = lib.AVCHROMA_LOC_BOTTOMLEFT
   BOTTOM {.annotation: "Bottom".} = lib.AVCHROMA_LOC_BOTTOM
 
-proc resolveEnumValue(value, enum_class: PyObject; default: cint): cint {.inline.} =
+proc resolveEnumValue(value, enum_class: PyObject, default: cint): cint {.inline.} =
   # Helper function to resolve enum values from different input types.
   if value == nil:
     return default
@@ -159,13 +159,13 @@ proc resolveEnumValue(value, enum_class: PyObject; default: cint): cint {.inline
     return enum_class[value].value
   raise ValueError(&"Cannot convert {value} to {enum_class.`=name`}")
 
-proc resolveFormat(format: PyObject; default: lib.AVPixelFormat): lib.AVPixelFormat {.inline.} =
+proc resolveFormat(format: PyObject, default: lib.AVPixelFormat): lib.AVPixelFormat {.inline.} =
   if format == nil:
     return default
   if format of VideoFormat: cast[VideoFormat](format).pix_fmt
   else: get_pix_fmt(format)
 
-proc setFrameColorspace(frame: ptr lib.AVFrame; colorspace, color_range: cint) {.raises: [].} =
+proc setFrameColorspace(frame: ptr lib.AVFrame, colorspace, color_range: cint) {.raises: [].} =
   ## Set AVFrame colorspace/range from SWS_CS_* and AVColorRange values.
   ##
   ## A colorspace of -1 leaves the frame's colorspace unchanged.
@@ -197,7 +197,7 @@ proc `=destroy`(self: VideoReformatter) =
   releaseGil:
     sws_free_context(addr self.raw)
 
-proc reformat(self: VideoReformatter; frame: VideoFrame; width, height, format, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: auto = nil): VideoFrame {.def.} =
+proc reformat(self: VideoReformatter, frame: VideoFrame, width, height, format, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: auto = nil): VideoFrame {.def.} =
   ## Create a new :class:`VideoFrame` with the given width/height/format/colorspace.
   ##
   ## Returns the same frame untouched if nothing needs to be done to it.
@@ -246,7 +246,7 @@ proc reformat(self: VideoReformatter; frame: VideoFrame; width, height, format, 
   let cHeight: cint = (if height != nil: height else: frame.raw.height)
   self.reformatFrame(frame, cWidth, cHeight, c_dst_format, c_src_colorspace, c_dst_colorspace, c_interpolation, c_src_color_range, c_dst_color_range, c_dst_color_trc, c_dst_color_primaries, cThreads)
 
-proc reformatFrame(self: VideoReformatter; frame: VideoFrame; width, height: cint; dst_format: lib.AVPixelFormat; src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: cint): VideoFrame =
+proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cint, dst_format: lib.AVPixelFormat, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: cint): VideoFrame =
   var frame = frame
   var res: cint
   if frame.raw.hw_frames_ctx != nil:

@@ -51,7 +51,7 @@ proc PyErr_Display*(arg0, arg1, arg2: PyObject)
 {.pop.}
 {.push header: "stdio.h", importc, nogil.}
 
-proc vsnprintf*(output: ptr cchar; n: cint; format: ptr Const[cchar]; args: lib.va_list): cint
+proc vsnprintf*(output: ptr cchar, n: cint, format: ptr Const[cchar], args: lib.va_list): cint
 
 {.pop.}
 
@@ -175,7 +175,7 @@ type Capture {.final.} = ref object of RootObj
   logs {.readonly.}: PyList
   captures: PyList
 
-proc `=init`(self: Capture; local: bool = true) =
+proc `=init`(self: Capture, local: bool = true) =
   self.logs = []
   if local:
     self.captures = thread_captures.setdefault(get_ident(), [])
@@ -186,7 +186,7 @@ proc `=enter`(self: Capture): PyList {.def.} =
   self.captures.append(self.logs)
   self.logs
 
-proc `=exit`(self: Capture; `type _`, value, traceback: auto) {.def.} =
+proc `=exit`(self: Capture, `type _`, value, traceback: auto) {.def.} =
   self.captures.pop()
 
 let log_context = cython.struct(`class _` = cython.pointer[lib.AVClass], name = ptr cchar)
@@ -197,7 +197,7 @@ proc log_context_name(raw: pointer): ptr cchar {.nogil, raises: [].} =
 
 var log_class: lib.AVClass
 log_class.item_name = cast[item_name_func](log_context_name)
-proc log(level: cint; name, message: PyStr) {.cpdef.} =
+proc log(level: cint, name, message: PyStr) {.cpdef.} =
   ## Send a log through the library logging system.
   ##
   ## This is mostly for testing.
@@ -212,7 +212,7 @@ proc log(level: cint; name, message: PyStr) {.cpdef.} =
   finally:
     free(obj)
 
-proc log_callback_gil(level: cint; c_name: ptr Const[cchar]; c_message: ptr cchar) =
+proc log_callback_gil(level: cint, c_name: ptr Const[cchar], c_message: ptr cchar) =
   global error_count
   global skip_count
   global last_log
@@ -261,7 +261,7 @@ proc log_callback_emit(log: auto) =
   let logger = logging.getLogger(logger_name)
   logger.log(py_level, message.strip())
 
-proc log_callback(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib.va_list) {.cdecl, nogil, raises: [].} =
+proc log_callback(raw: pointer, level: cint, format: ptr Const[cchar], args: lib.va_list) {.cdecl, nogil, raises: [].} =
   let inited: bool = Py_IsInitialized()
   if not inited:
     return
@@ -286,7 +286,7 @@ proc log_callback(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib
         let (exc, `type _`, tb) = sys.exc_info()
         PyErr_Display(exc, `type _`, tb)
 
-proc nolog_callback(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib.va_list) {.cdecl, nogil, raises: [].} =
+proc nolog_callback(raw: pointer, level: cint, format: ptr Const[cchar], args: lib.va_list) {.cdecl, nogil, raises: [].} =
   discard
 
 lib.av_log_set_callback(nolog_callback)

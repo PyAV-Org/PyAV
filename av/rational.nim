@@ -40,7 +40,7 @@ type AVRational* {.final.} = ref object of RootObj
   num* {.readonly.}: cint
   den* {.readonly.}: cint
 
-proc `=init`(self: AVRational; num: auto = 0; den: auto = 1) =
+proc `=init`(self: AVRational, num: auto = 0, den: auto = 1) =
   var (top, bottom) = (num, den)
   if builtins.type(num) isnot PyInt or builtins.type(den) isnot PyInt:
     if not isinstance(den, Integral):
@@ -106,7 +106,7 @@ proc `=hash`(self: AVRational): PyObject =
 proc `=reduce`(self: AVRational): PyTuple =
   (AVRational, (self.num, self.den))
 
-proc `=eq`(self: AVRational; other: PyObject): PyObject =
+proc `=eq`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
     let o: AVRational = other
     return self.num == o.num and self.den == o.den
@@ -160,27 +160,27 @@ proc `=truediv`(self: AVRational, other: PyObject): PyObject =
   else:
     Fraction(self.num, self.den).`=truediv`(other)
 
-proc `=rtruediv`(self: AVRational; other: auto): PyObject =
+proc `=rtruediv`(self: AVRational, other: PyObject): PyObject =
   Fraction(self.num, self.den).`=rtruediv`(other)
 
-proc `=add`(self: AVRational; other: auto): PyObject =
+proc `=add`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
     let o: AVRational = other
     from_avrational(lib.av_add_q(self.q(), o.q()))
   else:
     Fraction(self.num, self.den).`=add`(other)
 
-proc `=radd`(self: AVRational; other: auto): PyObject =
+proc `=radd`(self: AVRational, other: PyObject): PyObject =
   Fraction(self.num, self.den).`=radd`(other)
 
-proc `=sub`(self: AVRational; other: auto): PyObject =
+proc `=sub`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
     let o: AVRational = other
     from_avrational(lib.av_sub_q(self.q(), o.q()))
   else:
     Fraction(self.num, self.den).`=sub`(other)
 
-proc `=rsub`(self: AVRational; other: auto): PyObject =
+proc `=rsub`(self: AVRational, other: PyObject): PyObject =
   Fraction(self.num, self.den).`=rsub`(other)
 
 proc orderClass(v: PyObject): OrderClass =

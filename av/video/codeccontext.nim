@@ -15,7 +15,7 @@ type AVCodecPrivateData* = object
   hardware_pix_fmt*: lib.AVPixelFormat
   allow_software_fallback*: bool
 
-proc getHwFormat(ctx: ptr lib.AVCodecContext; pix_fmts: ptr Const[lib.AVPixelFormat]): lib.AVPixelFormat {.nogil, raises: [].} =
+proc getHwFormat(ctx: ptr lib.AVCodecContext, pix_fmts: ptr Const[lib.AVPixelFormat]): lib.AVPixelFormat {.nogil, raises: [].} =
   # In the case where we requested accelerated decoding, the decoder first calls this function
   # with a list that includes both the hardware format and software formats.
   # First we try to pick the hardware format if it's in the list.
@@ -34,7 +34,7 @@ type VideoCodecContext* {.final.} = ref object of CodecContext
   privateData: AVCodecPrivateData
   reformatter* {.readonly.}: VideoReformatter
 
-method setup(self: VideoCodecContext; raw: ptr lib.AVCodecContext; codec: ptr Const[lib.AVCodec]; hwaccel: OrNone[HWAccel]) =
+method setup(self: VideoCodecContext, raw: ptr lib.AVCodecContext, codec: ptr Const[lib.AVCodec], hwaccel: OrNone[HWAccel]) =
   CodecContext.setup(self, raw, codec, hwaccel)
   if hwaccel == nil:
     return
@@ -70,7 +70,7 @@ method setup(self: VideoCodecContext; raw: ptr lib.AVCodecContext; codec: ptr Co
     # is_hwaccel() function on each stream's codec context.
     self.hwaccel_ctx = nil
 
-proc encodeUploadFrame(self: VideoCodecContext; vframe: VideoFrame): VideoFrame =
+proc encodeUploadFrame(self: VideoCodecContext, vframe: VideoFrame): VideoFrame =
   var vframe = vframe
   # Upload a software frame onto the device for hardware-accelerated encoding.
   let framesCtx = cast[ptr lib.AVHWFramesContext](self.raw.hw_frames_ctx.data)
@@ -98,7 +98,7 @@ proc encodeUploadFrame(self: VideoCodecContext; vframe: VideoFrame): VideoFrame 
   if result.raw.pts == lib.AV_NOPTS_VALUE:
     result.raw.pts = self.raw.frame_num
 
-method prepareFramesForEncode(self: VideoCodecContext; input: OrNone[Frame]): PyListOf[OrNone[Frame]] =
+method prepareFramesForEncode(self: VideoCodecContext, input: OrNone[Frame]): PyListOf[OrNone[Frame]] =
   if input == nil:
     return [nil]
   var vframe: VideoFrame = input
@@ -116,12 +116,12 @@ method prepareFramesForEncode(self: VideoCodecContext; input: OrNone[Frame]): Py
 method allocNextFrame(self: VideoCodecContext): Frame =
   alloc_video_frame()
 
-method setupDecodedFrame(self: VideoCodecContext; frame: Frame; packet: Packet) =
+method setupDecodedFrame(self: VideoCodecContext, frame: Frame, packet: Packet) =
   CodecContext.setupDecodedFrame(self, frame, packet)
   let vframe: VideoFrame = frame
   vframe.initUserAttributes()
 
-method transferHwframe(self: VideoCodecContext; frame: Frame): Frame =
+method transferHwframe(self: VideoCodecContext, frame: Frame): Frame =
   if self.hwaccel_ctx == nil:
     return frame
   if frame.raw.format != cint(self.hwaccel_ctx.config.raw.pix_fmt):
@@ -142,7 +142,7 @@ method transferHwframe(self: VideoCodecContext; frame: Frame): Frame =
 proc format(self: VideoCodecContext): OrNone[VideoFormat] {.def, property.} =
   get_video_format(cast[lib.AVPixelFormat](self.raw.pix_fmt), self.raw.width, self.raw.height)
 
-proc `format=`(self: VideoCodecContext; format: VideoFormat) {.def.} =
+proc `format=`(self: VideoCodecContext, format: VideoFormat) {.def.} =
   self.assertNotOpen("format")
   self.raw.pix_fmt = format.pix_fmt
   self.raw.width = format.width
@@ -151,14 +151,14 @@ proc `format=`(self: VideoCodecContext; format: VideoFormat) {.def.} =
 proc width(self: VideoCodecContext): int {.def, property.} =
   if self.raw is nil: 0 else: self.raw.width
 
-proc `width=`(self: VideoCodecContext; value: cuint) {.def.} =
+proc `width=`(self: VideoCodecContext, value: cuint) {.def.} =
   self.assertNotOpen("width")
   self.raw.width = value
 
 proc height(self: VideoCodecContext): int {.def, property.} =
   if self.raw is nil: 0 else: self.raw.height
 
-proc `height=`(self: VideoCodecContext; value: cuint) {.def.} =
+proc `height=`(self: VideoCodecContext, value: cuint) {.def.} =
   self.assertNotOpen("height")
   self.raw.height = value
 
@@ -168,7 +168,7 @@ proc bits_per_coded_sample(self: VideoCodecContext): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.bits_per_coded_sample`.
   self.raw.bits_per_coded_sample
 
-proc `bits_per_coded_sample=`(self: VideoCodecContext; value: cint) {.def.} =
+proc `bits_per_coded_sample=`(self: VideoCodecContext, value: cint) {.def.} =
   if self.is_encoder:
     raise ValueError("Not supported for encoders")
 
@@ -179,7 +179,7 @@ proc pix_fmt(self: VideoCodecContext): OrNone[PyStr] {.def, property.} =
   let desc: ptr Const[lib.AVPixFmtDescriptor] = lib.av_pix_fmt_desc_get(cast[lib.AVPixelFormat](self.raw.pix_fmt))
   if desc == nil: nil else: cast[PyStr](desc.name)
 
-proc `pix_fmt=`(self: VideoCodecContext; value: auto) {.def.} =
+proc `pix_fmt=`(self: VideoCodecContext, value: auto) {.def.} =
   self.assertNotOpen("pix_fmt")
   self.raw.pix_fmt = get_pix_fmt(value)
 
@@ -194,7 +194,7 @@ proc sw_format(self: VideoCodecContext): OrNone[VideoFormat] {.def, property.} =
   let framesCtx = cast[ptr lib.AVHWFramesContext](self.raw.hw_frames_ctx.data)
   get_video_format(framesCtx.sw_format, self.raw.width, self.raw.height)
 
-proc `sw_format=`(self: VideoCodecContext; value: auto) {.def.} =
+proc `sw_format=`(self: VideoCodecContext, value: auto) {.def.} =
   self.assertNotOpen("sw_format")
   self.raw.sw_pix_fmt = get_pix_fmt(value)
 
@@ -202,7 +202,7 @@ proc framerate(self: VideoCodecContext): AVRational {.def, property.} =
   ## The frame rate, in frames per second.
   from_avrational(self.raw.framerate)
 
-proc `framerate=`(self: VideoCodecContext; value: auto) {.def.} =
+proc `framerate=`(self: VideoCodecContext, value: auto) {.def.} =
   self.assertNotOpen("framerate")
   to_avrational(value, addr self.raw.framerate)
 
@@ -210,7 +210,7 @@ proc rate(self: VideoCodecContext): PyObject {.def, property.} =
   ## Another name for :attr:`framerate`.
   self.framerate
 
-proc `rate=`(self: VideoCodecContext; value: auto) {.def.} =
+proc `rate=`(self: VideoCodecContext, value: auto) {.def.} =
   self.framerate = value
 
 proc gop_size(self: VideoCodecContext): cint {.def, property.} =
@@ -220,7 +220,7 @@ proc gop_size(self: VideoCodecContext): cint {.def, property.} =
 
   self.raw.gop_size
 
-proc `gop_size=`(self: VideoCodecContext; value: cint) {.def.} =
+proc `gop_size=`(self: VideoCodecContext, value: cint) {.def.} =
   if self.is_decoder:
     raise RuntimeError("Cannot access 'gop_size' as a decoder")
 
@@ -229,7 +229,7 @@ proc `gop_size=`(self: VideoCodecContext; value: cint) {.def.} =
 proc sample_aspect_ratio(self: VideoCodecContext): AVRational {.def, property.} =
   from_avrational(self.raw.sample_aspect_ratio)
 
-proc `sample_aspect_ratio=`(self: VideoCodecContext; value: auto) {.def.} =
+proc `sample_aspect_ratio=`(self: VideoCodecContext, value: auto) {.def.} =
   to_avrational(value, addr self.raw.sample_aspect_ratio)
 
 proc display_aspect_ratio(self: VideoCodecContext): AVRational {.def, property.} =
@@ -249,7 +249,7 @@ proc reorder_depth(self: VideoCodecContext): cint {.def, property.} =
   ## avoid dropped hierarchical B-frames.
   self.raw.has_b_frames
 
-proc `reorder_depth=`(self: VideoCodecContext; value: cint) {.def.} =
+proc `reorder_depth=`(self: VideoCodecContext, value: cint) {.def.} =
   self.raw.has_b_frames = value
 
 proc coded_width(self: VideoCodecContext): cint {.def, property.} =
@@ -269,7 +269,7 @@ proc color_range(self: VideoCodecContext): lib.AVColorRange {.def, property.} =
   ## :type: int
   self.raw.color_range
 
-proc `color_range=`(self: VideoCodecContext; value: auto) {.def.} =
+proc `color_range=`(self: VideoCodecContext, value: auto) {.def.} =
   self.raw.color_range = value
 
 proc color_primaries(self: VideoCodecContext): lib.AVColorPrimaries {.def, property.} =
@@ -281,7 +281,7 @@ proc color_primaries(self: VideoCodecContext): lib.AVColorPrimaries {.def, prope
   ## :type: int
   self.raw.color_primaries
 
-proc `color_primaries=`(self: VideoCodecContext; value: auto) {.def.} =
+proc `color_primaries=`(self: VideoCodecContext, value: auto) {.def.} =
   self.raw.color_primaries = value
 
 proc color_trc(self: VideoCodecContext): lib.AVColorTransferCharacteristic {.def, property.} =
@@ -294,7 +294,7 @@ proc color_trc(self: VideoCodecContext): lib.AVColorTransferCharacteristic {.def
   ## :type: int
   self.raw.color_trc
 
-proc `color_trc=`(self: VideoCodecContext; value: auto) {.def.} =
+proc `color_trc=`(self: VideoCodecContext, value: auto) {.def.} =
   self.raw.color_trc = value
 
 proc colorspace(self: VideoCodecContext): lib.AVColorSpace {.def, property.} =
@@ -306,7 +306,7 @@ proc colorspace(self: VideoCodecContext): lib.AVColorSpace {.def, property.} =
   ## :type: int
   self.raw.colorspace
 
-proc `colorspace=`(self: VideoCodecContext; value: auto) {.def.} =
+proc `colorspace=`(self: VideoCodecContext, value: auto) {.def.} =
   self.raw.colorspace = value
 
 proc field_order(self: VideoCodecContext): lib.AVFieldOrder {.def, property.} =
@@ -315,14 +315,14 @@ proc field_order(self: VideoCodecContext): lib.AVFieldOrder {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.field_order`.
   self.raw.field_order
 
-proc `field_order=`(self: VideoCodecContext; value: cint) {.def.} =
+proc `field_order=`(self: VideoCodecContext, value: cint) {.def.} =
   self.raw.field_order = cast[lib.AVFieldOrder](value)
 
 proc max_b_frames(self: VideoCodecContext): cint {.def, property.} =
   ## The maximum run of consecutive B frames when encoding a video.
   self.raw.max_b_frames
 
-proc `max_b_frames=`(self: VideoCodecContext; value: auto) {.def.} =
+proc `max_b_frames=`(self: VideoCodecContext, value: auto) {.def.} =
   self.raw.max_b_frames = value
 
 proc qmin(self: VideoCodecContext): cint {.def, property.} =
@@ -331,7 +331,7 @@ proc qmin(self: VideoCodecContext): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.qmin`.
   self.raw.qmin
 
-proc `qmin=`(self: VideoCodecContext; value: auto) {.def.} =
+proc `qmin=`(self: VideoCodecContext, value: auto) {.def.} =
   self.raw.qmin = value
 
 proc qmax(self: VideoCodecContext): cint {.def, property.} =
@@ -340,7 +340,7 @@ proc qmax(self: VideoCodecContext): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.qmax`.
   self.raw.qmax
 
-proc `qmax=`(self: VideoCodecContext; value: auto) {.def.} =
+proc `qmax=`(self: VideoCodecContext, value: auto) {.def.} =
   self.raw.qmax = value
 
 proc chroma_sample_location(self: VideoCodecContext): lib.AVChromaLocation {.def, property.} =
@@ -354,7 +354,7 @@ proc chroma_sample_location(self: VideoCodecContext): lib.AVChromaLocation {.def
   ## :type: int
   self.raw.chroma_sample_location
 
-proc `chroma_sample_location=`(self: VideoCodecContext; value: cint) {.def.} =
+proc `chroma_sample_location=`(self: VideoCodecContext, value: cint) {.def.} =
   self.raw.chroma_sample_location = cast[lib.AVChromaLocation](value)
 
 proc refs(self: VideoCodecContext): cint {.def, property.} =
@@ -363,7 +363,7 @@ proc refs(self: VideoCodecContext): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.refs`.
   self.raw.refs
 
-proc `refs=`(self: VideoCodecContext; value: cint) {.def.} =
+proc `refs=`(self: VideoCodecContext, value: cint) {.def.} =
   self.raw.refs = value
 
 proc mb_decision(self: VideoCodecContext): cint {.def, property.} =
@@ -372,5 +372,5 @@ proc mb_decision(self: VideoCodecContext): cint {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.mb_decision`.
   self.raw.mb_decision
 
-proc `mb_decision=`(self: VideoCodecContext; value: cint) {.def.} =
+proc `mb_decision=`(self: VideoCodecContext, value: cint) {.def.} =
   self.raw.mb_decision = value

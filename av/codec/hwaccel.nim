@@ -46,7 +46,7 @@ type HWConfig* {.final.} = ref object of RootObj
   `=weakref`: PyObject
   raw* {.exportc: "ptr".}: ptr Const[lib.AVCodecHWConfig]
 
-proc `=cinit`(self: HWConfig; sentinel: auto) =
+proc `=cinit`(self: HWConfig, sentinel: auto) =
   if sentinel isnot cinitSentinel:
     raise RuntimeError("Cannot instantiate CodecContext")
 
@@ -98,7 +98,7 @@ type HWDevice* {.final.} = ref object of RootObj
 proc `=cinit`(self: HWDevice) =
   self.raw = nil
 
-proc `=init`(self: HWDevice; device_type: auto; device, options, flags: auto = nil) =
+proc `=init`(self: HWDevice, device_type: auto, device, options, flags: auto = nil) =
   if device_type of HWDeviceType:
     self.itsDeviceType = PyInt(device_type)
   elif isinstance(device_type, PyStr):
@@ -168,7 +168,7 @@ type HWAccel* {.final.} = ref object of RootObj
   is_hw_owned* {.readonly.}: bool
   allow_software_fallback* {.public.}: bool
 
-proc `=init`(self: HWAccel; device_type: auto; device: auto = nil; allow_software_fallback: auto = true; options, flags: auto = nil; is_hw_owned: auto = false) =
+proc `=init`(self: HWAccel, device_type: auto, device: auto = nil, allow_software_fallback: auto = true, options, flags: auto = nil, is_hw_owned: auto = false) =
   if device_type of HWDeviceType:
     self.itsDeviceType = device_type
   elif isinstance(device_type, PyStr):
@@ -193,7 +193,7 @@ proc `=init`(self: HWAccel; device_type: auto; device: auto = nil; allow_softwar
   lib.av_buffer_unref(addr self.raw)   # `__init__` may be called again
   self.config = nil
 
-proc `_ initialize_hw_context`(self: HWAccel; codec: Codec; for_encoding: PyBool = false) {.def.} =
+proc `_ initialize_hw_context`(self: HWAccel, codec: Codec, for_encoding: PyBool = false) {.def.} =
   # Decoders advertise the device-context method, while encoders (e.g.
   # h264_vaapi) advertise the frames-context method. Accept either one when
   # setting up an encoder.
@@ -227,7 +227,7 @@ proc `_ initialize_hw_context`(self: HWAccel; codec: Codec; for_encoding: PyBool
 
   err_check(ret)
 
-proc create(self: HWAccel; codec: Codec; for_encoding: PyBool = false): HWAccel {.def.} =
+proc create(self: HWAccel, codec: Codec, for_encoding: PyBool = false): HWAccel {.def.} =
   ## Create a new hardware accelerator context with the given codec
   if self.raw != nil:
     raise RuntimeError("Hardware context already initialized")

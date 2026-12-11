@@ -10,7 +10,7 @@ type FilterLink* {.final.} = ref object of RootObj
   graph* {.readonly.}: Graph
   raw {.exportc: "ptr".}: ptr lib.AVFilterLink
 
-proc `=cinit`(self: FilterLink; sentinel: auto) =
+proc `=cinit`(self: FilterLink, sentinel: auto) =
   if sentinel isnot cinitSentinel:
     raise RuntimeError("cannot instantiate FilterLink")
 
@@ -49,7 +49,7 @@ proc output(self: FilterLink): PyObject {.def, property.} =
 
   ctx.inputs[index]
 
-proc wrap_filter_link*(graph: Graph; raw: ptr lib.AVFilterLink): FilterLink =
+proc wrap_filter_link*(graph: Graph, raw: ptr lib.AVFilterLink): FilterLink =
   result = FilterLink(cinitSentinel)
   result.graph = graph
   result.raw = raw
@@ -61,7 +61,7 @@ type FilterPad* = ref object of RootObj
   is_input* {.readonly.}: bool
   index* {.readonly.}: cint
 
-proc `=cinit`(self: FilterPad; sentinel: auto) =
+proc `=cinit`(self: FilterPad, sentinel: auto) =
   if sentinel isnot cinitSentinel:
     raise RuntimeError("cannot construct FilterPad")
 
@@ -70,7 +70,7 @@ proc `=repr`(self: FilterPad): PyStr =
   let direction = (if self.is_input: "inputs" else: "outputs")
   &"<av.FilterPad {filterName}.{direction}[{self.index}]: {self.name} ({self.`type`})>"
 
-proc `=eq`(self: FilterPad; other: auto): PyObject =
+proc `=eq`(self: FilterPad, other: PyObject): PyObject =
   ## Two pads are equal when they denote the same pad.
   ##
   ## Pads are built on access rather than cached, so ``is`` compares the
@@ -123,7 +123,7 @@ proc linked(self: FilterContextPad): PyObject {.def, property.} =
   elif self.is_input: link.input
   else: link.output
 
-proc alloc_filter_pads*(filter: Filter; raw: ptr Const[lib.AVFilterPad]; is_input: bool; context: OrNone[FilterContext] = nil): PyTupleOf[FilterPad] =
+proc alloc_filter_pads*(filter: Filter, raw: ptr Const[lib.AVFilterPad], is_input: bool, context: OrNone[FilterContext] = nil): PyTupleOf[FilterPad] =
   if raw == nil:
     return ()
   let pads: PyListOf[FilterPad] = []

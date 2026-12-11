@@ -50,7 +50,7 @@ type AVIOContext* {.importc: "struct AVIOContext".} = object
   seekable*: cint
   max_packet_size*: cint
   opaque*: pointer
-  read_packet*: proc (opaque: pointer; buf: ptr uint8; buf_size: cint): cint {.cdecl, raises: [].}
+  read_packet*: proc (opaque: pointer, buf: ptr uint8, buf_size: cint): cint {.cdecl, raises: [].}
 
 type AVIOInterruptCB* {.importc: "struct AVIOInterruptCB".} = object
   callback*: proc (arg0: pointer): cint {.cdecl, raises: [].}
@@ -58,7 +58,7 @@ type AVIOInterruptCB* {.importc: "struct AVIOInterruptCB".} = object
 
 var AVIO_SEEKABLE_NORMAL*: cint
 var AVSEEK_SIZE*: cint
-proc avio_alloc_context*(buffer: ptr cuchar; buffer_size, write_flag: cint; opaque: pointer; read_packet: proc (opaque: pointer; buf: ptr uint8; buf_size: cint): cint {.cdecl, raises: [].}; write_packet: proc (opaque: pointer; buf: ptr Const[uint8]; buf_size: cint): cint {.cdecl, raises: [].}; seek: proc (opaque: pointer; offset: int64; whence: cint): int64 {.cdecl, raises: [].}): ptr AVIOContext
+proc avio_alloc_context*(buffer: ptr cuchar, buffer_size, write_flag: cint, opaque: pointer, read_packet: proc (opaque: pointer, buf: ptr uint8, buf_size: cint): cint {.cdecl, raises: [].}, write_packet: proc (opaque: pointer, buf: ptr Const[uint8], buf_size: cint): cint {.cdecl, raises: [].}, seek: proc (opaque: pointer, offset: int64, whence: cint): int64 {.cdecl, raises: [].}): ptr AVIOContext
 
 type AVInputFormat* {.importc: "struct AVInputFormat".} = object
   name*: ptr Const[cchar]
@@ -117,7 +117,7 @@ type AVDurationEstimationMethod* {.importc: "enum AVDurationEstimationMethod".} 
   AVFMT_DURATION_FROM_STREAM
   AVFMT_DURATION_FROM_BITRATE
 
-proc av_find_best_stream*(ic: ptr AVFormatContext; `type`: AVMediaType; wanted_stream_nb, related_stream: cint; decoder_ret: ptr ptr Const[AVCodec]; flags: cint): cint
+proc av_find_best_stream*(ic: ptr AVFormatContext, `type`: AVMediaType, wanted_stream_nb, related_stream: cint, decoder_ret: ptr ptr Const[AVCodec], flags: cint): cint
 proc av_find_input_format*(name: ptr Const[cchar]): ptr Const[AVInputFormat]
 
 type AVFormatContext* {.importc: "struct AVFormatContext".} = object
@@ -144,34 +144,34 @@ type AVFormatContext* {.importc: "struct AVFormatContext".} = object
   opaque*: pointer
   probe_score*: cint
   duration_estimation_method*: AVDurationEstimationMethod
-  io_open*: proc (s: ptr AVFormatContext; pb: ptr ptr AVIOContext; url: ptr Const[cchar]; flags: cint; options: ptr ptr AVDictionary): cint {.cdecl, raises: [].}
-  io_close2*: proc (s: ptr AVFormatContext; pb: ptr AVIOContext): cint {.cdecl, raises: [].}
+  io_open*: proc (s: ptr AVFormatContext, pb: ptr ptr AVIOContext, url: ptr Const[cchar], flags: cint, options: ptr ptr AVDictionary): cint {.cdecl, raises: [].}
+  io_close2*: proc (s: ptr AVFormatContext, pb: ptr AVIOContext): cint {.cdecl, raises: [].}
 
 proc avformat_alloc_context*(): ptr AVFormatContext
-proc avformat_open_input*(ctx: ptr ptr AVFormatContext; filename: ptr Const[cchar]; format: ptr Const[AVInputFormat]; options: ptr ptr AVDictionary): cint
+proc avformat_open_input*(ctx: ptr ptr AVFormatContext, filename: ptr Const[cchar], format: ptr Const[AVInputFormat], options: ptr ptr AVDictionary): cint
 proc avformat_close_input*(ctx: ptr ptr AVFormatContext)
-proc avformat_write_header*(ctx: ptr AVFormatContext; options: ptr ptr AVDictionary): cint
+proc avformat_write_header*(ctx: ptr AVFormatContext, options: ptr ptr AVDictionary): cint
 proc av_write_trailer*(ctx: ptr AVFormatContext): cint
-proc av_interleaved_write_frame*(ctx: ptr AVFormatContext; pkt: ptr AVPacket): cint
-proc av_write_frame*(ctx: ptr AVFormatContext; pkt: ptr AVPacket): cint
-proc avio_open*(s: ptr ptr AVIOContext; url: ptr Const[cchar]; flags: cint): cint
-proc avio_open2*(s: ptr ptr AVIOContext; url: ptr Const[cchar]; flags: cint; int_cb: ptr Const[AVIOInterruptCB]; options: ptr ptr AVDictionary): cint
+proc av_interleaved_write_frame*(ctx: ptr AVFormatContext, pkt: ptr AVPacket): cint
+proc av_write_frame*(ctx: ptr AVFormatContext, pkt: ptr AVPacket): cint
+proc avio_open*(s: ptr ptr AVIOContext, url: ptr Const[cchar], flags: cint): cint
+proc avio_open2*(s: ptr ptr AVIOContext, url: ptr Const[cchar], flags: cint, int_cb: ptr Const[AVIOInterruptCB], options: ptr ptr AVDictionary): cint
 proc avio_size*(s: ptr AVIOContext): int64
 proc av_guess_format*(short_name, filename, mime_type: ptr Const[cchar]): ptr Const[AVOutputFormat]
-proc avformat_query_codec*(ofmt: ptr Const[AVOutputFormat]; codec_id: AVCodecID; std_compliance: cint): cint
+proc avformat_query_codec*(ofmt: ptr Const[AVOutputFormat], codec_id: AVCodecID, std_compliance: cint): cint
 proc avio_flush*(s: ptr AVIOContext)
 proc avio_close*(s: ptr AVIOContext): cint
 proc avio_closep*(s: ptr ptr AVIOContext): cint
-proc avformat_find_stream_info*(ctx: ptr AVFormatContext; options: ptr ptr AVDictionary): cint
-proc avformat_new_stream*(ctx: ptr AVFormatContext; c: ptr Const[AVCodec]): ptr AVStream
-proc avformat_alloc_output_context2*(ctx: ptr ptr AVFormatContext; oformat: ptr Const[AVOutputFormat]; format_name, filename: ptr Const[cchar]): cint
+proc avformat_find_stream_info*(ctx: ptr AVFormatContext, options: ptr ptr AVDictionary): cint
+proc avformat_new_stream*(ctx: ptr AVFormatContext, c: ptr Const[AVCodec]): ptr AVStream
+proc avformat_alloc_output_context2*(ctx: ptr ptr AVFormatContext, oformat: ptr Const[AVOutputFormat], format_name, filename: ptr Const[cchar]): cint
 proc avformat_free_context*(ctx: ptr AVFormatContext)
-proc av_dump_format*(ctx: ptr AVFormatContext; index: cint; url: ptr Const[cchar]; is_output: cint)
-proc av_read_frame*(ctx: ptr AVFormatContext; packet: ptr AVPacket): cint
-proc av_seek_frame*(ctx: ptr AVFormatContext; stream_index: cint; timestamp: int64; flags: cint): cint
-proc avformat_seek_file*(ctx: ptr AVFormatContext; stream_index: cint; min_ts, ts, max_ts: int64; flags: cint): cint
-proc av_guess_frame_rate*(ctx: ptr AVFormatContext; stream: ptr AVStream; frame: ptr AVFrame): AVRational
-proc av_guess_sample_aspect_ratio*(ctx: ptr AVFormatContext; stream: ptr AVStream; frame: ptr AVFrame): AVRational
+proc av_dump_format*(ctx: ptr AVFormatContext, index: cint, url: ptr Const[cchar], is_output: cint)
+proc av_read_frame*(ctx: ptr AVFormatContext, packet: ptr AVPacket): cint
+proc av_seek_frame*(ctx: ptr AVFormatContext, stream_index: cint, timestamp: int64, flags: cint): cint
+proc avformat_seek_file*(ctx: ptr AVFormatContext, stream_index: cint, min_ts, ts, max_ts: int64, flags: cint): cint
+proc av_guess_frame_rate*(ctx: ptr AVFormatContext, stream: ptr AVStream, frame: ptr AVFrame): AVRational
+proc av_guess_sample_aspect_ratio*(ctx: ptr AVFormatContext, stream: ptr AVStream, frame: ptr AVFrame): AVRational
 proc av_demuxer_iterate*(opaque: ptr pointer): ptr Const[AVInputFormat]
 proc av_muxer_iterate*(opaque: ptr pointer): ptr Const[AVOutputFormat]
 
@@ -186,9 +186,9 @@ type AnonymousEnum3* {.anonymous.} = enum
   AVINDEX_KEYFRAME
   AVINDEX_DISCARD_FRAME
 
-proc avformat_index_get_entry*(st: ptr AVStream; idx: cint): ptr Const[AVIndexEntry]
+proc avformat_index_get_entry*(st: ptr AVStream, idx: cint): ptr Const[AVIndexEntry]
 proc avformat_index_get_entries_count*(st: ptr Const[AVStream]): cint
-proc av_index_search_timestamp*(st: ptr AVStream; timestamp: int64; flags: cint): cint
+proc av_index_search_timestamp*(st: ptr AVStream, timestamp: int64, flags: cint): cint
 
 {.pop.}
 

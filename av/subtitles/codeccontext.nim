@@ -16,7 +16,7 @@ proc subtitle_header(self: SubtitleCodecContext): OrNone[PyBytes] {.def, propert
   if self.raw.subtitle_header == nil or self.raw.subtitle_header_size <= 0: nil
   else: PyBytes_FromStringAndSize(cast[ptr cchar](self.raw.subtitle_header), self.raw.subtitle_header_size)
 
-proc `subtitle_header=`(self: SubtitleCodecContext; data: OrNone[PyBytes]) {.def.} =
+proc `subtitle_header=`(self: SubtitleCodecContext, data: OrNone[PyBytes]) {.def.} =
   ## Set the subtitle header data.
   var source: ByteSource
   if data == nil:
@@ -41,7 +41,7 @@ proc `=destroy`(self: SubtitleCodecContext) =
   if self.raw != nil and self.subtitle_header_set:
     lib.av_freep(addr self.raw.subtitle_header)
 
-proc encode_subtitle(self: SubtitleCodecContext; subtitle: SubtitleSet): Packet {.def.} =
+proc encode_subtitle(self: SubtitleCodecContext, subtitle: SubtitleSet): Packet {.def.} =
   ## Encode a SubtitleSet into a Packet.
   ##
   ## Args:
@@ -68,7 +68,7 @@ proc encode_subtitle(self: SubtitleCodecContext; subtitle: SubtitleSet): Packet 
   result.raw.dts = subtitle.proxy.struct.pts
   result.raw.duration = int64(subtitle.proxy.struct.end_display_time - subtitle.proxy.struct.start_display_time)
 
-method decodePacket(self: SubtitleCodecContext; packet: OrNone[Packet]): PyList =
+method decodePacket(self: SubtitleCodecContext, packet: OrNone[Packet]): PyList =
   ## Decode a subtitle packet, returning a list of :class:`.Subtitle` objects
   ## if a subtitle was decoded, or an empty list otherwise.
   if self.raw.codec == nil:
@@ -86,7 +86,7 @@ method decodePacket(self: SubtitleCodecContext; packet: OrNone[Packet]): PyList 
     subtitles.extend(subtitle)
   subtitles
 
-proc decodeOne(self: SubtitleCodecContext; packet: Packet): OrNone[SubtitleSet] =
+proc decodeOne(self: SubtitleCodecContext, packet: Packet): OrNone[SubtitleSet] =
   var proxy: SubtitleProxy = SubtitleProxy()
   var gotFrame: cint = 0
   var sent: ptr lib.AVPacket = packet.raw
@@ -106,7 +106,7 @@ proc decodeOne(self: SubtitleCodecContext; packet: Packet): OrNone[SubtitleSet] 
   err_check(ret)
   if gotFrame: SubtitleSet(proxy) else: nil
 
-method decode2(self: SubtitleCodecContext; packet: Packet): OrNone[SubtitleSet] {.cpdef.} =
+method decode2(self: SubtitleCodecContext, packet: Packet): OrNone[SubtitleSet] {.cpdef.} =
   ## Returns SubtitleSet if you really need it.
   if self.raw.codec == nil:
     raise ValueError("cannot decode unknown codec")

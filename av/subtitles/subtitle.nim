@@ -17,7 +17,7 @@ type SubtitleSet* {.final.} = ref object of RootObj
   proxy*: SubtitleProxy
   rects* {.readonly.}: PyTuple
 
-proc `=cinit`(self: SubtitleSet; proxy_or_sentinel: auto = nil) =
+proc `=cinit`(self: SubtitleSet, proxy_or_sentinel: auto = nil) =
   if proxy_or_sentinel is cinitBypassSentinel:
     # Creating empty SubtitleSet for encoding
     self.proxy = SubtitleProxy()
@@ -29,7 +29,7 @@ proc `=cinit`(self: SubtitleSet; proxy_or_sentinel: auto = nil) =
   else:
     raise TypeError("SubtitleSet requires a SubtitleProxy or use SubtitleSet.create()")
 
-proc create(_: typedesc[SubtitleSet]; text: PyBytes; start, `end`: PyInt; pts: PyInt = 0; subtitle_format: PyInt = 1): SubtitleSet {.def, staticmethod.} =
+proc create(_: typedesc[SubtitleSet], text: PyBytes, start, `end`: PyInt, pts: PyInt = 0, subtitle_format: PyInt = 1): SubtitleSet {.def, staticmethod.} =
   ## Create a SubtitleSet for encoding.
   ##
   ## :param text: The subtitle text in ASS dialogue format
@@ -84,26 +84,26 @@ proc `=repr`(self: SubtitleSet): PyStr =
 proc format(self: SubtitleSet): uint16 {.def, property.} =
   self.proxy.struct.format
 
-proc `format=`(self: SubtitleSet; value: PyInt) {.def.} =
+proc `format=`(self: SubtitleSet, value: PyInt) {.def.} =
   self.proxy.struct.format = value
 
 proc start_display_time(self: SubtitleSet): uint32 {.def, property.} =
   self.proxy.struct.start_display_time
 
-proc `start_display_time=`(self: SubtitleSet; value: PyInt) {.def.} =
+proc `start_display_time=`(self: SubtitleSet, value: PyInt) {.def.} =
   self.proxy.struct.start_display_time = value
 
 proc end_display_time(self: SubtitleSet): uint32 {.def, property.} =
   self.proxy.struct.end_display_time
 
-proc `end_display_time=`(self: SubtitleSet; value: PyInt) {.def.} =
+proc `end_display_time=`(self: SubtitleSet, value: PyInt) {.def.} =
   self.proxy.struct.end_display_time = value
 
 proc pts(self: SubtitleSet): int64 {.def, property.} =
   ## Same as packet pts, in av.time_base.
   self.proxy.struct.pts
 
-proc `pts=`(self: SubtitleSet; value: PyInt) {.def.} =
+proc `pts=`(self: SubtitleSet, value: PyInt) {.def.} =
   self.proxy.struct.pts = value
 
 proc len(self: SubtitleSet): int =
@@ -113,10 +113,10 @@ iterator items(self: SubtitleSet): auto =
   for rect in self.rects:
     yield rect
 
-proc `[]`(self: SubtitleSet; i: auto): PyObject =
+proc `[]`(self: SubtitleSet, i: auto): PyObject =
   self.rects[i]
 
-proc build_subtitle(subtitle: SubtitleSet; index: cint): Subtitle =
+proc build_subtitle(subtitle: SubtitleSet, index: cint): Subtitle =
   ## Build an av.Stream for an existing AVStream.
   ##
   ## The AVStream MUST be fully constructed and ready for use before this is called.
@@ -137,7 +137,7 @@ type Subtitle* = ref object of RootObj
   raw {.exportc: "ptr".}: ptr lib.AVSubtitleRect
   `type`* {.readonly.}: PyBytes
 
-proc `=cinit`(self: Subtitle; subtitle: SubtitleSet; index: cint) =
+proc `=cinit`(self: Subtitle, subtitle: SubtitleSet, index: cint) =
   if index < 0 or cast[cuint](index) >= subtitle.proxy.struct.num_rects:
     raise ValueError("subtitle rect index out of range")
 
@@ -160,7 +160,7 @@ proc `=repr`(self: Subtitle): PyStr =
 type BitmapSubtitle* {.final.} = ref object of Subtitle
   planes* {.readonly.}: auto
 
-proc `=cinit`(self: BitmapSubtitle; subtitle: SubtitleSet; index: cint) =
+proc `=cinit`(self: BitmapSubtitle, subtitle: SubtitleSet, index: cint) =
   self.planes = PyTuple((for i in 0 ..< 4: (if self.raw.linesize[i]: BitmapSubtitlePlane(self, i))))
 
 proc `=repr`(self: BitmapSubtitle): PyStr =
@@ -188,7 +188,7 @@ iterator items(self: BitmapSubtitle): auto =
   for plane in self.planes:
     yield plane
 
-proc `[]`(self: BitmapSubtitle; i: auto): PyObject =
+proc `[]`(self: BitmapSubtitle, i: auto): PyObject =
   self.planes[i]
 
 type BitmapSubtitlePlane* {.final.} = ref object of RootObj
@@ -197,7 +197,7 @@ type BitmapSubtitlePlane* {.final.} = ref object of RootObj
   buffer_size* {.readonly.}: clong
   buffer: pointer
 
-proc `=cinit`(self: BitmapSubtitlePlane; subtitle: BitmapSubtitle; index: cint) =
+proc `=cinit`(self: BitmapSubtitlePlane, subtitle: BitmapSubtitle, index: cint) =
   if index < 0 or index >= 4:
     raise ValueError("BitmapSubtitles have only 4 planes")
 
@@ -210,7 +210,7 @@ proc `=cinit`(self: BitmapSubtitlePlane; subtitle: BitmapSubtitle; index: cint) 
   self.buffer = cast[pointer](subtitle.raw.data[index])
 
 # New-style buffer support.
-proc `=getbuffer`(self: BitmapSubtitlePlane; view: ptr Py_buffer; flags: cint) =
+proc `=getbuffer`(self: BitmapSubtitlePlane, view: ptr Py_buffer, flags: cint) =
   PyBuffer_FillInfo(view, self, self.buffer, self.buffer_size, 0, flags)
 
 type AssSubtitle {.final.} = ref object of Subtitle

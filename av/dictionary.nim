@@ -23,7 +23,7 @@ proc `_ option_hint`(key: PyStr): OrNone[PyStr] {.def.} =
   else:
     nil
 
-proc warn_unused_options(user: PyStr; unused: PyDict) {.def.} =
+proc warn_unused_options(user: PyStr, unused: PyDict) {.def.} =
   ## Warn that `user` (e.g. "The muxer") left the `unused` options.
   if unused:
     var message = &"{user} did not use these options: {unused}"
@@ -53,7 +53,7 @@ proc value_to_str*(value: PyObject): PyStr =
 type Dictionary* {.final.} = ref object of RootObj
   raw* {.exportc: "ptr".}: ptr lib.AVDictionary
 
-proc `=cinit`(self: Dictionary; args: varargs[PyObject]; kwargs: PyKwargs) =
+proc `=cinit`(self: Dictionary, args: varargs[PyObject], kwargs: PyKwargs) =
   for arg in args:
     self.update(arg)
   if kwargs:
@@ -63,19 +63,19 @@ proc `=destroy`(self: Dictionary) =
   if self.raw != nil:
     lib.av_dict_free(addr self.raw)
 
-proc `[]`(self: Dictionary; key: PyStr): PyStr =
+proc `[]`(self: Dictionary, key: PyStr): PyStr =
   let element: ptr lib.AVDictionaryEntry = lib.av_dict_get(self.raw, key, nil, 0)
   if element == nil:
     raise KeyError(key)
 
   element.value
 
-proc `[]=`(self: Dictionary; key: PyStr; value: auto) =
+proc `[]=`(self: Dictionary, key: PyStr, value: auto) =
   ## Set `key`. A number or bool `value` is converted to the string FFmpeg
   ## would read for it.
   err_check(lib.av_dict_set(addr self.raw, key, value_to_str(value), 0))
 
-proc `=del`(self: Dictionary; key: PyStr) =
+proc `=del`(self: Dictionary, key: PyStr) =
   err_check(lib.av_dict_set(addr self.raw, key, nil, 0))
 
 proc len(self: Dictionary): cint =
@@ -104,11 +104,11 @@ method copy(self: Dictionary): Dictionary {.cpdef.} =
   result = Dictionary()
   discard lib.av_dict_copy(addr result.raw, self.raw, 0)
 
-proc pop(self: Dictionary; key: PyStr): PyObject {.def.} =
+proc pop(self: Dictionary, key: PyStr): PyObject {.def.} =
   result = self[key]
   del self[key]
 
-proc update(self: Dictionary; other: auto = (); _: PosOnly; kwds: PyKwargs) {.def.} =
+proc update(self: Dictionary, other: PyObject = (), _: PosOnly, kwds: PyKwargs) {.def.} =
   if other of Dictionary:
     discard lib.av_dict_copy(addr self.raw, cast[Dictionary](other).raw, 0)
   elif hasattr(other, "keys"):

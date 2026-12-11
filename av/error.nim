@@ -76,7 +76,7 @@ type FFmpegError {.pyclass.} = ref object of Exception
   ##
   ##     The tuple from :func:`av.logging.get_last_log`, or ``None``.
 
-proc `=init`(self: FFmpegError; code, message: auto; filename, log: auto = nil) =
+proc `=init`(self: FFmpegError, code, message: auto, filename, log: auto = nil) =
   let args = [code, message]
   if filename or log:
     args.append(filename)
@@ -295,7 +295,7 @@ proc stash_exception*(exc_info: auto = nil): cint {.discardable, raises: [].} =
       errCount += 1
   -stashedErrorCode
 
-proc err_check*(res: cint; filename: auto = nil): cint {.cpdef, exceptval: -1, discardable.} =
+proc err_check*(res: cint, filename: auto = nil): cint {.cpdef, exceptval: -1, discardable.} =
   ## Raise appropriate exceptions from library return code.
   global errCount
   global lastLogCount

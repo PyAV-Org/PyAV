@@ -43,11 +43,11 @@ proc interrupt_cb(p: pointer): cint {.nogil, raises: [].} =
         return 1
   if currentTime > info.start_time + info.timeout: 1 else: 0
 
-proc pyav_io_open(s: ptr lib.AVFormatContext; pb: ptr ptr lib.AVIOContext; url: ptr Const[cchar]; flags: cint; options: ptr ptr lib.AVDictionary): cint {.nogil, raises: [].} =
+proc pyav_io_open(s: ptr lib.AVFormatContext, pb: ptr ptr lib.AVIOContext, url: ptr Const[cchar], flags: cint, options: ptr ptr lib.AVDictionary): cint {.nogil, raises: [].} =
   acquireGil:
     return pyav_io_open_gil(s, pb, url, flags, options)
 
-proc pyav_io_open_gil(s: ptr lib.AVFormatContext; pb: ptr ptr lib.AVIOContext; url: ptr Const[cchar]; flags: cint; options: ptr ptr lib.AVDictionary): cint {.raises: [].} =
+proc pyav_io_open_gil(s: ptr lib.AVFormatContext, pb: ptr ptr lib.AVIOContext, url: ptr Const[cchar], flags: cint, options: ptr ptr lib.AVDictionary): cint {.raises: [].} =
   var container: Container
   var file: PyObject
   var pyio_file: PyIOFile
@@ -69,11 +69,11 @@ proc pyav_io_open_gil(s: ptr lib.AVFormatContext; pb: ptr ptr lib.AVIOContext; u
   except Exception:
     return stash_exception()
 
-proc pyav_io_close(s: ptr lib.AVFormatContext; pb: ptr lib.AVIOContext): cint {.nogil, raises: [].} =
+proc pyav_io_close(s: ptr lib.AVFormatContext, pb: ptr lib.AVIOContext): cint {.nogil, raises: [].} =
   acquireGil:
     return pyav_io_close_gil(s, pb)
 
-proc pyav_io_close_gil(s: ptr lib.AVFormatContext; pb: ptr lib.AVIOContext): cint {.raises: [].} =
+proc pyav_io_close_gil(s: ptr lib.AVFormatContext, pb: ptr lib.AVIOContext): cint {.raises: [].} =
   var container: Container
   try:
     container = cast[Container](dereference(s).opaque)
@@ -88,7 +88,7 @@ proc pyav_io_close_gil(s: ptr lib.AVFormatContext; pb: ptr lib.AVIOContext): cin
     stash_exception()
     result = lib.AVERROR_UNKNOWN  # Or another appropriate error code
 
-proc freeChapterArray(chapters: ptr AVChapterPtrPtr; count: Py_ssize_t) {.nogil, raises: [].} =
+proc freeChapterArray(chapters: ptr AVChapterPtrPtr, count: Py_ssize_t) {.nogil, raises: [].} =
   if chapters[0] != nil:
     for i in 0 ..< count:
       if chapters[0][i] != nil:
@@ -160,7 +160,7 @@ type AudioCodec {.pyclass.} = ref object of IntEnum
 type ContainerFlag* = enum
   cfWriteable, cfInputWasOpened, cfStarted, cfDone, cfExtradataPlanned
 
-proc closeHeld*(self: Container; file: PyIOFile): cint {.raises: [].} =
+proc closeHeld*(self: Container, file: PyIOFile): cint {.raises: [].} =
   ## Closes a file io_open made and drops the container's reference to it,
   ## which may free it, and its AVIOContext with it.
   result = pyio_close_custom_gil(file.iocontext)
@@ -215,7 +215,7 @@ type Container* {.noGcClear.} = ref object of RootObj
     ## The files io_open made that FFmpeg hasn't closed yet, linked
     ## through `heldNext`.
 
-proc `=cinit`(self: Container; sentinel, `file _`, format_name, options, container_options, hwaccel, buffer_size, open_timeout, read_timeout, io_open: auto) =
+proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, container_options, hwaccel, buffer_size, open_timeout, read_timeout, io_open: auto) =
   var `file _` = `file _`
   var format_name = format_name
   if sentinel isnot cinitSentinel:
@@ -331,7 +331,7 @@ proc `=destroy`(self: Container) =
 proc `=enter`(self: Container): Container {.def.} =
   self
 
-proc `=exit`(self: Container; exc_type, exc_val, exc_tb: auto) {.def.} =
+proc `=exit`(self: Container, exc_type, exc_val, exc_tb: auto) {.def.} =
   self.close()
 
 proc close(self: Container) {.def.} =
@@ -340,7 +340,7 @@ proc close(self: Container) {.def.} =
 proc `=repr`(self: Container): PyStr =
   &"<av.{self.className} {self.file or self.name!r}>"
 
-method err_check(self: Container; value: cint): cint {.exceptval: -1, discardable.} =
+method err_check(self: Container, value: cint): cint {.exceptval: -1, discardable.} =
   try:
     return err_check(value, filename = self.name)
   except ExitError as e:
@@ -357,7 +357,7 @@ proc dumps_format(self: Container): PyStr {.def.} =
     lib.av_dump_format(self.raw, 0, "", cint(self of OutputContainer))
   "".join((for log in logs: log[2]))
 
-proc set_timeout*(self: Container; timeout: PyObject) =
+proc set_timeout*(self: Container, timeout: PyObject) =
   # interrupt_callback_info holds its times in seconds.
   if timeout == nil:
     self.interrupt_callback_info.timeout = -1.0
@@ -375,7 +375,7 @@ proc video_codec_id(self: Container): lib.AVCodecID {.def, property.} =
   self.assertOpen()
   self.raw.video_codec_id
 
-proc `video_codec_id=`(self: Container; value: lib.AVCodecID) {.def.} =
+proc `video_codec_id=`(self: Container, value: lib.AVCodecID) {.def.} =
   self.assertOpen()
   self.raw.video_codec_id = value
 
@@ -383,7 +383,7 @@ proc flags(self: Container): cint {.def, property.} =
   self.assertOpen()
   self.raw.flags
 
-proc `flags=`(self: Container; value: cint) {.def.} =
+proc `flags=`(self: Container, value: cint) {.def.} =
   self.assertOpen()
   self.raw.flags = value
 
@@ -403,7 +403,7 @@ proc chapters(self: Container): PyListOf[PyDict] {.def.} =
     let ch = self.raw.chapters[i]
     result.append({"id": ch.id, "start": ch.start, "end": ch.`end`, "time_base": from_avrational(ch.time_base), "metadata": avdict_to_dict(ch.metadata)})
 
-proc set_chapters(self: Container; chapters: auto) {.def.} =
+proc set_chapters(self: Container, chapters: auto) {.def.} =
   self.assertOpen()
   let count = len(chapters)
   var chArray: AVChapterPtrPtr
@@ -441,7 +441,7 @@ proc set_chapters(self: Container; chapters: auto) {.def.} =
   self.raw.nb_chapters = cast[cuint](count)
   self.raw.chapters = chArray
 
-proc open(file: auto; mode, format, options, container_options: auto = nil; buffer_size: auto = 32768; timeout, io_open, hwaccel: auto = nil): Container {.def.} =
+proc open(file: auto, mode, format, options, container_options: auto = nil, buffer_size: auto = 32768, timeout, io_open, hwaccel: auto = nil): Container {.def.} =
   ## open(file, mode='r', **kwargs)
   ##
   ## Main entrypoint to opening files/streams.

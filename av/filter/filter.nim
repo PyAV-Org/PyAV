@@ -10,7 +10,7 @@ proc wrap_filter*(raw: ptr Const[lib.AVFilter]): Filter =
 type Filter* {.final.} = ref object of RootObj
   raw* {.exportc: "ptr".}: ptr Const[lib.AVFilter]
 
-proc `=cinit`(self: Filter; name: auto) =
+proc `=cinit`(self: Filter, name: auto) =
   if name is cinitSentinel:
     return
   if not isinstance(name, PyStr):

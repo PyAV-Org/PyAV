@@ -12,7 +12,7 @@ export AudioResampler, CodecContext
 type AudioCodecContext* {.final.} = ref object of CodecContext
   resampler: AudioResampler
 
-method prepareFramesForEncode(self: AudioCodecContext; input_frame: OrNone[Frame]): PyListOf[OrNone[Frame]] =
+method prepareFramesForEncode(self: AudioCodecContext, input_frame: OrNone[Frame]): PyListOf[OrNone[Frame]] =
   let frame: OrNone[AudioFrame] = input_frame
   let allowVarFrameSize: bool = self.raw.codec.capabilities and lib.AV_CODEC_CAP_VARIABLE_FRAME_SIZE
   # Note that the resampler will simply return an input frame if there is
@@ -26,7 +26,7 @@ method prepareFramesForEncode(self: AudioCodecContext; input_frame: OrNone[Frame
 method allocNextFrame(self: AudioCodecContext): Frame =
   alloc_audio_frame()
 
-method setupDecodedFrame(self: AudioCodecContext; frame: Frame; packet: Packet) =
+method setupDecodedFrame(self: AudioCodecContext, frame: Frame, packet: Packet) =
   CodecContext.setupDecodedFrame(self, frame, packet)
   let aframe: AudioFrame = frame
   aframe.initUserAttributes()
@@ -39,7 +39,7 @@ proc sample_rate(self: AudioCodecContext): cint {.def, property.} =
   ## Sample rate of the audio data, in samples per second.
   self.raw.sample_rate
 
-proc `sample_rate=`(self: AudioCodecContext; value: cint) {.def.} =
+proc `sample_rate=`(self: AudioCodecContext, value: cint) {.def.} =
   self.assertNotOpen("sample_rate")
   self.raw.sample_rate = value
 
@@ -47,7 +47,7 @@ proc rate(self: AudioCodecContext): cint {.def, property.} =
   ## Another name for :attr:`sample_rate`.
   self.sample_rate
 
-proc `rate=`(self: AudioCodecContext; value: auto) {.def.} =
+proc `rate=`(self: AudioCodecContext, value: auto) {.def.} =
   self.sample_rate = value
 
 proc channels(self: AudioCodecContext): cint {.def, property.} =
@@ -57,7 +57,7 @@ proc layout(self: AudioCodecContext): AudioLayout {.def, property.} =
   ## The audio channel layout.
   get_audio_layout(self.raw.ch_layout)
 
-proc `layout=`(self: AudioCodecContext; value: auto) {.def.} =
+proc `layout=`(self: AudioCodecContext, value: auto) {.def.} =
   self.assertNotOpen("layout")
   var layout: AudioLayout = AudioLayout(value)
   err_check(lib.av_channel_layout_copy(addr self.raw.ch_layout, addr layout.layout))
@@ -66,7 +66,7 @@ proc format(self: AudioCodecContext): AudioFormat {.def, property.} =
   ## The audio sample format.
   get_audio_format(self.raw.sample_fmt)
 
-proc `format=`(self: AudioCodecContext; value: auto) {.def.} =
+proc `format=`(self: AudioCodecContext, value: auto) {.def.} =
   self.assertNotOpen("format")
   self.raw.sample_fmt = AudioFormat(value).sample_fmt
 

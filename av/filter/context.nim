@@ -15,7 +15,7 @@ var kindOther: cuchar = 0
 var kindSource: cuchar = 1  # buffer / abuffer
 var kindVideoSink: cuchar = 2  # buffersink
 var kindAudioSink: cuchar = 3  # abuffersink
-proc wrap_filter_context*(graph: Graph; filter: Filter; raw: ptr lib.AVFilterContext): FilterContext =
+proc wrap_filter_context*(graph: Graph, filter: Filter, raw: ptr lib.AVFilterContext): FilterContext =
   let self = FilterContext(cinitSentinel)
   self.graph = graph
   self.filter = filter
@@ -38,7 +38,7 @@ type FilterContext* {.final.} = ref object of RootObj
   inited: bool
   kind: cuchar
 
-proc `=cinit`(self: FilterContext; sentinel: auto) =
+proc `=cinit`(self: FilterContext, sentinel: auto) =
   if sentinel isnot cinitSentinel:
     raise RuntimeError("cannot construct FilterContext")
 
@@ -60,7 +60,7 @@ proc inputs(self: FilterContext): PyTupleOf[FilterPad] {.def, property.} =
 proc outputs(self: FilterContext): PyTupleOf[FilterPad] {.def, property.} =
   alloc_filter_pads(self.filter, self.raw.output_pads, false, self)
 
-proc init(self: FilterContext; args: auto = nil; kwargs: PyKwargs) {.def.} =
+proc init(self: FilterContext, args: auto = nil, kwargs: PyKwargs) {.def.} =
   if self.inited:
     raise ValueError("already inited")
 
@@ -87,7 +87,7 @@ proc init(self: FilterContext; args: auto = nil; kwargs: PyKwargs) {.def.} =
   if `dict _` != nil and len(`dict _`) > 0:
     raise ValueError(&"unused config: {\", \".join(sorted(`dict _`))}")
 
-proc link_to(self, `input _`: FilterContext; output_idx, input_idx: cint = 0) {.def.} =
+proc link_to(self, `input _`: FilterContext, output_idx, input_idx: cint = 0) {.def.} =
   # avfilter_link() aborts the process on a cross-graph link.
   if `input _`.graph isnot self.graph:
     raise ValueError("cannot link filters from different graphs")
@@ -95,7 +95,7 @@ proc link_to(self, `input _`: FilterContext; output_idx, input_idx: cint = 0) {.
   err_check(lib.avfilter_link(self.raw, output_idx, `input _`.raw, input_idx))
   self.graph.configured = false
 
-proc push(self: FilterContext; frame: OrNone[Frame]) {.def.} =
+proc push(self: FilterContext, frame: OrNone[Frame]) {.def.} =
   var res: cint
   if self.kind == kindSource:
     # av_buffersrc_write_frame() dereferences graph internals that only
@@ -141,7 +141,7 @@ proc pull(self: FilterContext): Frame {.def.} =
   result.initUserAttributes()
   result.time_base = from_avrational(self.raw.inputs[0].time_base)
 
-proc process_command(self: FilterContext; cmd: auto; arg: auto = nil; res_len: cint = 1024; flags: cint = 0): OrNone[PyStr] {.def.} =
+proc process_command(self: FilterContext, cmd: auto, arg: auto = nil, res_len: cint = 1024, flags: cint = 0): OrNone[PyStr] {.def.} =
   if not cmd:
     raise ValueError("Invalid cmd")
   # Filters read their link state, which only exists after configuration.

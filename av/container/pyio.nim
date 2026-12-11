@@ -24,7 +24,7 @@ type PyIOFile* {.final, noGcClear.} = ref object of RootObj
     ## The next file io_open made for the same container: see
     ## `Container.heldFiles`.
 
-proc `=cinit`(self: PyIOFile; file, buffer_size: auto; writeable: auto = nil) =
+proc `=cinit`(self: PyIOFile, file, buffer_size: auto, writeable: auto = nil) =
   var writeable = writeable
   self.file = file
   var seekFunc: seek_func_t = nil
@@ -70,11 +70,11 @@ proc `=destroy`(self: PyIOFile) =
       # We likely errored badly if we got here, and so we are still responsible.
       lib.av_freep(addr self.buffer)
 
-proc pyio_read*(opaque: pointer; buf: ptr uint8; buf_size: cint): cint {.nogil, raises: [].} =
+proc pyio_read*(opaque: pointer, buf: ptr uint8, buf_size: cint): cint {.nogil, raises: [].} =
   acquireGil:
     return pyio_read_gil(opaque, buf, buf_size)
 
-proc pyio_read_gil(opaque: pointer; buf: Buf; buf_size: cint): cint {.raises: [].} =
+proc pyio_read_gil(opaque: pointer, buf: Buf, buf_size: cint): cint {.raises: [].} =
   var self: PyIOFile
   var res: PyBytes
   try:
@@ -91,11 +91,11 @@ proc pyio_read_gil(opaque: pointer; buf: Buf; buf_size: cint): cint {.raises: []
   except Exception:
     return stash_exception()
 
-proc pyio_write*(opaque: pointer; buf: ptr Const[uint8]; buf_size: cint): cint {.nogil, raises: [].} =
+proc pyio_write*(opaque: pointer, buf: ptr Const[uint8], buf_size: cint): cint {.nogil, raises: [].} =
   acquireGil:
     return pyio_write_gil(opaque, buf, buf_size)
 
-proc pyio_write_gil(opaque: pointer; buf: BufC; buf_size: cint): cint {.raises: [].} =
+proc pyio_write_gil(opaque: pointer, buf: BufC, buf_size: cint): cint {.raises: [].} =
   var self: PyIOFile
   var bytes_to_write: PyBytes
   var bytesWritten: cint = 0
@@ -119,7 +119,7 @@ proc pyio_write_gil(opaque: pointer; buf: BufC; buf_size: cint): cint {.raises: 
   except Exception:
     return stash_exception()
 
-proc pyio_seek*(opaque: pointer; offset: int64; whence: cint): int64 {.nogil, raises: [].} =
+proc pyio_seek*(opaque: pointer, offset: int64, whence: cint): int64 {.nogil, raises: [].} =
   # Seek takes the standard flags, but also a ad-hoc one which means that the library
   # wants to know how large the file is. We are generally allowed to ignore this.
   if whence == lib.AVSEEK_SIZE:
@@ -127,7 +127,7 @@ proc pyio_seek*(opaque: pointer; offset: int64; whence: cint): int64 {.nogil, ra
   acquireGil:
     return pyio_seek_gil(opaque, offset, whence)
 
-proc pyio_seek_gil(opaque: pointer; offset: int64; whence: cint): int64 {.raises: [].} =
+proc pyio_seek_gil(opaque: pointer, offset: int64, whence: cint): int64 {.raises: [].} =
   var self: PyIOFile
   try:
     self = cast[PyIOFile](opaque)

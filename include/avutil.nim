@@ -5,9 +5,9 @@ from libc/stddef import ptrdiff_t
 type AVAudioFifo* {.importc: "struct AVAudioFifo", incompleteStruct.} = object
 
 proc av_audio_fifo_free*(af: ptr AVAudioFifo)
-proc av_audio_fifo_alloc*(sample_fmt: AVSampleFormat; channels, nb_samples: cint): ptr AVAudioFifo
-proc av_audio_fifo_write*(af: ptr AVAudioFifo; data: ptr Const[pointer]; nb_samples: cint): cint
-proc av_audio_fifo_read*(af: ptr AVAudioFifo; data: ptr Const[pointer]; nb_samples: cint): cint
+proc av_audio_fifo_alloc*(sample_fmt: AVSampleFormat, channels, nb_samples: cint): ptr AVAudioFifo
+proc av_audio_fifo_write*(af: ptr AVAudioFifo, data: ptr Const[pointer], nb_samples: cint): cint
+proc av_audio_fifo_read*(af: ptr AVAudioFifo, data: ptr Const[pointer], nb_samples: cint): cint
 proc av_audio_fifo_size*(af: ptr AVAudioFifo): cint
 
 {.pop.}
@@ -92,7 +92,7 @@ type AVColorTransferCharacteristic* {.importc: "enum AVColorTransferCharacterist
 
 proc av_malloc*(size: csize_t): pointer
 proc av_mallocz*(size: csize_t): pointer
-proc av_realloc*(`ptr`: pointer; size: csize_t): pointer
+proc av_realloc*(`ptr`: pointer, size: csize_t): pointer
 proc av_free*(`ptr`: pointer)
 proc av_freep*(`ptr`: pointer)
 
@@ -100,7 +100,7 @@ type AVRational* = object
   num*: cint
   den*: cint
 
-proc av_rescale_q*(a: int64; bq, cq: AVRational): int64
+proc av_rescale_q*(a: int64, bq, cq: AVRational): int64
 
 type AVMediaType* {.importc: "enum AVMediaType".} = enum
   AVMEDIA_TYPE_VIDEO
@@ -117,7 +117,7 @@ proc av_get_media_type_string*(media_type: AVMediaType): ptr Const[cchar]
 type AnonymousEnum1* {.anonymous.} = enum
   AV_BUFFER_FLAG_READONLY
 
-proc av_buffer_create*(data: ptr uint8; size: csize_t; free: proc (opaque: pointer; data: ptr uint8) {.cdecl, raises: [].}; opaque: pointer; flags: cint): ptr AVBufferRef
+proc av_buffer_create*(data: ptr uint8, size: csize_t, free: proc (opaque: pointer, data: ptr uint8) {.cdecl, raises: [].}, opaque: pointer, flags: cint): ptr AVBufferRef
 proc av_buffer_ref*(buf: ptr Const[AVBufferRef]): ptr AVBufferRef
 proc av_buffer_unref*(buf: ptr ptr AVBufferRef)
 
@@ -139,17 +139,17 @@ type AVDictionaryEntry* = object
 
 var AV_DICT_IGNORE_SUFFIX*: cint
 proc av_dict_free*(arg0: ptr ptr AVDictionary)
-proc av_dict_get*(dict: ptr Const[AVDictionary]; key: ptr Const[cchar]; prev: ptr Const[AVDictionaryEntry]; flags: cint): ptr AVDictionaryEntry
-proc av_dict_set*(pm: ptr ptr AVDictionary; key, value: ptr Const[cchar]; flags: cint): cint
+proc av_dict_get*(dict: ptr Const[AVDictionary], key: ptr Const[cchar], prev: ptr Const[AVDictionaryEntry], flags: cint): ptr AVDictionaryEntry
+proc av_dict_set*(pm: ptr ptr AVDictionary, key, value: ptr Const[cchar], flags: cint): cint
 proc av_dict_count*(m: ptr Const[AVDictionary]): cint
-proc av_dict_copy*(dst: ptr ptr AVDictionary; src: ptr Const[AVDictionary]; flags: cint): cint
+proc av_dict_copy*(dst: ptr ptr AVDictionary, src: ptr Const[AVDictionary], flags: cint): cint
 
 {.pop.}
 {.push header: "libavutil/display.h", importc, nogil.}
 
 proc av_display_rotation_get*(matrix: array[9, Const[int32]]): cdouble
-proc av_display_rotation_set*(matrix: array[9, int32]; angle: cdouble)
-proc av_display_matrix_flip*(matrix: array[9, int32]; hflip, vflip: cint)
+proc av_display_rotation_set*(matrix: array[9, int32], angle: cdouble)
+proc av_display_matrix_flip*(matrix: array[9, int32], hflip, vflip: cint)
 
 {.pop.}
 {.push header: "libavutil/error.h", importc, nogil.}
@@ -181,7 +181,7 @@ var AVERROR_HTTP_TOO_MANY_REQUESTS*: cint
 var AVERROR_HTTP_OTHER_4XX*: cint
 var AVERROR_HTTP_SERVER_ERROR*: cint
 var AV_ERROR_MAX_STRING_SIZE*: cint
-proc av_strerror*(errno: cint; output: ptr cchar; output_size: csize_t): cint
+proc av_strerror*(errno: cint, output: ptr cchar, output_size: csize_t): cint
 proc av_err2str*(errnum: cint): ptr cchar
 
 {.pop.}
@@ -228,7 +228,7 @@ type AVHWFramesContext* = object
 
 proc av_hwdevice_ctx_alloc*(`type`: AVHWDeviceType): ptr AVBufferRef
 proc av_hwdevice_ctx_init*(`ref`: ptr AVBufferRef): cint
-proc av_hwdevice_ctx_create*(device_ctx: ptr ptr AVBufferRef; `type`: AVHWDeviceType; device: ptr Const[cchar]; opts: ptr AVDictionary; flags: cint): cint
+proc av_hwdevice_ctx_create*(device_ctx: ptr ptr AVBufferRef, `type`: AVHWDeviceType, device: ptr Const[cchar], opts: ptr AVDictionary, flags: cint): cint
 proc av_hwdevice_find_type_by_name*(name: ptr Const[cchar]): AVHWDeviceType
 proc av_hwdevice_get_type_name*(`type`: AVHWDeviceType): ptr Const[cchar]
 proc av_hwdevice_iterate_types*(prev: AVHWDeviceType): AVHWDeviceType
@@ -238,9 +238,9 @@ proc av_hwframe_ctx_init*(`ref`: ptr AVBufferRef): cint
 {.pop.}
 {.push header: "libavutil/imgutils.h", importc, nogil.}
 
-proc av_image_fill_linesizes*(linesizes: array[4, cint]; pix_fmt: AVPixelFormat; width: cint): cint
-proc av_image_fill_pointers*(pointers: array[4, ptr uint8]; pix_fmt: AVPixelFormat; height: cint; `ptr`: ptr uint8; linesizes: array[4, Const[cint]]): cint
-proc av_image_fill_color*(dst_data: array[4, Const[ptr uint8]]; dst_linesize: array[4, Const[ptrdiff_t]]; pix_fmt: AVPixelFormat; color: array[4, Const[uint32]]; width, height, flags: cint): cint
+proc av_image_fill_linesizes*(linesizes: array[4, cint], pix_fmt: AVPixelFormat, width: cint): cint
+proc av_image_fill_pointers*(pointers: array[4, ptr uint8], pix_fmt: AVPixelFormat, height: cint, `ptr`: ptr uint8, linesizes: array[4, Const[cint]]): cint
+proc av_image_fill_color*(dst_data: array[4, Const[ptr uint8]], dst_linesize: array[4, Const[ptrdiff_t]], pix_fmt: AVPixelFormat, color: array[4, Const[uint32]], width, height, flags: cint): cint
 
 {.pop.}
 {.push header: "libavutil/log.h", importc, nogil.}
@@ -260,11 +260,11 @@ type AnonymousEnum3* {.anonymous.} = enum
   AV_LOG_DEBUG
   AV_LOG_TRACE
 
-proc av_log*(`ptr`: pointer; level: cint; fmt: ptr Const[cchar]) {.varargs.}
+proc av_log*(`ptr`: pointer, level: cint, fmt: ptr Const[cchar]) {.varargs.}
 
-type av_log_callback* = proc (arg0: pointer; arg1: cint; arg2: ptr Const[cchar]; arg3: va_list) {.cdecl, raises: [], nogil.}
+type av_log_callback* = proc (arg0: pointer, arg1: cint, arg2: ptr Const[cchar], arg3: va_list) {.cdecl, raises: [], nogil.}
 
-proc av_log_default_callback*(arg0: pointer; arg1: cint; arg2: ptr Const[cchar]; arg3: va_list) {.cdecl.}
+proc av_log_default_callback*(arg0: pointer, arg1: cint, arg2: ptr Const[cchar], arg3: va_list) {.cdecl.}
 proc av_log_set_callback*(callback: av_log_callback)
 proc av_log_set_level*(level: cint)
 
@@ -334,14 +334,14 @@ type AVOption* {.importc: "struct AVOption".} = object
   flags*: cint
   unit*: ptr Const[cchar]
 
-proc av_opt_next*(obj: ptr Const[void]; prev: ptr Const[AVOption]): ptr Const[AVOption]
+proc av_opt_next*(obj: ptr Const[void], prev: ptr Const[AVOption]): ptr Const[AVOption]
 proc av_opt_child_next*(obj, prev: pointer): pointer
-proc av_opt_get*(obj: pointer; name: ptr Const[cchar]; search_flags: cint; out_val: ptr ptr uint8): cint
+proc av_opt_get*(obj: pointer, name: ptr Const[cchar], search_flags: cint, out_val: ptr ptr uint8): cint
 
 {.pop.}
 {.push header: "libavutil/parseutils.h", importc, nogil.}
 
-proc av_parse_color*(rgba_color: ptr uint8; color_string: ptr Const[cchar]; slen: cint; log_ctx: pointer): cint
+proc av_parse_color*(rgba_color: ptr uint8, color_string: ptr Const[cchar], slen: cint, log_ctx: pointer): cint
 
 {.pop.}
 {.push header: "libavutil/pixdesc.h", importc, nogil.}
@@ -373,12 +373,12 @@ proc av_pix_fmt_desc_next*(prev: ptr Const[AVPixFmtDescriptor]): ptr Const[AVPix
 proc av_get_pix_fmt*(name: ptr Const[cchar]): AVPixelFormat
 proc av_get_bits_per_pixel*(pixdesc: ptr Const[AVPixFmtDescriptor]): cint
 proc av_get_padded_bits_per_pixel*(pixdesc: ptr Const[AVPixFmtDescriptor]): cint
-proc av_read_image_line2*(dst: pointer; data: array[4, ptr Const[uint8]]; linesize: array[4, Const[cint]]; desc: ptr Const[AVPixFmtDescriptor]; x, y, c, w, read_pal_component, dst_element_size: cint)
+proc av_read_image_line2*(dst: pointer, data: array[4, ptr Const[uint8]], linesize: array[4, Const[cint]], desc: ptr Const[AVPixFmtDescriptor], x, y, c, w, read_pal_component, dst_element_size: cint)
 
 {.pop.}
 {.push header: "libavutil/rational.h", importc, nogil.}
 
-proc av_reduce*(dst_num, dst_den: ptr cint; num, den, max: int64): cint
+proc av_reduce*(dst_num, dst_den: ptr cint, num, den, max: int64): cint
 proc av_mul_q*(b, c: AVRational): AVRational
 proc av_div_q*(b, c: AVRational): AVRational
 proc av_add_q*(b, c: AVRational): AVRational
@@ -400,7 +400,7 @@ proc av_get_bytes_per_sample*(sample_fmt: AVSampleFormat): cint
 proc av_sample_fmt_is_planar*(sample_fmt: AVSampleFormat): cint
 proc av_get_packed_sample_fmt*(sample_fmt: AVSampleFormat): AVSampleFormat
 proc av_get_planar_sample_fmt*(sample_fmt: AVSampleFormat): AVSampleFormat
-proc av_samples_get_buffer_size*(linesize: ptr cint; nb_channels, nb_samples: cint; sample_fmt: AVSampleFormat; align: cint): cint
+proc av_samples_get_buffer_size*(linesize: ptr cint, nb_channels, nb_samples: cint, sample_fmt: AVSampleFormat, align: cint): cint
 
 {.pop.}
 {.push header: "libavutil/video_enc_params.h", importc.}
