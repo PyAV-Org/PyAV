@@ -263,8 +263,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
       # suspended at a yield.
       self.assertOpen()
       # Reset the read buffer
-      releaseGil:
-        lib.av_packet_unref(readPacket)
+      lib.av_packet_unref(readPacket)
 
       try:
         self.start_timeout()
@@ -287,8 +286,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
           # Move the encoded data out of the read buffer into a
           # fresh Packet for the caller.
           packet = Packet()
-          releaseGil:
-            lib.av_packet_move_ref(packet.raw, readPacket)
+          lib.av_packet_move_ref(packet.raw, readPacket)
 
           packet.itsStream = self.streams.streams[packet.raw.stream_index]
           # Keep track of this so that remuxing is easier.

@@ -149,15 +149,13 @@ proc `=class_getitem`(cls: typedesc[Packet], item: PyObject): PyObject {.def, cl
   GenericAlias(cls, item)
 
 proc `=cinit`(self: Packet, input: PyObject = nil) =
-  releaseGil:
-    self.raw = lib.av_packet_alloc()
+  self.raw = lib.av_packet_alloc()
 
   if self.raw == nil:
     raise MemoryError("Could not allocate AVPacket")
 
 proc `=destroy`(self: Packet) =
-  releaseGil:
-    lib.av_packet_free(addr self.raw)
+  lib.av_packet_free(addr self.raw)
 
 proc `=init`(self: Packet, input: PyObject = nil) =
   var size: csize_t = 0
