@@ -231,42 +231,50 @@ proc dialogue(self: AssSubtitle): PyBytes {.def, property.} =
   ## becomes a newline, ``\n`` and ``\h`` become a space, and ``\{``
   ## and ``\}`` become literal braces. A ``{`` with no closing ``}`` is
   ## kept as literal text.
-  let ass_text: PyBytes = self.ass
-  let textLen = len(ass_text)
-  # A '{' only opens a block if a '}' appears somewhere after it.
-  let lastClose: Py_ssize_t = ass_text.rfind(b"}")
-  var commaCount: cshort = 0
-  var i: Py_ssize_t = 0
-  var inBlock: bool = false
-  var char, nextChar: cuchar
+  let assText: PyBytes = self.ass
+  let textLen: Py_ssize_t = len(assText)
+  let text: ptr cchar = assText
+  # A `{` opens an override block only when a `}` follows somewhere; knowing
+  # the last one up front avoids searching ahead from every `{`.
+  let lastClose: Py_ssize_t = assText.rfind(b"}")
   let resultValue: bytearray = bytearray()
+  var
+    i: Py_ssize_t = 0
+    curChar: cchar
+    nextChar: cchar
+    commaCount: int8 = 0
+    state: bool = false
+
   while commaCount < 8 and i < textLen:
-    if ass_text[i] == b","[0]:
+    if text[i] == ',':
       commaCount += 1
     i += 1
+
   while i < textLen:
-    char = ass_text[i]
-    nextChar = (if i + 1 >= textLen: 0 else: ass_text[i + 1])
-    if not inBlock:
-      if char == b"\\"[0] and nextChar == b"N"[0]:
-        resultValue.append(b"\n"[0])
-        i += 2
-        continue
-      if char == b"\\"[0] and (nextChar == b"n"[0] or nextChar == b"h"[0]):
-        resultValue.append(b" "[0])
-        i += 2
-        continue
-      if char == b"\\"[0] and (nextChar == b"{"[0] or nextChar == b"}"[0]):
-        resultValue.append(nextChar)
-        i += 2
-        continue
-      if char == b"{"[0] and i < lastClose:
-        inBlock = true
-      else:
-        resultValue.append(char)
-    elif char == b"}"[0]:
-      inBlock = false
-    i += 1
+    curChar = text[i]
+    nextChar = (if i + 1 >= textLen: '\0' else: text[i + 1])
+
+    if not state and curChar == '\\' and nextChar == 'N':
+      # `\N` is a hard line break.
+      resultValue.append(cuchar('\n'))
+      i += 2
+    elif not state and curChar == '\\' and nextChar in {'n', 'h'}:
+      # `\n` (soft break) and `\h` (non-breaking space) collapse to a space.
+      resultValue.append(cuchar(' '))
+      i += 2
+    elif not state and curChar == '\\' and nextChar in {'{', '}'}:
+      # libass reads `\{` and `\}` as literal braces, never as a block.
+      resultValue.append(cuchar(nextChar))
+      i += 2
+    else:
+      if not state:
+        if curChar == '{' and i < lastClose:
+          state = true
+        else:
+          resultValue.append(cuchar(curChar))
+      elif curChar == '}':
+        state = false
+      i += 1
   PyBytes(resultValue)
 
 proc text(self: AssSubtitle): PyBytes {.def, property.} =
