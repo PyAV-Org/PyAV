@@ -1,11 +1,11 @@
 import libav as lib
 
 var cinitBypassSentinel: PyObject = PyObject()
-proc get_video_format*(c_format: lib.AVPixelFormat, width, height: cuint): OrNone[VideoFormat] =
+proc get_video_format*(c_format: lib.AVPixelFormat, width, height: cint): OrNone[VideoFormat] =
   if c_format == lib.AV_PIX_FMT_NONE:
     return nil
   result = VideoFormat.`=new`(VideoFormat, cinitBypassSentinel)
-  result.setup(c_format, width, height)
+  result.setup(c_format, cuint(width), cuint(height))
 
 proc get_pix_fmt*(name: ptr Const[cchar]): lib.AVPixelFormat {.exceptval: lib.AV_PIX_FMT_NONE.} =
   ## Wrapper for lib.av_get_pix_fmt with error checking.
@@ -89,7 +89,7 @@ method chroma_width(self: VideoFormat, luma_width: cint = 0): cint {.cpdef.} =
   ## Width of a chroma plane relative to a luma plane.
   ##
   ## :param int luma_width: Width of the luma plane; defaults to ``self.width``.
-  var luma_width = pyOr(luma_width, self.width)
+  var luma_width = pyOr(luma_width, cint(self.width))
   if luma_width: -(-luma_width shr self.raw.log2_chroma_w) else: 0
 
 method chroma_height(self: VideoFormat, luma_height: cint = 0): cint {.cpdef.} =
@@ -98,7 +98,7 @@ method chroma_height(self: VideoFormat, luma_height: cint = 0): cint {.cpdef.} =
   ## Height of a chroma plane relative to a luma plane.
   ##
   ## :param int luma_height: Height of the luma plane; defaults to ``self.height``.
-  var luma_height = pyOr(luma_height, self.height)
+  var luma_height = pyOr(luma_height, cint(self.height))
   if luma_height: -(-luma_height shr self.raw.log2_chroma_h) else: 0
 
 type VideoFormatComponent* {.final.} = ref object of RootObj

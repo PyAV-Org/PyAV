@@ -20,7 +20,7 @@ proc input(self: FilterLink): PyObject {.def, property.} =
   var found = false
   for i in 0 ..< cctx.nb_outputs:
     if self.raw == cctx.outputs[i]:
-      index = i
+      index = Py_ssize_t(i)
       found = true
       break
   if not found:
@@ -34,7 +34,7 @@ proc output(self: FilterLink): PyObject {.def, property.} =
   var found = false
   for i in 0 ..< cctx.nb_inputs:
     if self.raw == cctx.inputs[i]:
-      index = i
+      index = Py_ssize_t(i)
       found = true
       break
   if not found:
@@ -130,11 +130,8 @@ proc alloc_filter_pads*(filter: Filter, raw: ptr Const[lib.AVFilterPad], is_inpu
   # We need to be careful and check our bounds if we know what they are,
   # since the arrays on a AVFilterContext are not NULL terminated.
   var i: cint = 0
-  var count: cint
-  if context == nil:
-    count = lib.avfilter_filter_pad_count(filter.raw, not is_input)
-  else:
-    count = (if is_input: context.raw.nb_inputs else: context.raw.nb_outputs)
+  let count = cint(if context == nil: lib.avfilter_filter_pad_count(filter.raw, cint(not is_input))
+    elif is_input: context.raw.nb_inputs else: context.raw.nb_outputs)
   var pad: FilterPad
   while i < count:
     pad = (if context == nil: FilterPad(cinitSentinel) else: FilterContextPad(cinitSentinel))

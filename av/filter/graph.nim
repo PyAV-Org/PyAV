@@ -32,7 +32,7 @@ type Graph* {.final.} = ref object of RootObj
   contextByPtr*: PyDictOf[csize_t, FilterContext]
   contextByType: PyDictOf[PyStr, PyListOf[FilterContext]]
   configured* {.readonly.}: bool
-  nbFiltersSeen: cint
+  nbFiltersSeen: cuint
 
 proc `=cinit`(self: Graph, hw_device: auto = nil) =
   self.raw = lib.avfilter_graph_alloc()

@@ -86,7 +86,7 @@ proc refresh(self: VideoPlane) =
         let start: ptr cuchar = frame.raw.data[index]
         var `end`: ptr cuchar = buf.data + buf.size
         if buf.data <= start < `end` and cast[csize_t](`end` - start) < self.size:
-          self.size = `end` - start
+          self.size = csize_t(`end` - start)
   self.seenData = data
   self.seenWidth = frame.raw.width
   self.seenHeight = frame.raw.height
@@ -130,7 +130,7 @@ proc `=getbuffer`(self: VideoPlane, view: ptr Py_buffer, flags: cint) =
   if lineSize < 0:
     let height = cint(self.itsHeight)
     raw = cast[ptr cchar](raw) + (height - 1) * lineSize
-  PyBuffer_FillInfo(view, self, raw, size, not self.bufWriteable(), flags)
+  PyBuffer_FillInfo(view, self, raw, Py_ssize_t(size), not self.bufWriteable(), flags)
   self.bufExported(1)
 
 proc `=releasebuffer`(self: VideoPlane, view: ptr Py_buffer) =
@@ -264,14 +264,14 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
 
     if ncomp == 1:
       ndim = 2
-      s0 = self.itsHeight
-      s1 = self.itsWidth
+      s0 = int64(self.itsHeight)
+      s1 = int64(self.itsWidth)
       st0 = line_size div itemsize
       st1 = 1
     else:
       ndim = 3
-      s0 = self.itsHeight
-      s1 = self.itsWidth
+      s0 = int64(self.itsHeight)
+      s1 = int64(self.itsWidth)
       s2 = ncomp
       st0 = line_size div itemsize
       st1 = ncomp

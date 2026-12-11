@@ -145,7 +145,7 @@ proc applyDisplayMatrix(self: VideoStream) =
   # Write _display_matrix (9 int32, native-endian) as
   # AV_PKT_DATA_DISPLAYMATRIX coded side data. Only called at mux time
   # when _has_display_matrix is set.
-  let n: cint = 9 * sizeof(int32)
+  let n: csize_t = 9 * sizeof(int32)
   let sd: ptr lib.AVPacketSideData = lib.av_packet_side_data_new(addr self.raw.codecpar.coded_side_data, addr self.raw.codecpar.nb_coded_side_data, lib.AV_PKT_DATA_DISPLAYMATRIX, n, 0)
   if sd == nil:
     raise MemoryError("could not allocate display matrix side data")

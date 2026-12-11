@@ -63,7 +63,7 @@ proc `=getbuffer`(self: Buffer, view: ptr Py_buffer, flags: cint) =
   if (flags and PyBUF_WRITABLE) and not self.bufWriteable():
     raise ValueError("buffer is not writable")
 
-  PyBuffer_FillInfo(view, self, self.bufPtr(), self.bufSize(), not self.bufWriteable(), flags)
+  PyBuffer_FillInfo(view, self, self.bufPtr(), Py_ssize_t(self.bufSize()), not self.bufWriteable(), flags)
   self.bufExported(1)
 
 proc `=releasebuffer`(self: Buffer, view: ptr Py_buffer) =
