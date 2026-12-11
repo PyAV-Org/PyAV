@@ -156,6 +156,7 @@ compiler_directives = {
     "binding": False,
     "language_level": 3,
     "freethreading_compatible": True,
+    "emit_code_comments": False,
 }
 
 
