@@ -34,8 +34,7 @@ type VideoCodecContext* {.final.} = ref object of CodecContext
   privateData: AVCodecPrivateData
   reformatter* {.readonly.}: VideoReformatter
 
-method setup(self: VideoCodecContext, raw: ptr lib.AVCodecContext, codec: ptr Const[lib.AVCodec], hwaccel: OrNone[HWAccel]) =
-  CodecContext.setup(self, raw, codec, hwaccel)
+proc setupHwaccel*(self: VideoCodecContext, hwaccel: OrNone[HWAccel]) =
   if hwaccel == nil:
     return
   if self.is_encoder:
@@ -123,7 +122,7 @@ method setupDecodedFrame(self: VideoCodecContext, frame: Frame, packet: Packet) 
   let vframe = cast[VideoFrame](frame)
   vframe.initUserAttributes()
 
-method transferHwframe(self: VideoCodecContext, frame: Frame): Frame =
+proc transferHwframe*(self: VideoCodecContext, frame: Frame): Frame =
   if self.hwaccel_ctx == nil:
     return frame
   if frame.raw.format != cint(self.hwaccel_ctx.config.raw.pix_fmt):

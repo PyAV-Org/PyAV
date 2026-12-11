@@ -68,7 +68,7 @@ proc encode_subtitle(self: SubtitleCodecContext, subtitle: SubtitleSet): Packet 
   result.raw.dts = subtitle.proxy.struct.pts
   result.raw.duration = int64(subtitle.proxy.struct.end_display_time - subtitle.proxy.struct.start_display_time)
 
-method decodePacket(self: SubtitleCodecContext, packet: OrNone[Packet]): PyList =
+proc decodeSubtitlePacket*(self: SubtitleCodecContext, packet: OrNone[Packet]): PyList =
   ## Decode a subtitle packet, returning a list of :class:`.Subtitle` objects
   ## if a subtitle was decoded, or an empty list otherwise.
   if self.raw.codec == nil:
@@ -76,17 +76,17 @@ method decodePacket(self: SubtitleCodecContext, packet: OrNone[Packet]): PyList 
 
   self.open(strict = false)
   if packet != nil:
-    var subtitle: OrNone[SubtitleSet] = self.decodeOne(packet)
+    var subtitle: OrNone[SubtitleSet] = decodeOne(self.raw, packet)
     return (if subtitle != nil: PyList(subtitle) else: [])
   # Drain: send empty packets until the decoder stops returning subtitles,
   # as avcodec_decode_subtitle2() documents.
   let drain_packet = Packet()
   let subtitles: PyList = []
-  while (var subtitle = self.decodeOne(drain_packet); subtitle != nil):
+  while (var subtitle = decodeOne(self.raw, drain_packet); subtitle != nil):
     subtitles.extend(subtitle)
   subtitles
 
-proc decodeOne(self: SubtitleCodecContext, packet: Packet): OrNone[SubtitleSet] =
+proc decodeOne(ctx: ptr lib.AVCodecContext, packet: Packet): OrNone[SubtitleSet] =
   var proxy: SubtitleProxy = SubtitleProxy()
   var gotFrame: cint = 0
   var sent: ptr lib.AVPacket = packet.raw
@@ -101,7 +101,7 @@ proc decodeOne(self: SubtitleCodecContext, packet: Packet): OrNone[SubtitleSet] 
       lib.av_packet_free(addr padded)
       err_check(res)
     sent = padded
-  let ret = lib.avcodec_decode_subtitle2(self.raw, addr proxy.struct, addr gotFrame, sent)
+  let ret = lib.avcodec_decode_subtitle2(ctx, addr proxy.struct, addr gotFrame, sent)
   lib.av_packet_free(addr padded)
   err_check(ret)
   if gotFrame: SubtitleSet(proxy) else: nil
@@ -112,4 +112,4 @@ method decode2(self: SubtitleCodecContext, packet: Packet): OrNone[SubtitleSet] 
     raise ValueError("cannot decode unknown codec")
 
   self.open(strict = false)
-  self.decodeOne(packet)
+  decodeOne(self.raw, packet)

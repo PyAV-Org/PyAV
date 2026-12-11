@@ -16,6 +16,8 @@ from libc/string import memcpy, memset, strcmp
 from py/av/dictionary import warn_unused_options
 from py/av/error import InvalidDataError
 from py/av/packet import packet_sidedata_type_to_literal
+from av/subtitles/codeccontext import SubtitleCodecContext, decodeSubtitlePacket
+from av/video/codeccontext import VideoCodecContext, setupHwaccel, transferHwframe
 export ByteSource, Codec, HWAccel, Frame, Packet
 
 var cinitSentinel: PyObject = PyObject()
@@ -25,17 +27,18 @@ proc toPyBytes(data: ptr uint8, size: csize_t): PyBytes =
 proc wrap_codec_context*(c_ctx: ptr lib.AVCodecContext, c_codec: ptr Const[lib.AVCodec], hwaccel: HWAccel): CodecContext =
   ## Build an bv.CodecContext for an existing AVCodecContext.
   if c_ctx.codec_type == lib.AVMEDIA_TYPE_VIDEO:
-    from py/av/video/codeccontext import VideoCodecContext
-    result = VideoCodecContext(cinitSentinel)
-  elif c_ctx.codec_type == lib.AVMEDIA_TYPE_AUDIO:
+    let vctx = VideoCodecContext(cinitSentinel)
+    vctx.setup(c_ctx, c_codec)
+    vctx.setupHwaccel(hwaccel)
+    return vctx
+  if c_ctx.codec_type == lib.AVMEDIA_TYPE_AUDIO:
     from py/av/audio/codeccontext import AudioCodecContext
     result = AudioCodecContext(cinitSentinel)
   elif c_ctx.codec_type == lib.AVMEDIA_TYPE_SUBTITLE:
-    from py/av/subtitles/codeccontext import SubtitleCodecContext
     result = SubtitleCodecContext(cinitSentinel)
   else:
     result = CodecContext(cinitSentinel)
-  result.setup(c_ctx, c_codec, hwaccel)
+  result.setup(c_ctx, c_codec)
 
 type ThreadType {.pyclass.} = ref object of Flag
   NONE = 0
@@ -220,7 +223,7 @@ proc supported_options(self: CodecContext): CodecOptionSet {.def, property.} =
   finally:
     lib.avcodec_free_context(addr ctx)
 
-method setup(self: CodecContext, raw: ptr lib.AVCodecContext, codec: ptr Const[lib.AVCodec], hwaccel: HWAccel) =
+proc setup(self: CodecContext, raw: ptr lib.AVCodecContext, codec: ptr Const[lib.AVCodec]) =
   self.raw = raw
   if self.raw.codec != nil and codec != nil and self.raw.codec != codec:
     raise RuntimeError("Wrapping CodecContext with mismatched codec.")
@@ -541,15 +544,13 @@ proc recvFrame(self: CodecContext): OrNone[Frame] =
   if res == -EAGAIN or res == lib.AVERROR_EOF:
     return
   err_check(res, "avcodec_receive_frame()")
-  frame = self.transferHwframe(frame)
+  if self of VideoCodecContext:
+    frame = self.transferHwframe(frame)
   if res == 0:
     self.nextFrame = nil
     frame
   else:
     nil
-
-method transferHwframe(self: CodecContext, frame: Frame): Frame =
-  frame
 
 proc recvPacket(self: CodecContext): OrNone[Packet] =
   let packet = Packet()
@@ -618,9 +619,11 @@ method decode(self: CodecContext, packet: OrNone[Packet] = nil): PyList {.cpdef.
   ##     internal FFmpeg state and likely cause a crash (segfault). FFmpeg 8.1
   ##     enforces this more strictly than earlier releases. If you need to decode
   ##     from multiple threads, give each thread its own :class:`CodecContext`.
+  if self of SubtitleCodecContext:
+    return self.decodeSubtitlePacket(packet)
   self.decodePacket(packet)
 
-method decodePacket(self: CodecContext, packet: OrNone[Packet]): PyList =
+proc decodePacket(self: CodecContext, packet: OrNone[Packet]): PyList =
   if self.raw.codec == nil:
     raise ValueError("cannot decode unknown codec")
 
