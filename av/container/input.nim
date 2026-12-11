@@ -1,5 +1,5 @@
 import libav as lib
-from av/container/core import Container, ContainerFlag, assertOpen, closeAllHeld, set_timeout, start_timeout
+from av/container/core import Container, ContainerFlag, assertOpen, checkError, closeAllHeld, set_timeout, start_timeout
 from av/stream import Stream, wrap_stream
 from av/codec/context import CodecContext, wrap_codec_context
 from av/codec/hwaccel import HWAccel
@@ -93,7 +93,7 @@ proc `=cinit`(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs) =
     for i in 0 ..< nbStreamsBefore:
       lib.av_dict_free(addr cOptions[i])
     free(cOptions)
-  self.err_check(ret)
+  self.checkError(ret)
   var at_least_one_accelerated_context = false
   self.streams = StreamContainer()
   for i in 0 ..< self.raw.nb_streams:
@@ -107,7 +107,7 @@ proc `=cinit`(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs) =
       ret = lib.avcodec_parameters_to_context(codecContext, stream.codecpar)
       if ret < 0:
         lib.avcodec_free_context(addr codecContext)
-        self.err_check(ret)
+        self.checkError(ret)
       codecContext.pkt_timebase = stream.time_base
       py_codec_context = wrap_codec_context(codecContext, codec, self.hwaccel)
       if py_codec_context.is_hwaccel:
@@ -124,7 +124,7 @@ proc `=cinit`(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs) =
 proc `=destroy`(self: InputContainer) =
   if close_input(self) < 0:
     try:
-      self.err_check(-1)
+      self.checkError(-1)
     except Exception:
       discard  # Nowhere to raise to; don't leave the exception stashed.
 
@@ -212,7 +212,7 @@ proc close(self: InputContainer) {.def.} =
 
   let res = close_input(self)
   if res < 0:
-    self.err_check(res)
+    self.checkError(res)
 
 iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs): PyObject {.def.} =
   ## demux(streams=None, video=None, audio=None, subtitles=None, data=None)
@@ -275,7 +275,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
         finally:
           self.blockingDepth -= 1
 
-        self.err_check(ret)
+        self.checkError(ret)
       except EOFError:
         break
       # If AVFMTCTX_NOHEADER is set in ctx_flags, then new streams
@@ -373,7 +373,7 @@ proc seek(self: InputContainer, offset: PyObject, _: KwOnly, backward: bool = tr
   finally:
     self.blockingDepth -= 1
 
-  self.err_check(ret)
+  self.checkError(ret)
   self.flush_buffers()
 
 proc flush_buffers(self: InputContainer) =
