@@ -40,7 +40,7 @@ type AVRational* {.final.} = ref object of RootObj
   num* {.readonly.}: cint
   den* {.readonly.}: cint
 
-proc `=init`(self: AVRational, num: auto = 0, den: auto = 1) =
+proc `=init`(self: AVRational, num: PyObject = 0, den: PyObject = 1) =
   var (top, bottom) = (num, den)
   if builtins.type(num) isnot PyInt or builtins.type(den) isnot PyInt:
     if not isinstance(den, Integral):

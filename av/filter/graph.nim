@@ -12,7 +12,7 @@ from av/video/format import VideoFormat
 from av/video/frame import VideoFrame
 export HWDevice, FilterContext
 
-proc templateCtx(`template`: auto): PyObject =
+proc templateCtx(`template`: PyObject): PyObject =
   # A stream's format and layout passthroughs are deprecated, so read them
   # from its codec context. Frames and codec contexts are used directly.
   getattr(`template`, "cctx", `template`)
@@ -34,7 +34,7 @@ type Graph* {.final.} = ref object of RootObj
   configured* {.readonly.}: bool
   nbFiltersSeen: cuint
 
-proc `=cinit`(self: Graph, hw_device: auto = nil) =
+proc `=cinit`(self: Graph, hw_device: PyObject = nil) =
   self.raw = lib.avfilter_graph_alloc()
   if self.raw == nil:
     raise MemoryError("Could not allocate AVFilterGraph")
@@ -103,7 +103,7 @@ proc link_nodes(self: Graph, nodes: varargs[PyObject]): Graph {.def.} =
     c.link_to(n)
   self
 
-proc add(self: Graph, filter: auto, args: auto = nil, kwargs: PyKwargs): FilterContext {.def.} =
+proc add(self: Graph, filter: PyObject, args: PyObject = nil, kwargs: PyKwargs): FilterContext {.def.} =
   var cy_filter: Filter
   if isinstance(filter, PyStr):
     cy_filter = Filter(filter)
@@ -169,7 +169,7 @@ proc addBufferOf(self: Graph, width, height, format, name, timeBase: PyObject): 
     timeBase = AVRational(1, 1000)
   self.add("buffer", name = name, video_size = &"{width}x{height}", pix_fmt = PyStr(PyInt(VideoFormat(format))), time_base = PyStr(timeBase), pixel_aspect = "1/1")
 
-proc add_buffer(self: Graph, `template`, width, height, format, name, time_base: auto = nil): FilterContext {.def.} =
+proc add_buffer(self: Graph, `template`, width, height, format, name, time_base: PyObject = nil): FilterContext {.def.} =
   if `template` == nil:
     return self.addBufferOf(width, height, format, name, time_base)
 
@@ -180,7 +180,7 @@ proc add_buffer(self: Graph, `template`, width, height, format, name, time_base:
     name,
     (if time_base == nil: `template`.time_base else: time_base))
 
-proc add_abuffer(self: Graph, `template`, sample_rate, format, layout, channels, name, time_base: auto = nil): FilterContext {.def.} =
+proc add_abuffer(self: Graph, `template`, sample_rate, format, layout, channels, name, time_base: PyObject = nil): FilterContext {.def.} =
   ## Convenience method for adding `abuffer <https://ffmpeg.org/ffmpeg-filters.html#abuffer>`_.
   var sample_rate = sample_rate
   var format = format
@@ -216,7 +216,7 @@ proc add_abuffer(self: Graph, `template`, sample_rate, format, layout, channels,
     kwargs["channels"] = &"{channels}"
   self.add("abuffer", name = name, **kwargs)
 
-proc set_audio_frame_size(self: Graph, frame_size: auto) {.def.} =
+proc set_audio_frame_size(self: Graph, frame_size: PyObject) {.def.} =
   ## Set the audio frame size for the graphs `abuffersink`.
   ## See `av_buffersink_set_frame_size <https://ffmpeg.org/doxygen/trunk/group__lavfi__buffersink.html#ga359d7d1e42c27ca14c07559d4e9adba7>`_.
   if not self.configured:
@@ -229,7 +229,7 @@ proc set_audio_frame_size(self: Graph, frame_size: auto) {.def.} =
   for sink in sinks:
     lib.av_buffersink_set_frame_size(cast[FilterContext](sink).raw, frame_size)
 
-proc push(self: Graph, frame: auto, at: cint = -1) {.def.} =
+proc push(self: Graph, frame: PyObject, at: cint = -1) {.def.} =
   ## Push a frame into the graph's buffer source(s).
   ##
   ## :param frame: An :class:`.AudioFrame` or :class:`.VideoFrame` to push into

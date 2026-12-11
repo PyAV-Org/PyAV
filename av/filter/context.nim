@@ -38,7 +38,7 @@ type FilterContext* {.final.} = ref object of RootObj
   inited: bool
   kind: cuchar
 
-proc `=cinit`(self: FilterContext, sentinel: auto) =
+proc `=cinit`(self: FilterContext, sentinel: PyObject) =
   if sentinel isnot cinitSentinel:
     raise RuntimeError("cannot construct FilterContext")
 
@@ -60,7 +60,7 @@ proc inputs(self: FilterContext): PyTupleOf[FilterPad] {.def, property.} =
 proc outputs(self: FilterContext): PyTupleOf[FilterPad] {.def, property.} =
   alloc_filter_pads(self.filter, self.raw.output_pads, false, self)
 
-proc init(self: FilterContext, args: auto = nil, kwargs: PyKwargs) {.def.} =
+proc init(self: FilterContext, args: PyObject = nil, kwargs: PyKwargs) {.def.} =
   if self.inited:
     raise ValueError("already inited")
 
@@ -141,7 +141,7 @@ proc pull(self: FilterContext): Frame {.def.} =
   result.initUserAttributes()
   result.time_base = from_avrational(self.raw.inputs[0].time_base)
 
-proc process_command(self: FilterContext, cmd: auto, arg: auto = nil, res_len: cint = 1024, flags: cint = 0): OrNone[PyStr] {.def.} =
+proc process_command(self: FilterContext, cmd: PyObject, arg: PyObject = nil, res_len: cint = 1024, flags: cint = 0): OrNone[PyStr] {.def.} =
   if not cmd:
     raise ValueError("Invalid cmd")
   # Filters read their link state, which only exists after configuration.

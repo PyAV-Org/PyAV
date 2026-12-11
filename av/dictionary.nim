@@ -70,7 +70,7 @@ proc `[]`(self: Dictionary, key: PyStr): PyStr =
 
   element.value
 
-proc `[]=`(self: Dictionary, key: PyStr, value: auto) =
+proc `[]=`(self: Dictionary, key: PyStr, value: PyObject) =
   ## Set `key`. A number or bool `value` is converted to the string FFmpeg
   ## would read for it.
   err_check(lib.av_dict_set(addr self.raw, key, value_to_str(value), 0))
@@ -81,7 +81,7 @@ proc `=del`(self: Dictionary, key: PyStr) =
 proc len(self: Dictionary): cint =
   err_check(lib.av_dict_count(self.raw))
 
-iterator items(self: Dictionary): auto =
+iterator items(self: Dictionary): PyObject =
   # Collect the keys up front: setting or deleting an item while a lazy
   # iterator holds an entry pointer would leave it dangling.
   let keys: PyList = []

@@ -69,7 +69,7 @@ proc dts(self: Frame): OrNone[PyInt] {.def, property.} =
   ## (if frame threading isn't used) This is also the Presentation time of this frame calculated from only :attr:`.Packet.dts` values without pts values.
   if self.raw.pkt_dts == lib.AV_NOPTS_VALUE: nil else: self.raw.pkt_dts
 
-proc `dts=`(self: Frame, value: auto) {.def.} =
+proc `dts=`(self: Frame, value: PyObject) {.def.} =
   if value == nil: self.raw.pkt_dts = lib.AV_NOPTS_VALUE
   else: self.raw.pkt_dts = value
 
@@ -79,7 +79,7 @@ proc pts(self: Frame): OrNone[PyInt] {.def, property.} =
   ## This is the time at which the frame should be shown to the user.
   if self.raw.pts == lib.AV_NOPTS_VALUE: nil else: self.raw.pts
 
-proc `pts=`(self: Frame, value: auto) {.def.} =
+proc `pts=`(self: Frame, value: PyObject) {.def.} =
   if value == nil: self.raw.pts = lib.AV_NOPTS_VALUE
   else: self.raw.pts = value
 
@@ -98,7 +98,7 @@ proc duration(self: Frame): int64 {.def, property.} =
   ## The duration of the frame in :attr:`time_base` units
   self.raw.duration
 
-proc `duration=`(self: Frame, value: auto) {.def.} =
+proc `duration=`(self: Frame, value: PyObject) {.def.} =
   self.raw.duration = value
 
 proc time(self: Frame): OrNone[PyFloat] {.def, property, cdivision.} =
@@ -115,7 +115,7 @@ proc time_base(self: Frame): AVRational {.def, property.} =
   if self.itsTimeBase.num == 0: AVRational(0, 1)
   else: from_avrational(self.itsTimeBase)
 
-proc `time_base=`(self: Frame, value: auto) {.def.} =
+proc `time_base=`(self: Frame, value: PyObject) {.def.} =
   to_avrational(value, addr self.itsTimeBase)
 
 proc is_corrupt(self: Frame): bool {.def, property.} =
@@ -138,7 +138,7 @@ proc key_frame(self: Frame): PyBool {.def, property.} =
   ## removed the ``AVFrame.key_frame`` field this used to wrap.
   PyBool(self.raw.flags and lib.AV_FRAME_FLAG_KEY)
 
-proc `key_frame=`(self: Frame, v: auto) {.def.} =
+proc `key_frame=`(self: Frame, v: PyObject) {.def.} =
   # PyAV makes no guarantees this does anything.
   if v:
     self.raw.flags = self.raw.flags or lib.AV_FRAME_FLAG_KEY
@@ -166,7 +166,7 @@ proc opaque(self: Frame): OrNone[PyObject] {.def, property.} =
   else:
     nil
 
-proc `opaque=`(self: Frame, v: auto) {.def.} =
+proc `opaque=`(self: Frame, v: PyObject) {.def.} =
   lib.av_buffer_unref(addr self.raw.opaque_ref)
   if v != nil:
     self.raw.opaque_ref = opaque_container.add(v)

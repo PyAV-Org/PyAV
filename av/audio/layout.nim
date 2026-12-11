@@ -33,7 +33,7 @@ type AudioLayout* {.final.} = ref object of RootObj
 proc `=destroy`(self: AudioLayout) =
   lib.av_channel_layout_uninit(addr self.layout)
 
-proc `=cinit`(self: AudioLayout, layout: auto) =
+proc `=cinit`(self: AudioLayout, layout: PyObject) =
   if layout is cinitBypassSentinel:
     return
   if builtins.type(layout) is PyStr:

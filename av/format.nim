@@ -44,7 +44,7 @@ type ContainerFormat* {.final.} = ref object of RootObj
   iptr*: ptr Const[lib.AVInputFormat]
   optr*: ptr Const[lib.AVOutputFormat]
 
-proc `=cinit`(self: ContainerFormat, name: auto, mode: auto = nil) =
+proc `=cinit`(self: ContainerFormat, name: PyObject, mode: PyObject = nil) =
   if name is cinitBypassSentinel:
     return
   # We need to hold onto the original name because AVInputFormat.name is

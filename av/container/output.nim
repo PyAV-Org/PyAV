@@ -133,7 +133,7 @@ proc `=destroy`(self: OutputContainer) =
   releaseGil:
     lib.av_packet_free(addr self.packet_ptr)
 
-proc add_stream(self: OutputContainer, codec_name: auto, rate: auto = nil, options: OrNone[PyDict] = nil, hwaccel: OrNone[HWAccel] = nil, kwargs: PyKwargs): Stream {.def.} =
+proc add_stream(self: OutputContainer, codec_name: PyObject, rate: PyObject = nil, options: OrNone[PyDict] = nil, hwaccel: OrNone[HWAccel] = nil, kwargs: PyKwargs): Stream {.def.} =
   ## add_stream(codec_name, rate=None, *, hwaccel=None)
   ##
   ## Creates a new stream from a codec name and returns it.
@@ -237,7 +237,7 @@ proc add_stream(self: OutputContainer, codec_name: auto, rate: auto = nil, optio
   shareOptions(self, py_codec_context)
   setStreamAttrs(result, py_codec_context, kwargs)
 
-proc add_mux_stream(self: OutputContainer, codec_name: PyStr, rate: auto = nil, kwargs: PyKwargs): Stream {.def.} =
+proc add_mux_stream(self: OutputContainer, codec_name: PyStr, rate: PyObject = nil, kwargs: PyKwargs): Stream {.def.} =
   ## add_mux_stream(codec_name, rate=None)
   ##
   ## Creates a new stream for muxing pre-encoded data without creating a
@@ -421,7 +421,7 @@ proc add_attachment(self: OutputContainer, name, mimetype: PyStr, data: PyBytes)
   result = wrap_stream(self, stream, nil)
   self.streams.add_stream(result)
 
-proc add_data_stream(self: OutputContainer, codec_name: auto = nil, options: OrNone[PyDict] = nil): Stream {.def.} =
+proc add_data_stream(self: OutputContainer, codec_name: PyObject = nil, options: OrNone[PyDict] = nil): Stream {.def.} =
   ## add_data_stream(codec_name=None)
   ##
   ## Creates a new data stream and returns it.
@@ -592,7 +592,7 @@ proc close(self: OutputContainer) {.def.} =
 
   close_output(self)
 
-proc mux(self: OutputContainer, packets: auto) {.def.} =
+proc mux(self: OutputContainer, packets: PyObject) {.def.} =
   # We accept either a Packet, or a sequence of packets. This should smooth out
   # the transition to the new encode API which returns a sequence of packets.
   if packets of Packet:

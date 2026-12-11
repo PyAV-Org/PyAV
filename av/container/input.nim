@@ -214,7 +214,7 @@ proc close(self: InputContainer) {.def.} =
   if res < 0:
     self.err_check(res)
 
-iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs): auto {.def.} =
+iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs): PyObject {.def.} =
   ## demux(streams=None, video=None, audio=None, subtitles=None, data=None)
   ##
   ## Yields a series of :class:`.Packet` from the given set of :class:`.Stream`::
@@ -308,7 +308,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
     if readPacket != nil:
       lib.av_packet_free(addr readPacket)
 
-iterator decode(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs): auto {.def.} =
+iterator decode(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs): PyObject {.def.} =
   ## decode(streams=None, video=None, audio=None, subtitles=None, data=None)
   ##
   ## Yields a series of :class:`.Frame`, or subtitles for subtitle streams,
@@ -323,7 +323,7 @@ iterator decode(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs)
   for packet in self.demux(*args, **kwargs):
     yieldFrom packet.decode()
 
-proc seek(self: InputContainer, offset: auto, _: KwOnly, backward: bool = true, any_frame: bool = false, stream: OrNone[Stream] = nil, unsupported_frame_offset, unsupported_byte_offset: bool = false) {.def.} =
+proc seek(self: InputContainer, offset: PyObject, _: KwOnly, backward: bool = true, any_frame: bool = false, stream: OrNone[Stream] = nil, unsupported_frame_offset, unsupported_byte_offset: bool = false) {.def.} =
   ## seek(offset, *, backward=True, any_frame=False, stream=None)
   ##
   ## Seek to a (key)frame nearest to the given timestamp.
@@ -399,7 +399,7 @@ type Program* {.final.} = ref object of RootObj
   container: InputContainer
   index* {.readonly.}: cint
 
-proc `=cinit`(self: Program, sentinel: auto) =
+proc `=cinit`(self: Program, sentinel: PyObject) =
   if sentinel isnot cinitBypassSentinel:
     raise RuntimeError("cannot manually instantiate Program")
 
@@ -462,5 +462,5 @@ proc `discard`(self: Program): Discard {.def, property.} =
   ## :type: Discard
   Discard(self.programPtr().`discard`)
 
-proc `discard=`(self: Program, value: auto) {.def.} =
+proc `discard=`(self: Program, value: PyObject) {.def.} =
   self.programPtr().`discard` = Discard(value).value

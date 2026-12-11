@@ -83,7 +83,7 @@ type Codec* {.final.} = ref object of RootObj
   desc: ptr Const[lib.AVCodecDescriptor]
   itsHardwareConfigs: PyTupleOf[HWConfig]
 
-proc `=cinit`(self: Codec, name: auto, mode: auto = "r") =
+proc `=cinit`(self: Codec, name: PyObject, mode: PyObject = "r") =
   if name is cinitSentinel:
     return
   if mode == "w":
@@ -106,7 +106,7 @@ proc `=cinit`(self: Codec, name: auto, mode: auto = "r") =
   if (mode == "w") != self.is_encoder:
     raise RuntimeError("Found codec does not match mode.", name, mode)
 
-proc setup(self: Codec, name: auto = nil) =
+proc setup(self: Codec, name: PyObject = nil) =
   if self.raw == nil:
     raise UnknownCodecError(name)
 
@@ -123,7 +123,7 @@ proc `=repr`(self: Codec): PyStr =
   let mode = self.mode
   &"<av.{self.className} {self.name} mode={mode!r}>"
 
-proc create(self: Codec, kind: auto = nil): PyObject {.def.} =
+proc create(self: Codec, kind: PyObject = nil): PyObject {.def.} =
   ## Create a :class:`.CodecContext` for this codec.
   ##
   ## :param str kind: Gives a hint to static type checkers for what exact CodecContext is used.
@@ -349,7 +349,7 @@ proc dump_hwconfigs() {.def.} =
     for config in configs:
       print("       ", config)
 
-proc find_best_pix_fmt_of_list(pix_fmts, src_pix_fmt: auto, has_alpha: auto = false): PyTuple {.def.} =
+proc find_best_pix_fmt_of_list(pix_fmts, src_pix_fmt: PyObject, has_alpha: PyObject = false): PyTuple {.def.} =
   ## Find the best pixel format to convert to given a source format.
   ##
   ## Wraps :ffmpeg:`avcodec_find_best_pix_fmt_of_list`.

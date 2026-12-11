@@ -76,7 +76,7 @@ type FFmpegError {.pyclass.} = ref object of Exception
   ##
   ##     The tuple from :func:`av.logging.get_last_log`, or ``None``.
 
-proc `=init`(self: FFmpegError, code, message: auto, filename, log: auto = nil) =
+proc `=init`(self: FFmpegError, code, message: PyObject, filename, log: PyObject = nil) =
   let args = [code, message]
   if filename or log:
     args.append(filename)
@@ -222,11 +222,11 @@ let ffmpegSpecs = (
 let ErrorType = `enum`.IntEnum("ErrorType", [for spec in ffmpegSpecs: (spec[0], spec[1])], module = `=name`)
 ErrorType.`=doc` = "An enumeration of FFmpeg's error types."
 
-proc `_ error_type_tag`(self: auto): PyBytes {.def.} =
+proc `_ error_type_tag`(self: PyObject): PyBytes {.def.} =
   ## The FFmpeg byte tag for the error.
   code_to_tag(self.value)
 
-proc `_ error_type_strerror`(self: auto): PyStr {.def.} =
+proc `_ error_type_strerror`(self: PyObject): PyStr {.def.} =
   ## The error message that would be returned.
   if self.value == stashedErrorCode: stashedErrorMessage
   else: lib.av_err2str(-self.value)
@@ -272,7 +272,7 @@ var excState: PyObject = local()
 var errCount: cint = 0
 var lastLogCount: cint = 0
 
-proc stash_exception*(exc_info: auto = nil): cint {.discardable, raises: [].} =
+proc stash_exception*(exc_info: PyObject = nil): cint {.discardable, raises: [].} =
   ## Keeps an exception for `err_check` to raise once back in Python. It runs
   ## in the `except` branches of callbacks that FFmpeg calls, which must not
   ## raise, so it is vouched for: printing the exception it drops may fail
@@ -295,7 +295,7 @@ proc stash_exception*(exc_info: auto = nil): cint {.discardable, raises: [].} =
       errCount += 1
   -stashedErrorCode
 
-proc err_check*(res: cint, filename: auto = nil): cint {.cpdef, exceptval: -1, discardable.} =
+proc err_check*(res: cint, filename: PyObject = nil): cint {.cpdef, exceptval: -1, discardable.} =
   ## Raise appropriate exceptions from library return code.
   global errCount
   global lastLogCount

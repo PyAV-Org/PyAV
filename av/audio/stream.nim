@@ -6,7 +6,7 @@ import py/warnings
 import libav as lib
 export Packet, Stream, AudioFrame
 
-proc warnPassthrough(name: auto) {.inline.} =
+proc warnPassthrough(name: PyObject) {.inline.} =
   warnings.warn(&"AudioStream.{name} is deprecated; use AudioStream.cctx.{name} instead", DeprecationWarning, stacklevel = 1)
 
 # Cython functions have no frames, so 1 is the caller.
@@ -21,7 +21,7 @@ proc `=repr`(self: AudioStream): PyStr =
   let form = (if cc.format: cc.format.name else: nil)
   &"<av.AudioStream #{self.index} {self.name} at {self.rate}Hz, {cc.layout.name}, {form} at 0x{builtins.id(self):x}>"
 
-proc `=getattr`(self: AudioStream, name: auto): PyObject {.def.} =
+proc `=getattr`(self: AudioStream, name: PyObject): PyObject {.def.} =
   if self.cctx == nil:
     raise AttributeError(&"'{builtins.type(self).`=name`}' object has no attribute '{name}'")
 
@@ -40,7 +40,7 @@ proc format(self: AudioStream): PyObject {.def, property.} =
 
   self.cctx.format
 
-proc `format=`(self: AudioStream, value: auto) {.def.} =
+proc `format=`(self: AudioStream, value: PyObject) {.def.} =
   warnPassthrough("format")
   if self.cctx != nil:
     self.cctx.format = value
@@ -58,7 +58,7 @@ proc layout(self: AudioStream): PyObject {.def, property.} =
 
   self.cctx.layout
 
-proc `layout=`(self: AudioStream, value: auto) {.def.} =
+proc `layout=`(self: AudioStream, value: PyObject) {.def.} =
   warnPassthrough("layout")
   if self.cctx != nil:
     self.cctx.layout = value

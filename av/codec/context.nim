@@ -184,7 +184,7 @@ type CodecContext* = ref object of RootObj
   itsStatsIn: PyBytes
   ctxFlags*: set[CtxFlag]
 
-proc create(_: typedesc[CodecContext], codec: auto, mode, hwaccel: auto = nil): CodecContext {.def, staticmethod.} =
+proc create(_: typedesc[CodecContext], codec: PyObject, mode, hwaccel: PyObject = nil): CodecContext {.def, staticmethod.} =
   let cy_codec: Codec = (if codec of Codec: codec else: Codec(codec, mode))
   let cCtx: ptr lib.AVCodecContext = lib.avcodec_alloc_context3(cy_codec.raw)
   if cCtx == nil:
@@ -192,7 +192,7 @@ proc create(_: typedesc[CodecContext], codec: auto, mode, hwaccel: auto = nil): 
 
   wrap_codec_context(cCtx, cy_codec.raw, hwaccel)
 
-proc `=cinit`(self: CodecContext, sentinel: auto = nil, args: varargs[PyObject], kwargs: PyKwargs) =
+proc `=cinit`(self: CodecContext, sentinel: PyObject = nil, args: varargs[PyObject], kwargs: PyKwargs) =
   if sentinel isnot cinitSentinel:
     raise RuntimeError("Cannot instantiate CodecContext")
 
@@ -229,7 +229,7 @@ method setup(self: CodecContext, raw: ptr lib.AVCodecContext, codec: ptr Const[l
   self.raw.thread_count = 0  # use as many threads as there are CPUs.
   self.raw.thread_type = 2  # thread within a frame. Does not change the API.
 
-proc assertNotOpen*(self: CodecContext, name: auto) =
+proc assertNotOpen*(self: CodecContext, name: PyObject) =
   if lib.avcodec_is_open(self.raw):
     raise RuntimeError(&"Cannot change {name} after codec is open.")
 
@@ -248,7 +248,7 @@ proc qscale(self: CodecContext): PyBool {.def, property.} =
   ## :rtype: bool
   PyBool(self.raw.flags and lib.AV_CODEC_FLAG_QSCALE)
 
-proc `qscale=`(self: CodecContext, value: auto) {.def.} =
+proc `qscale=`(self: CodecContext, value: PyObject) {.def.} =
   if value:
     self.raw.flags = self.raw.flags or lib.AV_CODEC_FLAG_QSCALE
   else:
@@ -257,7 +257,7 @@ proc `qscale=`(self: CodecContext, value: auto) {.def.} =
 proc copy_opaque(self: CodecContext): PyBool {.def, property.} =
   PyBool(self.raw.flags and lib.AV_CODEC_FLAG_COPY_OPAQUE)
 
-proc `copy_opaque=`(self: CodecContext, value: auto) {.def.} =
+proc `copy_opaque=`(self: CodecContext, value: PyObject) {.def.} =
   if value:
     self.raw.flags = self.raw.flags or lib.AV_CODEC_FLAG_COPY_OPAQUE
   else:
@@ -280,7 +280,7 @@ proc extradata(self: CodecContext): OrNone[PyBytes] {.def, property.} =
   else:
     nil
 
-proc `extradata=`(self: CodecContext, data: auto) {.def.} =
+proc `extradata=`(self: CodecContext, data: PyObject) {.def.} =
   if data == nil:
     lib.av_freep(addr self.raw.extradata)
     self.raw.extradata_size = 0
@@ -379,7 +379,7 @@ proc `=repr`(self: CodecContext): PyStr =
   let name = self.name or "<nocodec>"
   &"<av.{self.className} {typeName}/{name} at 0x{builtins.id(self):x}>"
 
-proc parse(self: CodecContext, raw_input: auto = nil): PyListOf[Packet] {.def.} =
+proc parse(self: CodecContext, raw_input: PyObject = nil): PyListOf[Packet] {.def.} =
   ## Split up a byte stream into list of :class:`.Packet`.
   ##
   ## This is only effectively splitting up a byte stream, and does no
@@ -466,7 +466,7 @@ proc is_hwaccel(self: CodecContext): bool {.def, property.} =
 # resampling audio to a higher rate with a fixed frame size), and the
 # send/recv buffer may hold only one frame. So it is emptied as often as
 # possible.
-iterator `_ send_frame_and_recv`(self: CodecContext, frame: OrNone[Frame]): auto {.def.} =
+iterator `_ send_frame_and_recv`(self: CodecContext, frame: OrNone[Frame]): PyObject {.def.} =
   var packet: Packet
   var res: cint
   releaseGil:
@@ -712,7 +712,7 @@ proc profile(self: CodecContext): OrNone[PyStr] {.def, property.} =
       return desc.profiles[i].name
     i += 1
 
-proc `profile=`(self: CodecContext, value: auto) {.def.} =
+proc `profile=`(self: CodecContext, value: PyObject) {.def.} =
   let desc: ptr Const[lib.AVCodecDescriptor] = lib.avcodec_descriptor_get(self.raw.codec_id)
   if self.raw.codec == nil or desc == nil or desc.profiles == nil:
     return
@@ -738,7 +738,7 @@ proc time_base(self: CodecContext): AVRational {.def, property.} =
 
   from_avrational(self.raw.time_base)
 
-proc `time_base=`(self: CodecContext, value: auto) {.def.} =
+proc `time_base=`(self: CodecContext, value: PyObject) {.def.} =
   if self.is_decoder:
     raise RuntimeError("Cannot access 'time_base' as a decoder")
 
@@ -757,7 +757,7 @@ proc codec_tag(self: CodecContext): PyBytes {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.codec_tag`.
   self.raw.codec_tag.to_bytes(4, byteorder = "little", signed = false).decode(encoding = "latin-1")
 
-proc `codec_tag=`(self: CodecContext, value: auto) {.def.} =
+proc `codec_tag=`(self: CodecContext, value: PyObject) {.def.} =
   var tag: PyObject
   if isinstance(value, (PyBytes, bytearray)) and len(value) == 4:
     tag = PyBytes(value)
@@ -855,7 +855,7 @@ proc thread_type(self: CodecContext): ThreadType {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.thread_type`.
   ThreadType(self.raw.thread_type)
 
-proc `thread_type=`(self: CodecContext, value: auto) {.def.} =
+proc `thread_type=`(self: CodecContext, value: PyObject) {.def.} =
   if lib.avcodec_is_open(self.raw):
     raise RuntimeError("Cannot change thread_type after codec is open.")
 
@@ -900,7 +900,7 @@ proc skip_frame(self: CodecContext): PyStr {.def, property.} =
     return "NONKEY"
   if value == lib.AVDISCARD_ALL: "ALL" else: &"{value}"
 
-proc `skip_frame=`(self: CodecContext, value: auto) {.def.} =
+proc `skip_frame=`(self: CodecContext, value: PyObject) {.def.} =
   if value == "NONE":
     self.raw.skip_frame = lib.AVDISCARD_NONE
   elif value == "DEFAULT":
@@ -933,7 +933,7 @@ proc pkt_timebase(self: CodecContext): AVRational {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.pkt_timebase`.
   from_avrational(self.raw.pkt_timebase)
 
-proc `pkt_timebase=`(self: CodecContext, value: auto) {.def.} =
+proc `pkt_timebase=`(self: CodecContext, value: PyObject) {.def.} =
   to_avrational(value, addr self.raw.pkt_timebase)
 
 proc frame_num(self: CodecContext): int64 {.def, property.} =
@@ -1010,7 +1010,7 @@ proc stats_in(self: CodecContext): OrNone[PyStr] {.def, property.} =
   if self.raw.stats_in == nil: nil
   else: PyBytes_FromString(self.raw.stats_in).decode("utf-8", "replace")
 
-proc `stats_in=`(self: CodecContext, value: auto) {.def.} =
+proc `stats_in=`(self: CodecContext, value: PyObject) {.def.} =
   var value = value
   self.assertNotOpen("stats_in")
   if value == nil:

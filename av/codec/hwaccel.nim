@@ -46,7 +46,7 @@ type HWConfig* {.final.} = ref object of RootObj
   `=weakref`: PyObject
   raw* {.exportc: "ptr".}: ptr Const[lib.AVCodecHWConfig]
 
-proc `=cinit`(self: HWConfig, sentinel: auto) =
+proc `=cinit`(self: HWConfig, sentinel: PyObject) =
   if sentinel isnot cinitSentinel:
     raise RuntimeError("Cannot instantiate CodecContext")
 
@@ -98,7 +98,7 @@ type HWDevice* {.final.} = ref object of RootObj
 proc `=cinit`(self: HWDevice) =
   self.raw = nil
 
-proc `=init`(self: HWDevice, device_type: auto, device, options, flags: auto = nil) =
+proc `=init`(self: HWDevice, device_type: PyObject, device, options, flags: PyObject = nil) =
   if device_type of HWDeviceType:
     self.itsDeviceType = PyInt(device_type)
   elif isinstance(device_type, PyStr):
@@ -168,7 +168,7 @@ type HWAccel* {.final.} = ref object of RootObj
   is_hw_owned* {.readonly.}: bool
   allow_software_fallback* {.public.}: bool
 
-proc `=init`(self: HWAccel, device_type: auto, device: auto = nil, allow_software_fallback: auto = true, options, flags: auto = nil, is_hw_owned: auto = false) =
+proc `=init`(self: HWAccel, device_type: PyObject, device: PyObject = nil, allow_software_fallback: PyObject = true, options, flags: PyObject = nil, is_hw_owned: PyObject = false) =
   if device_type of HWDeviceType:
     self.itsDeviceType = device_type
   elif isinstance(device_type, PyStr):

@@ -50,7 +50,7 @@ iterator items(self: StreamContainer): Stream =
   for stream in self.streams:
     yield stream
 
-proc `[]`(self: StreamContainer, index: auto): PyObject =
+proc `[]`(self: StreamContainer, index: PyObject): PyObject =
   if index of PyInt:
     self.get(index)[0]
   elif isinstance(index, slice):
@@ -73,7 +73,7 @@ proc data(self: StreamContainer): PyTuple {.def, property.} =
 proc attachments(self: StreamContainer): PyTuple {.def, property.} =
   PyTuple((for s in self.streams: (if s.`type` == "attachment": s)))
 
-iterator `_ get_streams`(self: StreamContainer, x: auto): Iterator[Stream] {.def.} =
+iterator `_ get_streams`(self: StreamContainer, x: PyObject): Iterator[Stream] {.def.} =
   if x == nil:
     discard
   elif x of Stream:

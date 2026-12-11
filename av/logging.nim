@@ -96,7 +96,7 @@ proc get_level(): PyObject {.def.} =
   ## Returns the current log level. See :func:`set_level`.
   level_threshold
 
-proc set_level(level: auto) {.def.} =
+proc set_level(level: PyObject) {.def.} =
   ## set_level(level)
   ##
   ## Sets PyAV's log level. It can be set to constants available in this
@@ -121,7 +121,7 @@ proc set_level(level: auto) {.def.} =
   else:
     raise ValueError("level must be: int | None")
 
-proc set_libav_level(level: auto) {.def.} =
+proc set_libav_level(level: PyObject) {.def.} =
   ## Set libav's log level.  It can be set to constants available in this
   ## module: ``PANIC``, ``FATAL``, ``ERROR``, ``WARNING``, ``INFO``,
   ## ``VERBOSE``, ``DEBUG``.
@@ -142,7 +142,7 @@ proc get_skip_repeated(): bool {.def.} =
   ## Will identical logs be emitted?
   skip_repeated
 
-proc set_skip_repeated(v: auto) {.def.} =
+proc set_skip_repeated(v: PyObject) {.def.} =
   ## Set if identical logs will be emitted
   global skip_repeated
   skip_repeated = PyBool(v)
@@ -186,7 +186,7 @@ proc `=enter`(self: Capture): PyList {.def.} =
   self.captures.append(self.logs)
   self.logs
 
-proc `=exit`(self: Capture, `type _`, value, traceback: auto) {.def.} =
+proc `=exit`(self: Capture, `type _`, value, traceback: PyObject) {.def.} =
   self.captures.pop()
 
 let log_context = cython.struct(`class _` = cython.pointer[lib.AVClass], name = ptr cchar)
@@ -250,7 +250,7 @@ proc log_callback_gil(level: cint, c_name: ptr Const[cchar], c_message: ptr ccha
   if isInteresting and not isRepeated:
     log_callback_emit(log)
 
-proc log_callback_emit(log: auto) =
+proc log_callback_emit(log: PyObject) =
   let (lib_level, name, message) = log
   let captures = thread_captures.get(get_ident()) or global_captures
   if captures:
