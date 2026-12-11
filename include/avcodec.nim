@@ -385,6 +385,29 @@ type AVFrame* {.importc: "struct AVFrame".} = object
   crop_left*: csize_t
   crop_right*: csize_t
 
+{.pop.}
+{.push header: "libavutil/frame.h", importc, nogil.}
+
+proc av_frame_alloc*(): ptr AVFrame
+proc av_frame_free*(arg0: ptr ptr AVFrame)
+proc av_frame_ref*(dst: ptr AVFrame; src: ptr Const[AVFrame]): cint
+proc av_frame_unref*(frame: ptr AVFrame)
+proc av_frame_get_buffer*(frame: ptr AVFrame; align: cint): cint
+proc av_frame_make_writable*(frame: ptr AVFrame): cint
+proc av_frame_is_writable*(frame: ptr AVFrame): cint
+proc av_frame_copy_props*(dst: ptr AVFrame; src: ptr Const[AVFrame]): cint
+proc av_frame_apply_cropping*(frame: ptr AVFrame; flags: cint): cint
+proc av_frame_get_plane_buffer*(frame: ptr Const[AVFrame]; plane: cint): ptr AVBufferRef
+
+{.pop.}
+{.push header: "libavutil/hwcontext.h", importc, nogil.}
+
+proc av_hwframe_transfer_data*(dst: ptr AVFrame; src: ptr Const[AVFrame]; flags: cint): cint
+proc av_hwframe_get_buffer*(hwframe_ctx: ptr AVBufferRef; frame: ptr AVFrame; flags: cint): cint
+
+{.pop.}
+{.push header: "libavcodec/avcodec.h", importc, nogil.}
+
 type AVPacket* {.importc: "struct AVPacket".} = object
   buf*: ptr AVBufferRef
   pts*: int64
@@ -481,8 +504,6 @@ proc avcodec_parameters_to_context*(codec: ptr AVCodecContext; par: ptr Const[AV
 
 type AVBitStreamFilter* {.importc: "struct AVBitStreamFilter".} = object
   name*: ptr Const[cchar]
-
-type AVCodecParameters* {.importc: "struct AVCodecParameters", incompleteStruct.} = object
 
 type AVBSFContext* {.importc: "struct AVBSFContext".} = object
   filter*: ptr Const[AVBitStreamFilter]

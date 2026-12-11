@@ -18,9 +18,7 @@ proc swresample_license*(): ptr Const[cchar]
 lib.avdevice_register_all()
 # Exports.
 let time_base = lib.AV_TIME_BASE
-proc decode_version(v: cint): PyTuple =
-  if v < 0:
-    return (-1, -1, -1)
+proc decode_version(v: cuint): PyTuple =
   let major = (v shr 16) and 255
   let minor = (v shr 8) and 255
   let micro = v and 255

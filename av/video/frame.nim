@@ -20,7 +20,7 @@ export uintptr_t, Frame, VideoFormat, VideoReformatter
 
 # Holds the VideoReformatter shared by all frames converted on this thread.
 let `_ thread_local` = threading.local()
-proc cudaDeviceCtxFree(device_ctx: ptr lib.AVHWDeviceContext) {.nogil, raises: [].} =
+proc cudaDeviceCtxFree(device_ctx: ptr lib.AVHWDeviceContext) {.cdecl, nogil, raises: [].} =
   var ownerRef: ptr lib.AVBufferRef = cast[ptr lib.AVBufferRef](device_ctx.user_opaque)
   lib.av_buffer_unref(addr ownerRef)
   device_ctx.user_opaque = nil
@@ -180,12 +180,12 @@ proc consumeDlpack(obj, stream: PyObject): ptr DLManagedTensor =
   if PyCapsule_SetName(capsule, b"used_dltensor") != 0:
     raise RuntimeError("PyCapsule_SetName failed")
 
-proc dlpackAvbufferFree(opaque: pointer; data: ptr uint8) {.nogil, raises: [].} =
+proc dlpackAvbufferFree(opaque: pointer; data: ptr uint8) {.cdecl, nogil, raises: [].} =
   let managed = cast[ptr DLManagedTensor](opaque)
   if managed != nil and managed.deleter != nil:   # DLPack allows no deleter
     managed.deleter(managed)
 
-proc numpyAvbufferFree(opaque: pointer; data: ptr uint8) {.nogil, raises: [].} =
+proc numpyAvbufferFree(opaque: pointer; data: ptr uint8) {.cdecl, nogil, raises: [].} =
   if opaque != nil:
     acquireGil:
       Py_DECREF(cast[PyObject](opaque))

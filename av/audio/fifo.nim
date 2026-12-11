@@ -49,7 +49,7 @@ method write(self: AudioFifo; frame: OrNone[AudioFrame]) {.cpdef.} =
     # Figure out our "time_base".
     if frame.itsTimeBase.num != 0 and frame.raw.sample_rate != 0:
       self.pts_per_sample = frame.itsTimeBase.den / PyFloat(frame.itsTimeBase.num)
-      self.pts_per_sample /= frame.raw.sample_rate
+      self.pts_per_sample /= cdouble(frame.raw.sample_rate)
     else:
       self.pts_per_sample = 0
     self.raw = lib.av_audio_fifo_alloc(cast[lib.AVSampleFormat](frame.raw.format), frame.layout.nb_channels, frame.raw.nb_samples * 2)
@@ -101,7 +101,7 @@ method read(self: AudioFifo; samples: cint = 0; partial: bool = false): AudioFra
   # Align?
   err_check(lib.av_audio_fifo_read(self.raw, cast[ptr pointer](result.raw.extended_data), samples))
   if self.pts_per_sample:
-    result.raw.pts = cast[uint64](self.pts_per_sample * self.samples_read)
+    result.raw.pts = cast[int64](self.pts_per_sample * self.samples_read)
   else:
     result.raw.pts = lib.AV_NOPTS_VALUE
   self.samples_read += samples

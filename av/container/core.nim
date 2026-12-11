@@ -98,7 +98,7 @@ proc freeChapterArray(chapters: ptr AVChapterPtrPtr; count: Py_ssize_t) {.nogil,
     lib.av_freep(cast[ptr pointer](chapters))
 
 proc freeChapters(ctx: ptr lib.AVFormatContext) {.nogil, raises: [].} =
-  freeChapterArray(addr ctx.chapters, ctx.nb_chapters)
+  freeChapterArray(addr ctx.chapters, Py_ssize_t(ctx.nb_chapters))
   ctx.nb_chapters = 0
 
 # fmt: off

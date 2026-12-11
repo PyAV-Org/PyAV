@@ -202,7 +202,7 @@ proc log(level: cint; name, message: PyStr) {.cpdef.} =
   ##
   ## This is mostly for testing.
   let message_bytes: PyBytes = message.encode("utf-8")
-  let obj: ptr log_context = cast[ptr log_context](malloc(sizeof(log_context)))
+  let obj: ptr log_context = cast[ptr log_context](malloc(csize_t(sizeof(log_context))))
   if obj == nil:
     raise MemoryError("Failed to allocate a log context")
   try:
@@ -261,7 +261,7 @@ proc log_callback_emit(log: auto) =
   let logger = logging.getLogger(logger_name)
   logger.log(py_level, message.strip())
 
-proc log_callback(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib.va_list) {.nogil, raises: [].} =
+proc log_callback(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib.va_list) {.cdecl, nogil, raises: [].} =
   let inited: bool = Py_IsInitialized()
   if not inited:
     return
@@ -286,7 +286,7 @@ proc log_callback(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib
         let (exc, `type _`, tb) = sys.exc_info()
         PyErr_Display(exc, `type _`, tb)
 
-proc nolog_callback(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib.va_list) {.nogil, raises: [].} =
+proc nolog_callback(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib.va_list) {.cdecl, nogil, raises: [].} =
   discard
 
 lib.av_log_set_callback(nolog_callback)
