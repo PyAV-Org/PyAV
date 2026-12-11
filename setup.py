@@ -13,7 +13,6 @@ from Cython.Build import cythonize
 from Cython.Compiler.AutoDocTransforms import EmbedSignature
 from setuptools import Extension, find_packages, setup
 from setuptools.command.build_ext import build_ext
-from setuptools.command.build_py import build_py
 from setuptools.errors import CompileError, LinkError
 
 FFMPEG_LIBRARIES = [
@@ -451,33 +450,13 @@ class build_bundle(build_ext):
 ext_modules = [make_bundle(ext_modules)]
 
 package_folders = pathlib.Path(IMPORT_NAME).glob("**/")
-package_data = {
-    ".".join(pckg.parts): ["*.pxd", "*.pyi", "*.typed"] for pckg in package_folders
-}
-
-
-class build_py_generated(build_py):
-    """Also installs the generated .pxd files, which live outside the package
-    (in GENERATED_DIR), so that other projects can cimport av."""
-
-    def run(self):
-        super().run()
-        top = os.path.join(GENERATED_DIR, IMPORT_NAME)
-        for dirname, dirnames, filenames in os.walk(top):
-            for filename in filenames:
-                if filename.endswith(".pxd"):
-                    source = os.path.join(dirname, filename)
-                    target = os.path.join(
-                        self.build_lib, os.path.relpath(source, GENERATED_DIR)
-                    )
-                    self.mkpath(os.path.dirname(target))
-                    self.copy_file(source, target)
+package_data = {".".join(pckg.parts): ["*.pyi", "*.typed"] for pckg in package_folders}
 
 
 setup(
     packages=find_packages(include=[f"{IMPORT_NAME}*"]),
     package_data=package_data,
     ext_modules=ext_modules,
-    cmdclass={"build_ext": build_bundle, "build_py": build_py_generated},
+    cmdclass={"build_ext": build_bundle},
     options=options,
 )
