@@ -56,10 +56,8 @@ proc `=init`(self: AVRational; num: auto = 0; den: auto = 1) =
       # A single number (float, Decimal, Fraction, ...) is converted exactly.
       let frac = Fraction(num)
       (top, bottom) = (frac.numerator, frac.denominator)
-  var n64: clonglong
-  var d64: clonglong
-  var n: cint
-  var d: cint
+  var n64, d64: clonglong
+  var n, d: cint
   try:
     (n64, d64) = (top, bottom)
     if lib.av_reduce(addr n, addr d, n64, d64, high(int32)) == 0:
@@ -108,7 +106,7 @@ proc `=hash`(self: AVRational): PyObject =
 proc `=reduce`(self: AVRational): PyTuple =
   (AVRational, (self.num, self.den))
 
-proc `=eq`(self: AVRational; other: auto): PyObject =
+proc `=eq`(self: AVRational; other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
     let o: AVRational = other
     return self.num == o.num and self.den == o.den
@@ -119,22 +117,22 @@ proc `=eq`(self: AVRational; other: auto): PyObject =
   else:
     Fraction(self.num, self.den).`=eq`(other)
 
-proc `=lt`(self: AVRational; other: auto): PyObject =
+proc `=lt`(self: AVRational, other: PyObject): PyObject =
   let cb = orderClass(other)
   if self.den == 0 or cb != ocFinite: compare(self, cb, opLt)
   else: Fraction(self.num, self.den).`=lt`(other)
 
-proc `=le`(self: AVRational; other: auto): PyObject =
+proc `=le`(self: AVRational, other: PyObject): PyObject =
   let cb = orderClass(other)
   if self.den == 0 or cb != ocFinite: compare(self, cb, opLe)
   else: Fraction(self.num, self.den).`=le`(other)
 
-proc `=gt`(self: AVRational; other: auto): PyObject =
+proc `=gt`(self: AVRational, other: PyObject): PyObject =
   let cb = orderClass(other)
   if self.den == 0 or cb != ocFinite: compare(self, cb, opGt)
   else: Fraction(self.num, self.den).`=gt`(other)
 
-proc `=ge`(self: AVRational; other: auto): PyObject =
+proc `=ge`(self: AVRational, other: PyObject): PyObject =
   let cb = orderClass(other)
   if self.den == 0 or cb != ocFinite: compare(self, cb, opGe)
   else: Fraction(self.num, self.den).`=ge`(other)
@@ -142,17 +140,17 @@ proc `=ge`(self: AVRational; other: auto): PyObject =
 proc `=neg`(self: AVRational): AVRational =
   AVRational(-self.num, self.den)
 
-proc `=mul`(self: AVRational; other: auto): PyObject =
+proc `=mul`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
     let o: AVRational = other
     from_avrational(lib.av_mul_q(self.q(), o.q()))
   else:
     Fraction(self.num, self.den).`=mul`(other)
 
-proc `=rmul`(self: AVRational; other: auto): PyObject =
+proc `=rmul`(self: AVRational, other: PyObject): PyObject =
   Fraction(self.num, self.den).`=rmul`(other)
 
-proc `=truediv`(self: AVRational; other: auto): PyObject =
+proc `=truediv`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
     let o: AVRational = other
     if o.num == 0:
@@ -185,7 +183,7 @@ proc `=sub`(self: AVRational; other: auto): PyObject =
 proc `=rsub`(self: AVRational; other: auto): PyObject =
   Fraction(self.num, self.den).`=rsub`(other)
 
-proc orderClass(v: auto): OrderClass =
+proc orderClass(v: PyObject): OrderClass =
   if builtins.type(v) is AVRational:
     let o: AVRational = v
     if o.den != 0: ocFinite
@@ -210,7 +208,7 @@ proc orderClass(v: auto): OrderClass =
 
 # Returns object, not bint: NotImplemented must reach Python intact so the
 # reflected operator gets a turn.
-proc compare(a: AVRational; cb: OrderClass; op: CmpOp): PyObject =
+proc compare(a: AVRational, cb: OrderClass, op: CmpOp): PyObject =
   if cb == ocUnknown:
     return NotImplemented
   if cb == ocNan:

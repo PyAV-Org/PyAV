@@ -12,9 +12,4 @@ if ! command -v "$NIMTOCY" >/dev/null; then
     exit 1
 fi
 cd "$ROOT"
-status=0
-for f in $(find av include -name '*.nim' | sort); do
-    "$NIMTOCY" -p:"$ROOT" -p:"$ROOT/include" --outdir:"$OUT/$(dirname "$f")" "$f" >/dev/null \
-        || { echo "nimtocy failed: $f" >&2; status=1; }
-done
-exit $status
+"$NIMTOCY" -p:"$ROOT" -p:"$ROOT/include" --outdir:"$OUT" av include >/dev/null
