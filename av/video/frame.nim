@@ -233,33 +233,33 @@ proc byteswap_array(array: PyObject, big_endian: bool): PyObject {.inline.} =
 # Planar RGB that swscale packs without changing a value, several times faster
 # than numpy interleaves the planes. Not 9 to 14 bit, which it rescales to 16.
 let `_ packed_rgb` = {"gbrp": "rgb24", "gbrap": "rgba", "gbrp16le": "rgb48le", "gbrp16be": "rgb48be", "gbrap16le": "rgba64le", "gbrap16be": "rgba64be"}
-proc copy_bytes_to_plane(img_bytes: PyObject, plane: VideoPlane, bytes_per_pixel: cuint, flip_horizontal, flip_vertical: bool) =
+proc copy_bytes_to_plane(img_bytes: PyObject, plane: VideoPlane, bytes_per_pixel: csize_t, flip_horizontal, flip_vertical: bool) =
   let i_buf: MemoryView[Const[uint8]] = img_bytes
   var iPos: csize_t = 0
   let iStride: csize_t = plane.width * bytes_per_pixel
   let o_buf: MemoryView[uint8] = plane
   var oPos: csize_t = 0
-  let oStride: csize_t = abs(plane.line_size)
+  let oStride = csize_t(abs(plane.line_size))
   var startRow, endRow, step: cint
   if flip_vertical:
-    startRow = plane.height - 1
+    startRow = cint(plane.height) - 1
     endRow = -1
     step = -1
   else:
     startRow = 0
-    endRow = plane.height
+    endRow = cint(plane.height)
     step = 1
   for row in range(startRow, endRow, step):
     iPos = row * iStride
     if flip_horizontal:
-      for i in range(0, iStride, bytes_per_pixel):
+      for i in range(csize_t(0), iStride, bytes_per_pixel):
         for j in 0 ..< bytes_per_pixel:
           o_buf[oPos + i + j] = i_buf[iPos + iStride - i - bytes_per_pixel + j]
     else:
       o_buf[oPos..<oPos + iStride] = i_buf[iPos..<iPos + iStride]
     oPos += oStride
 
-proc copy_array_to_plane(array: PyObject, plane: VideoPlane, bytes_per_pixel: cuint) =
+proc copy_array_to_plane(array: PyObject, plane: VideoPlane, bytes_per_pixel: csize_t) =
   var array = array
   if not array.flags.c_contiguous:
     array = array.copy()
@@ -944,7 +944,7 @@ proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height, line
   # which may raise, before taking the reference FFmpeg's buffer will own.)
   self.readonly = not buffer.flags.writeable
   Py_INCREF(py_buf)
-  self.raw.buf[0] = lib.av_buffer_create(cPtr, required, numpyAvbufferFree, cast[pointer](py_buf), (if self.readonly: lib.AV_BUFFER_FLAG_READONLY else: 0))
+  self.raw.buf[0] = lib.av_buffer_create(cPtr, csize_t(required), numpyAvbufferFree, cast[pointer](py_buf), (if self.readonly: lib.AV_BUFFER_FLAG_READONLY else: 0))
   if self.raw.buf[0] == nil:
     Py_DECREF(py_buf)
     raise MemoryError("av_buffer_create failed")

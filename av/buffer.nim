@@ -20,11 +20,11 @@ proc `=cinit`(self: ByteSource, owner: PyObject) =
     # The str owns this UTF-8 buffer. len() would count characters, not
     # encoded bytes.
     self.raw = cast[ptr cuchar](PyUnicode_AsUTF8AndSize(owner, addr size))
-    self.length = size
+    self.length = csize_t(size)
     return
   if owner of PyBytes:
     self.raw = owner
-    self.length = len(owner)
+    self.length = csize_t(len(owner))
     return
   if PyObject_CheckBuffer(owner):
     # Can very likely use PyBUF_ND instead of PyBUF_SIMPLE
@@ -32,7 +32,7 @@ proc `=cinit`(self: ByteSource, owner: PyObject) =
     if not res:
       self.has_view = true
       self.raw = cast[ptr cuchar](self.view.buf)
-      self.length = self.view.len
+      self.length = csize_t(self.view.len)
       return
   raise TypeError("expected bytes, bytearray or memoryview")
 
