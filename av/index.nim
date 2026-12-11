@@ -85,7 +85,7 @@ proc `[]`(self: IndexEntries; index: auto): PyObject =
     if index < 0 or index >= n:
       raise IndexError(&"Index entries {index} out of bounds for size {n}")
 
-    let cIdx: cint = index
+    let cIdx: cint = cint(index)
     var entry: ptr Const[lib.AVIndexEntry]
     releaseGil:
       entry = lib.avformat_index_get_entry(self.stream.raw, cIdx)

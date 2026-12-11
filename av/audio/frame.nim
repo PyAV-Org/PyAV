@@ -31,7 +31,7 @@ proc `=cinit`(self: AudioFrame; format: auto = "s16"; layout: auto = "stereo"; s
   self.setup(AudioFormat(format).sample_fmt, AudioLayout(layout).layout, samples, align)
 
 proc setup*(self: AudioFrame; format: lib.AVSampleFormat; layout: lib.AVChannelLayout; nb_samples, align: cuint) =
-  self.raw.nb_samples = nb_samples
+  self.raw.nb_samples = cint(nb_samples)
   self.raw.format = format
   err_check(lib.av_channel_layout_copy(addr self.raw.ch_layout, addr layout))
   # Sometimes this is called twice. Oh well.
@@ -40,7 +40,7 @@ proc setup*(self: AudioFrame; format: lib.AVSampleFormat; layout: lib.AVChannelL
     # Cleanup the old buffer.
     lib.av_freep(addr self.buffer)
     # Get a new one.
-    self.bufSize = err_check(lib.av_samples_get_buffer_size(nil, self.layout.nb_channels, nb_samples, format, align))
+    self.bufSize = csize_t(err_check(lib.av_samples_get_buffer_size(nil, self.layout.nb_channels, cint(nb_samples), format, cint(align))))
     # Raw storage for the frame's data. Nothing else may touch it.
     self.buffer = cast[ptr uint8](lib.av_malloc(self.bufSize))
     if self.buffer == nil:

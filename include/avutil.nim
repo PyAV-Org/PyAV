@@ -101,6 +101,14 @@ type AVRational* = object
   den*: cint
 
 proc av_rescale_q*(a: int64; bq, cq: AVRational): int64
+
+type AVMediaType* {.importc: "enum AVMediaType".} = enum
+  AVMEDIA_TYPE_VIDEO
+  AVMEDIA_TYPE_AUDIO
+  AVMEDIA_TYPE_DATA
+  AVMEDIA_TYPE_SUBTITLE
+  AVMEDIA_TYPE_ATTACHMENT
+
 proc av_get_media_type_string*(media_type: AVMediaType): ptr Const[cchar]
 
 {.pop.}
@@ -179,17 +187,6 @@ proc av_err2str*(errnum: cint): ptr cchar
 {.pop.}
 {.push header: "libavutil/frame.h", importc, nogil.}
 
-proc av_frame_alloc*(): ptr AVFrame
-proc av_frame_free*(arg0: ptr ptr AVFrame)
-proc av_frame_ref*(dst: ptr AVFrame; src: ptr Const[AVFrame]): cint
-proc av_frame_unref*(frame: ptr AVFrame)
-proc av_frame_get_buffer*(frame: ptr AVFrame; align: cint): cint
-proc av_frame_make_writable*(frame: ptr AVFrame): cint
-proc av_frame_is_writable*(frame: ptr AVFrame): cint
-proc av_frame_copy_props*(dst: ptr AVFrame; src: ptr Const[AVFrame]): cint
-proc av_frame_apply_cropping*(frame: ptr AVFrame; flags: cint): cint
-proc av_frame_get_plane_buffer*(frame: ptr Const[AVFrame]; plane: cint): ptr AVBufferRef
-
 type AnonymousEnum2* {.anonymous.} = enum
   AV_FRAME_CROP_UNALIGNED
 
@@ -235,8 +232,6 @@ proc av_hwdevice_ctx_create*(device_ctx: ptr ptr AVBufferRef; `type`: AVHWDevice
 proc av_hwdevice_find_type_by_name*(name: ptr Const[cchar]): AVHWDeviceType
 proc av_hwdevice_get_type_name*(`type`: AVHWDeviceType): ptr Const[cchar]
 proc av_hwdevice_iterate_types*(prev: AVHWDeviceType): AVHWDeviceType
-proc av_hwframe_transfer_data*(dst: ptr AVFrame; src: ptr Const[AVFrame]; flags: cint): cint
-proc av_hwframe_get_buffer*(hwframe_ctx: ptr AVBufferRef; frame: ptr AVFrame; flags: cint): cint
 proc av_hwframe_ctx_alloc*(device_ref: ptr AVBufferRef): ptr AVBufferRef
 proc av_hwframe_ctx_init*(`ref`: ptr AVBufferRef): cint
 
@@ -269,7 +264,7 @@ proc av_log*(`ptr`: pointer; level: cint; fmt: ptr Const[cchar]) {.varargs.}
 
 type av_log_callback* = proc (arg0: pointer; arg1: cint; arg2: ptr Const[cchar]; arg3: va_list) {.cdecl, raises: [], nogil.}
 
-proc av_log_default_callback*(arg0: pointer; arg1: cint; arg2: ptr Const[cchar]; arg3: va_list)
+proc av_log_default_callback*(arg0: pointer; arg1: cint; arg2: ptr Const[cchar]; arg3: va_list) {.cdecl.}
 proc av_log_set_callback*(callback: av_log_callback)
 proc av_log_set_level*(level: cint)
 

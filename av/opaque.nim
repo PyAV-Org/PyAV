@@ -3,7 +3,7 @@ from libc/string import memcpy
 
 var opaque_container*: OpaqueContainer
 # type:ignore
-proc key_free(opaque: pointer; data: ptr uint8) {.raises: [], nogil.} =
+proc key_free(opaque: pointer; data: ptr uint8) {.cdecl, raises: [], nogil.} =
   let name = cast[ptr cchar](data)
   acquireGil:
     # A dict's pop with a default, on an integer key, does not fail.
@@ -28,11 +28,11 @@ proc add*(self: OpaqueContainer; v: PyObject): ptr lib.AVBufferRef =
   with cython.critical_section(self):
     key = self.nextKey
     self.nextKey += 1
-  let data = cast[ptr uint8](lib.av_malloc(sizeof(uint64)))
+  let data = cast[ptr uint8](lib.av_malloc(csize_t(sizeof(uint64))))
   if data == nil:
     raise MemoryError("Failed to allocate memory for key")
 
-  memcpy(data, addr key, sizeof(uint64))
+  memcpy(data, addr key, csize_t(sizeof(uint64)))
   # Create the buffer with our free callback
   result = lib.av_buffer_create(data, sizeof(uint64), key_free, nil, 0)
   if result == nil:
@@ -49,4 +49,4 @@ proc get*(self: OpaqueContainer; name: ptr cchar): PyObject =
 proc pop(self: OpaqueContainer; name: ptr cchar): PyObject =
   self.objects.pop(cast[ptr uint64](name)[0], nil)
 
-let opaque_container = OpaqueContainer()
+opaque_container = OpaqueContainer()

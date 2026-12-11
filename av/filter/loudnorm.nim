@@ -12,7 +12,7 @@ export AudioStream
 var jsonBuffer: array[2048, cchar]
 var jsonCaptured: bool = false
 
-proc captureJson(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib.va_list) {.nogil, raises: [].} =
+proc captureJson(raw: pointer; level: cint; format: ptr Const[cchar]; args: lib.va_list) {.cdecl, nogil, raises: [].} =
   ## A log callback. The loudnorm filter prints its stats as a JSON line.
   global jsonCaptured
   var line: array[2048, cchar]

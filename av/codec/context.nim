@@ -20,7 +20,7 @@ export ByteSource, Codec, HWAccel, Frame, Packet
 
 var cinitSentinel: PyObject = PyObject()
 proc toPyBytes(data: ptr uint8; size: csize_t): PyBytes =
-  PyBytes_FromStringAndSize(cast[ptr cchar](data), size)
+  PyBytes_FromStringAndSize(cast[ptr cchar](data), Py_ssize_t(size))
 
 proc wrap_codec_context*(c_ctx: ptr lib.AVCodecContext; c_codec: ptr Const[lib.AVCodec]; hwaccel: HWAccel): CodecContext =
   ## Build an bv.CodecContext for an existing AVCodecContext.
@@ -436,7 +436,7 @@ proc parse(self: CodecContext; raw_input: auto = nil): PyListOf[Packet] {.def.} 
         #
         # ... but this results in corruption.
         packet = Packet(outSize)
-        memcpy(packet.raw.data, outData, outSize)
+        memcpy(packet.raw.data, outData, csize_t(outSize))
         # Propagate the timing information the parser inferred for
         # this frame onto the packet (mirrors FFmpeg's parse_packet).
         packet.raw.pts = self.parser.pts

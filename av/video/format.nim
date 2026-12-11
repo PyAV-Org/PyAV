@@ -138,13 +138,13 @@ proc width(self: VideoFormatComponent): cint {.def, property.} =
   ## The width of this component's plane.
   ##
   ## Requires the parent :class:`VideoFormat` to have a width.
-  if self.is_chroma: self.format.chroma_width() else: self.format.width
+  if self.is_chroma: self.format.chroma_width() else: cint(self.format.width)
 
 proc height(self: VideoFormatComponent): cint {.def, property.} =
   ## The height of this component's plane.
   ##
   ## Requires the parent :class:`VideoFormat` to have a height.
-  if self.is_chroma: self.format.chroma_height() else: self.format.height
+  if self.is_chroma: self.format.chroma_height() else: cint(self.format.height)
 
 let names = PySet()
 var desc: ptr Const[lib.AVPixFmtDescriptor] = nil

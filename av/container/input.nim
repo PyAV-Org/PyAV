@@ -172,7 +172,7 @@ proc programs(self: InputContainer): PyTuple {.def, property.} =
   ## :type: tuple[Program, ...]
   self.assertOpen()
   var i: cuint
-  PyTuple((for i in 0 ..< self.raw.nb_programs: wrap_program(self, i)))
+  PyTuple((for i in 0 ..< self.raw.nb_programs: wrap_program(self, cint(i))))
 
 proc probe_score(self: InputContainer): cint {.def, property.} =
   ## How confident FFmpeg was when it detected the input format, from 0 to 100.
@@ -246,7 +246,7 @@ iterator demux(self: InputContainer; args: varargs[PyObject]; kwargs: PyKwargs):
     for i in 0 ..< nbStreams:
       includeStream[i] = 0
     for stream in streams:
-      i = stream.index
+      i = cuint(stream.index)
       if i >= nbStreams:
         raise ValueError(&"stream index {i} out of range")
 

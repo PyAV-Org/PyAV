@@ -125,7 +125,7 @@ proc packetSidedataFromPacket(packet: ptr lib.AVPacket; dtype: lib.AVPacketSideD
     if found:
       memcpy(result.data, c_ptr.data, c_ptr.size)
 
-proc pythonFree(opaque: pointer; data: ptr uint8) {.nogil, raises: [].} =
+proc pythonFree(opaque: pointer; data: ptr uint8) {.cdecl, nogil, raises: [].} =
   if opaque != nil:
     acquireGil:
       Py_DECREF(cast[PyObject](opaque))
@@ -218,7 +218,7 @@ proc `=repr`(self: Packet): PyStr =
 
 # Buffer protocol.
 method bufSize(self: Packet): csize_t =
-  self.raw.size
+  csize_t(self.raw.size)
 
 method bufPtr(self: Packet): pointer =
   self.raw.data

@@ -11,4 +11,4 @@ proc `=cinit`(self: AudioPlane; frame: AudioFrame; index: cint) =
 
 method bufSize(self: AudioPlane): csize_t =
   # Only the first linesize is ever populated, but it applies to every plane.
-  self.frame.raw.linesize[0]
+  csize_t(self.frame.raw.linesize[0])

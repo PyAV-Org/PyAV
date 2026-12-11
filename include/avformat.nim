@@ -11,13 +11,6 @@ var AVSEEK_FLAG_ANY*: cint
 var AVSEEK_FLAG_FRAME*: cint
 var AVIO_FLAG_WRITE*: cint
 
-type AVMediaType* {.importc: "enum AVMediaType".} = enum
-  AVMEDIA_TYPE_VIDEO
-  AVMEDIA_TYPE_AUDIO
-  AVMEDIA_TYPE_DATA
-  AVMEDIA_TYPE_SUBTITLE
-  AVMEDIA_TYPE_ATTACHMENT
-
 type AVStream* {.importc: "struct AVStream".} = object
   index*: cint
   id*: cint

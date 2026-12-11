@@ -19,7 +19,7 @@ proc setCodecparExtradata(stream: ptr lib.AVStream; data: ptr uint8; size: cint)
   if buf == nil:
     raise MemoryError("Could not allocate extradata")
 
-  memcpy(buf, data, size)
+  memcpy(buf, data, csize_t(size))
   memset(buf + size, 0, lib.AV_INPUT_BUFFER_PADDING_SIZE)
   lib.av_freep(addr stream.codecpar.extradata)
   stream.codecpar.extradata = buf

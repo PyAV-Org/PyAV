@@ -1,5 +1,6 @@
 import libav as lib
 from cpython import PyBuffer_FillInfo, PyBytes_FromString
+from cpython/buffer import Py_buffer
 from libc/string import memcpy
 
 type SubtitleProxy* {.final.} = ref object of RootObj
@@ -24,7 +25,7 @@ proc `=cinit`(self: SubtitleSet; proxy_or_sentinel: auto = nil) =
   elif proxy_or_sentinel of SubtitleProxy:
     # Creating from decoded subtitle
     self.proxy = proxy_or_sentinel
-    self.rects = PyTuple((for i in 0 ..< self.proxy.struct.num_rects: build_subtitle(self, i)))
+    self.rects = PyTuple((for i in 0 ..< self.proxy.struct.num_rects: build_subtitle(self, cint(i))))
   else:
     raise TypeError("SubtitleSet requires a SubtitleProxy or use SubtitleSet.create()")
 
