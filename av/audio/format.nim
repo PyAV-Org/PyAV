@@ -14,7 +14,7 @@ type AudioFormat* {.final.} = ref object of RootObj
   ## Descriptor of audio formats.
   sample_fmt*: lib.AVSampleFormat
 
-proc `=cinit`(self: AudioFormat, name: auto) =
+proc `=cinit`(self: AudioFormat, name: PyObject) =
   if name is cinitBypassSentinel:
     return
   var sampleFmt: lib.AVSampleFormat

@@ -8,7 +8,7 @@ var cinitBypassSentinel: PyObject = PyObject()
 type MotionVectors* {.final.} = ref object of SideData
   itsLen: Py_ssize_t
 
-proc `=cinit`(self: MotionVectors, sentinel: auto, frame: Frame, index: cint) =
+proc `=cinit`(self: MotionVectors, sentinel: PyObject, frame: Frame, index: cint) =
   # SideData.__cinit__ has already run with the same arguments.
   self.itsLen = self.raw.size div sizeof(lib.AVMotionVector)
 
@@ -27,7 +27,7 @@ proc `[]`(self: MotionVectors, index: Py_ssize_t): MotionVector =
 
   MotionVector(cinitBypassSentinel, self, index)
 
-iterator items(self: MotionVectors): auto =
+iterator items(self: MotionVectors): PyObject =
   ## Iterate over all motion vectors.
   for i in 0 ..< (self.itsLen):
     yield self[i]
@@ -46,7 +46,7 @@ type MotionVector* {.final.} = ref object of RootObj
   parent: MotionVectors
   raw {.exportc: "ptr".}: ptr lib.AVMotionVector
 
-proc `=cinit`(self: MotionVector, sentinel: auto, parent: MotionVectors, index: cint) =
+proc `=cinit`(self: MotionVector, sentinel: PyObject, parent: MotionVectors, index: cint) =
   if sentinel isnot cinitBypassSentinel:
     raise RuntimeError("cannot manually instantiate MotionVector")
 

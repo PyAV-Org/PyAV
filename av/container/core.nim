@@ -215,7 +215,7 @@ type Container* {.noGcClear.} = ref object of RootObj
     ## The files io_open made that FFmpeg hasn't closed yet, linked
     ## through `heldNext`.
 
-proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, container_options, hwaccel, buffer_size, open_timeout, read_timeout, io_open: auto) =
+proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, container_options, hwaccel, buffer_size, open_timeout, read_timeout, io_open: PyObject) =
   var `file _` = `file _`
   var format_name = format_name
   if sentinel isnot cinitSentinel:
@@ -331,7 +331,7 @@ proc `=destroy`(self: Container) =
 proc `=enter`(self: Container): Container {.def.} =
   self
 
-proc `=exit`(self: Container, exc_type, exc_val, exc_tb: auto) {.def.} =
+proc `=exit`(self: Container, exc_type, exc_val, exc_tb: PyObject) {.def.} =
   self.close()
 
 proc close(self: Container) {.def.} =
@@ -403,7 +403,7 @@ proc chapters(self: Container): PyListOf[PyDict] {.def.} =
     let ch = self.raw.chapters[i]
     result.append({"id": ch.id, "start": ch.start, "end": ch.`end`, "time_base": from_avrational(ch.time_base), "metadata": avdict_to_dict(ch.metadata)})
 
-proc set_chapters(self: Container, chapters: auto) {.def.} =
+proc set_chapters(self: Container, chapters: PyObject) {.def.} =
   self.assertOpen()
   let count = len(chapters)
   var chArray: AVChapterPtrPtr
@@ -441,7 +441,7 @@ proc set_chapters(self: Container, chapters: auto) {.def.} =
   self.raw.nb_chapters = cast[cuint](count)
   self.raw.chapters = chArray
 
-proc open(file: auto, mode, format, options, container_options: auto = nil, buffer_size: auto = 32768, timeout, io_open, hwaccel: auto = nil): Container {.def.} =
+proc open(file: PyObject, mode, format, options, container_options: PyObject = nil, buffer_size: PyObject = 32768, timeout, io_open, hwaccel: PyObject = nil): Container {.def.} =
   ## open(file, mode='r', **kwargs)
   ##
   ## Main entrypoint to opening files/streams.

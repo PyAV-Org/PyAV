@@ -10,7 +10,7 @@ type FilterLink* {.final.} = ref object of RootObj
   graph* {.readonly.}: Graph
   raw {.exportc: "ptr".}: ptr lib.AVFilterLink
 
-proc `=cinit`(self: FilterLink, sentinel: auto) =
+proc `=cinit`(self: FilterLink, sentinel: PyObject) =
   if sentinel isnot cinitSentinel:
     raise RuntimeError("cannot instantiate FilterLink")
 
@@ -61,7 +61,7 @@ type FilterPad* = ref object of RootObj
   is_input* {.readonly.}: bool
   index* {.readonly.}: cint
 
-proc `=cinit`(self: FilterPad, sentinel: auto) =
+proc `=cinit`(self: FilterPad, sentinel: PyObject) =
   if sentinel isnot cinitSentinel:
     raise RuntimeError("cannot construct FilterPad")
 

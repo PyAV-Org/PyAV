@@ -4,7 +4,7 @@ export Packet, Stream
 
 type SubtitleStream* {.final.} = ref object of Stream
 
-proc `=getattr`(self: SubtitleStream, name: auto): PyObject {.def.} =
+proc `=getattr`(self: SubtitleStream, name: PyObject): PyObject {.def.} =
   getattr(self.cctx, name)
 
 method decode(self: SubtitleStream, packet: OrNone[Packet] = nil): PyList {.cpdef.} =

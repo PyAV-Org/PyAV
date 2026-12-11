@@ -25,7 +25,7 @@ type AudioFrame* {.final.} = ref object of Frame
     ##
     ## :type: AudioFormat
 
-proc `=cinit`(self: AudioFrame, format: auto = "s16", layout: auto = "stereo", samples: auto = 0, align: auto = 1) =
+proc `=cinit`(self: AudioFrame, format: PyObject = "s16", layout: PyObject = "stereo", samples: PyObject = 0, align: PyObject = 1) =
   if format is cinitBypassSentinel:
     return
   self.setup(AudioFormat(format).sample_fmt, AudioLayout(layout).layout, samples, align)
@@ -59,7 +59,7 @@ method initUserAttributes(self: AudioFrame) =
 proc `=repr`(self: AudioFrame): PyStr =
   &"<av.{self.className} pts={self.pts}, {self.samples} samples at {self.rate}Hz, {self.layout.name}, {self.format.name} at 0x{builtins.id(self):x}>"
 
-proc from_ndarray(_: typedesc[AudioFrame], array: auto, format: auto = "s16", layout: auto = "stereo"): AudioFrame {.def, staticmethod.} =
+proc from_ndarray(_: typedesc[AudioFrame], array: PyObject, format: PyObject = "s16", layout: PyObject = "stereo"): AudioFrame {.def, staticmethod.} =
   ## Construct a frame from a numpy array.
   var format = format
   import py/numpy as np
@@ -110,17 +110,17 @@ proc sample_rate(self: AudioFrame): cint {.def, property.} =
   ## Sample rate of the audio data, in samples per second.
   self.raw.sample_rate
 
-proc `sample_rate=`(self: AudioFrame, value: auto) {.def.} =
+proc `sample_rate=`(self: AudioFrame, value: PyObject) {.def.} =
   self.raw.sample_rate = value
 
 proc rate(self: AudioFrame): cint {.def, property.} =
   ## Another name for :attr:`sample_rate`.
   self.raw.sample_rate
 
-proc `rate=`(self: AudioFrame, value: auto) {.def.} =
+proc `rate=`(self: AudioFrame, value: PyObject) {.def.} =
   self.raw.sample_rate = value
 
-proc to_ndarray(self: AudioFrame, copy: auto = nil): PyObject {.def.} =
+proc to_ndarray(self: AudioFrame, copy: PyObject = nil): PyObject {.def.} =
   ## Get a numpy array of this frame.
   ##
   ## :param copy: Whether the array may share memory with this frame, as for

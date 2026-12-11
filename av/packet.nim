@@ -144,11 +144,11 @@ type Packet* {.final.} = ref object of Buffer
     ## AV_INPUT_BUFFER_PADDING_SIZE bytes FFmpeg's readers may read past
     ## its end; `refPadded` gives FFmpeg a padded copy.
 
-proc `=class_getitem`(cls: typedesc[Packet], item: auto): PyObject {.def, classmethod, binding.} =
+proc `=class_getitem`(cls: typedesc[Packet], item: PyObject): PyObject {.def, classmethod, binding.} =
   # Packet is generic over its stream type in the stubs.
   GenericAlias(cls, item)
 
-proc `=cinit`(self: Packet, input: auto = nil) =
+proc `=cinit`(self: Packet, input: PyObject = nil) =
   releaseGil:
     self.raw = lib.av_packet_alloc()
 
@@ -159,7 +159,7 @@ proc `=destroy`(self: Packet) =
   releaseGil:
     lib.av_packet_free(addr self.raw)
 
-proc `=init`(self: Packet, input: auto = nil) =
+proc `=init`(self: Packet, input: PyObject = nil) =
   var size: csize_t = 0
   var source: ByteSource = nil
   var buf: ptr lib.AVBufferRef
@@ -241,7 +241,7 @@ proc rebaseTime*(self: Packet, dst: lib.AVRational) =
   lib.av_packet_rescale_ts(self.raw, self.raw.time_base, dst)
   self.raw.time_base = dst
 
-proc rescale_ts(self: Packet, time_base: auto) {.def.} =
+proc rescale_ts(self: Packet, time_base: PyObject) {.def.} =
   ## Rescale the packet timestamps to a new time base.
   ##
   ## This rescales :attr:`pts`, :attr:`dts`, and :attr:`duration`, then updates
@@ -280,7 +280,7 @@ proc time_base(self: Packet): AVRational {.def, property.} =
   ## The unit of time (in fractional seconds) in which timestamps are expressed.
   from_avrational(self.raw.time_base)
 
-proc `time_base=`(self: Packet, value: auto) {.def.} =
+proc `time_base=`(self: Packet, value: PyObject) {.def.} =
   to_avrational(value, addr self.raw.time_base)
 
 proc pts(self: Packet): OrNone[PyInt] {.def, property.} =
@@ -289,7 +289,7 @@ proc pts(self: Packet): OrNone[PyInt] {.def, property.} =
   ## This is the time at which the packet should be shown to the user.
   if self.raw.pts != lib.AV_NOPTS_VALUE: self.raw.pts else: nil
 
-proc `pts=`(self: Packet, v: auto) {.def.} =
+proc `pts=`(self: Packet, v: PyObject) {.def.} =
   if v == nil:
     self.raw.pts = lib.AV_NOPTS_VALUE
   else:
@@ -299,7 +299,7 @@ proc dts(self: Packet): OrNone[PyInt] {.def, property.} =
   ## The decoding timestamp in :attr:`time_base` units for this packet.
   if self.raw.dts != lib.AV_NOPTS_VALUE: self.raw.dts else: nil
 
-proc `dts=`(self: Packet, v: auto) {.def.} =
+proc `dts=`(self: Packet, v: PyObject) {.def.} =
   if v == nil:
     self.raw.dts = lib.AV_NOPTS_VALUE
   else:
@@ -322,7 +322,7 @@ proc duration(self: Packet): OrNone[PyInt] {.def, property.} =
   if self.raw.duration != lib.AV_NOPTS_VALUE: self.raw.duration
   else: nil
 
-proc `duration=`(self: Packet, v: auto) {.def.} =
+proc `duration=`(self: Packet, v: PyObject) {.def.} =
   if v == nil:
     self.raw.duration = lib.AV_NOPTS_VALUE
   else:
@@ -331,7 +331,7 @@ proc `duration=`(self: Packet, v: auto) {.def.} =
 proc is_keyframe(self: Packet): PyBool {.def, property.} =
   PyBool(self.raw.flags and lib.AV_PKT_FLAG_KEY)
 
-proc `is_keyframe=`(self: Packet, v: auto) {.def.} =
+proc `is_keyframe=`(self: Packet, v: PyObject) {.def.} =
   if v:
     self.raw.flags = self.raw.flags or lib.AV_PKT_FLAG_KEY
   else:
@@ -340,7 +340,7 @@ proc `is_keyframe=`(self: Packet, v: auto) {.def.} =
 proc is_corrupt(self: Packet): PyBool {.def, property.} =
   PyBool(self.raw.flags and lib.AV_PKT_FLAG_CORRUPT)
 
-proc `is_corrupt=`(self: Packet, v: auto) {.def.} =
+proc `is_corrupt=`(self: Packet, v: PyObject) {.def.} =
   if v:
     self.raw.flags = self.raw.flags or lib.AV_PKT_FLAG_CORRUPT
   else:
@@ -361,7 +361,7 @@ proc opaque(self: Packet): OrNone[PyObject] {.def, property.} =
   else:
     nil
 
-proc `opaque=`(self: Packet, v: auto) {.def.} =
+proc `opaque=`(self: Packet, v: PyObject) {.def.} =
   lib.av_buffer_unref(addr self.raw.opaque_ref)
   if v == nil:
     return

@@ -19,7 +19,7 @@ type BitStreamFilterContext* {.final.} = ref object of RootObj
   ## :param Stream out_stream: A stream whose codec is overwritten using the output parameters from the bitfilter.
   raw* {.exportc: "ptr".}: ptr lib.AVBSFContext
 
-proc `=cinit`(self: BitStreamFilterContext, filter_description: auto, in_stream: PyUnion[Stream, Codec, PyStr, NoneType] = nil, out_stream: OrNone[Stream] = nil) =
+proc `=cinit`(self: BitStreamFilterContext, filter_description: PyObject, in_stream: PyUnion[Stream, Codec, PyStr, NoneType] = nil, out_stream: OrNone[Stream] = nil) =
   var res: cint
   let filterStr: ptr cchar = filter_description
   releaseGil:

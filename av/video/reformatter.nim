@@ -197,7 +197,7 @@ proc `=destroy`(self: VideoReformatter) =
   releaseGil:
     sws_free_context(addr self.raw)
 
-proc reformat(self: VideoReformatter, frame: VideoFrame, width, height, format, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: auto = nil): VideoFrame {.def.} =
+proc reformat(self: VideoReformatter, frame: VideoFrame, width, height, format, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: PyObject = nil): VideoFrame {.def.} =
   ## Create a new :class:`VideoFrame` with the given width/height/format/colorspace.
   ##
   ## Returns the same frame untouched if nothing needs to be done to it.

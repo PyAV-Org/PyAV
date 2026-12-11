@@ -24,7 +24,7 @@ type PyIOFile* {.final, noGcClear.} = ref object of RootObj
     ## The next file io_open made for the same container: see
     ## `Container.heldFiles`.
 
-proc `=cinit`(self: PyIOFile, file, buffer_size: auto, writeable: auto = nil) =
+proc `=cinit`(self: PyIOFile, file, buffer_size: PyObject, writeable: PyObject = nil) =
   var writeable = writeable
   self.file = file
   var seekFunc: seek_func_t = nil

@@ -8,7 +8,7 @@ from av/rational import from_avrational, AVRational
 from libc/string import memcpy
 export Packet, Stream, VideoFrame
 
-proc warnPassthrough(name: auto) {.inline.} =
+proc warnPassthrough(name: PyObject) {.inline.} =
   warnings.warn(&"VideoStream.{name} is deprecated; use VideoStream.cctx.{name} instead", DeprecationWarning, stacklevel = 1)
 
 # Cython functions have no frames, so 1 is the caller.
@@ -24,7 +24,7 @@ proc `=repr`(self: VideoStream): PyStr =
   let fmt = self.cctx.format
   &"<av.VideoStream #{self.index} {self.name}, {(if fmt: fmt.name else: nil)} {self.cctx.width}x{self.cctx.height} at 0x{builtins.id(self):x}>"
 
-proc `=getattr`(self: VideoStream, name: auto): PyObject {.def.} =
+proc `=getattr`(self: VideoStream, name: PyObject): PyObject {.def.} =
   if name in ("framerate", "rate"):
     raise AttributeError(&"'{builtins.type(self).`=name`}' object has no attribute '{name}'")
 
@@ -46,7 +46,7 @@ proc format(self: VideoStream): PyObject {.def, property.} =
 
   self.cctx.format
 
-proc `format=`(self: VideoStream, value: auto) {.def.} =
+proc `format=`(self: VideoStream, value: PyObject) {.def.} =
   warnPassthrough("format")
   if self.cctx != nil:
     self.cctx.format = value
@@ -64,7 +64,7 @@ proc thread_count(self: VideoStream): PyObject {.def, property.} =
 
   self.cctx.thread_count
 
-proc `thread_count=`(self: VideoStream, value: auto) {.def.} =
+proc `thread_count=`(self: VideoStream, value: PyObject) {.def.} =
   warnPassthrough("thread_count")
   if self.cctx != nil:
     self.cctx.thread_count = value
@@ -82,7 +82,7 @@ proc thread_type(self: VideoStream): PyObject {.def, property.} =
 
   self.cctx.thread_type
 
-proc `thread_type=`(self: VideoStream, value: auto) {.def.} =
+proc `thread_type=`(self: VideoStream, value: PyObject) {.def.} =
   warnPassthrough("thread_type")
   if self.cctx != nil:
     self.cctx.thread_type = value
@@ -152,7 +152,7 @@ proc applyDisplayMatrix(self: VideoStream) =
 
   memcpy(sd.data, self.displayMatrix, n)
 
-proc set_display_matrix(self: VideoStream, matrix: auto) {.def.} =
+proc set_display_matrix(self: VideoStream, matrix: PyObject) {.def.} =
   ## Set the display matrix written to the container as coded side data.
   ##
   ## ``matrix`` is a sequence of 9 integers in FFmpeg's ``AV_PKT_DATA_DISPLAYMATRIX``
@@ -169,7 +169,7 @@ proc set_display_matrix(self: VideoStream, matrix: auto) {.def.} =
     self.displayMatrix[i] = vals[i]
   self.hasDisplayMatrix = true
 
-proc set_display_rotation(self: VideoStream, degrees: auto, hflip, vflip: auto = false) {.def.} =
+proc set_display_rotation(self: VideoStream, degrees: PyObject, hflip, vflip: PyObject = false) {.def.} =
   ## Set the container display matrix from a rotation and optional flips.
   ##
   ## ``degrees`` is a counter-clockwise rotation (matching the value read back

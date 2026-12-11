@@ -32,7 +32,7 @@ type AudioResampler* {.final.} = ref object of RootObj
   threads* {.readonly.}: cint
   is_passthrough* {.readonly.}: bool
 
-proc `=cinit`(self: AudioResampler, format, layout, rate, frame_size, options, threads: auto = nil) =
+proc `=cinit`(self: AudioResampler, format, layout, rate, frame_size, options, threads: PyObject = nil) =
   if format != nil:
     self.format = (if format of AudioFormat: format else: AudioFormat(format))
   if layout != nil:

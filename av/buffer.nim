@@ -11,7 +11,7 @@ type ByteSource* {.final.} = ref object of RootObj
   raw* {.exportc: "ptr".}: ptr cuchar
   length*: csize_t
 
-proc `=cinit`(self: ByteSource, owner: auto) =
+proc `=cinit`(self: ByteSource, owner: PyObject) =
   self.owner = owner
   var size: Py_ssize_t
   # Only immutable objects may be referenced without a buffer export; a
@@ -76,7 +76,7 @@ proc buffer_ptr(self: Buffer): csize_t {.def, property.} =
   ## The memory address of the buffer.
   cast[csize_t](self.bufPtr())
 
-proc update(self: Buffer, input: auto) {.def.} =
+proc update(self: Buffer, input: PyObject) {.def.} =
   ## Replace the data in this object with the given buffer.
   ##
   ## Accepts anything that supports the `buffer protocol <https://docs.python.org/3/c-api/buffer.html>`_,

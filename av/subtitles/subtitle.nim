@@ -17,7 +17,7 @@ type SubtitleSet* {.final.} = ref object of RootObj
   proxy*: SubtitleProxy
   rects* {.readonly.}: PyTuple
 
-proc `=cinit`(self: SubtitleSet, proxy_or_sentinel: auto = nil) =
+proc `=cinit`(self: SubtitleSet, proxy_or_sentinel: PyObject = nil) =
   if proxy_or_sentinel is cinitBypassSentinel:
     # Creating empty SubtitleSet for encoding
     self.proxy = SubtitleProxy()
@@ -109,11 +109,11 @@ proc `pts=`(self: SubtitleSet, value: PyInt) {.def.} =
 proc len(self: SubtitleSet): int =
   len(self.rects)
 
-iterator items(self: SubtitleSet): auto =
+iterator items(self: SubtitleSet): PyObject =
   for rect in self.rects:
     yield rect
 
-proc `[]`(self: SubtitleSet, i: auto): PyObject =
+proc `[]`(self: SubtitleSet, i: PyObject): PyObject =
   self.rects[i]
 
 proc build_subtitle(subtitle: SubtitleSet, index: cint): Subtitle =
@@ -158,7 +158,7 @@ proc `=repr`(self: Subtitle): PyStr =
   &"<av.{self.className} at 0x{builtins.id(self):x}>"
 
 type BitmapSubtitle* {.final.} = ref object of Subtitle
-  planes* {.readonly.}: auto
+  planes* {.readonly.}: PyObject
 
 proc `=cinit`(self: BitmapSubtitle, subtitle: SubtitleSet, index: cint) =
   self.planes = PyTuple((for i in 0 ..< 4: (if self.raw.linesize[i]: BitmapSubtitlePlane(self, i))))
@@ -184,11 +184,11 @@ proc nb_colors(self: BitmapSubtitle): cint {.def, property.} =
 proc len(self: BitmapSubtitle): int =
   len(self.planes)
 
-iterator items(self: BitmapSubtitle): auto =
+iterator items(self: BitmapSubtitle): PyObject =
   for plane in self.planes:
     yield plane
 
-proc `[]`(self: BitmapSubtitle, i: auto): PyObject =
+proc `[]`(self: BitmapSubtitle, i: PyObject): PyObject =
   self.planes[i]
 
 type BitmapSubtitlePlane* {.final.} = ref object of RootObj

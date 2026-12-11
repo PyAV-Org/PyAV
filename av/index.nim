@@ -15,7 +15,7 @@ type IndexEntry* {.final.} = ref object of RootObj
   ## The exact meaning of the fields depends on the container/demuxer.
   entry: lib.AVIndexEntry
 
-proc `=cinit`(self: IndexEntry, sentinel: auto) =
+proc `=cinit`(self: IndexEntry, sentinel: PyObject) =
   if sentinel isnot cinitBypassSentinel:
     raise RuntimeError("cannot manually instantiate IndexEntry")
 
@@ -57,7 +57,7 @@ type IndexEntries* {.final.} = ref object of RootObj
   ## at a lower-than-native framerate).
   stream: Stream
 
-proc `=cinit`(self: IndexEntries, sentinel: auto) =
+proc `=cinit`(self: IndexEntries, sentinel: PyObject) =
   if sentinel is cinitBypassSentinel:
     return
   raise RuntimeError("cannot manually instantiate IndexEntries")
@@ -71,11 +71,11 @@ proc len(self: IndexEntries): PyInt =
   releaseGil:
     return lib.avformat_index_get_entries_count(self.stream.raw)
 
-iterator items(self: IndexEntries): auto =
+iterator items(self: IndexEntries): PyObject =
   for i in 0 ..< len(self):
     yield self[i]
 
-proc `[]`(self: IndexEntries, index: auto): PyObject =
+proc `[]`(self: IndexEntries, index: PyObject): PyObject =
   var index = index
   self.stream.assertOpen()
   if index of PyInt:
@@ -100,7 +100,7 @@ proc `[]`(self: IndexEntries, index: auto): PyObject =
   else:
     raise TypeError("Index must be an integer or a slice")
 
-proc search_timestamp(self: IndexEntries, timestamp: auto, _: KwOnly, backward: PyBool = true, any_frame: PyBool = false): cint {.def.} =
+proc search_timestamp(self: IndexEntries, timestamp: PyObject, _: KwOnly, backward: PyBool = true, any_frame: PyBool = false): cint {.def.} =
   ## Search the underlying index for ``timestamp``.
   ##
   ## This wraps FFmpeg's ``av_index_search_timestamp``.

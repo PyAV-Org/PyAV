@@ -22,7 +22,7 @@ type VideoFormat* {.final.} = ref object of RootObj
   width* {.readonly.}: cuint
   height* {.readonly.}: cuint
 
-proc `=cinit`(self: VideoFormat, name: auto, width, height: auto = 0) =
+proc `=cinit`(self: VideoFormat, name: PyObject, width, height: PyObject = 0) =
   if name is cinitBypassSentinel:
     return
   if name of VideoFormat:
