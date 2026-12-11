@@ -14,7 +14,7 @@ proc warnPassthrough(name: PyObject) {.inline.} =
 # Cython functions have no frames, so 1 is the caller.
 type VideoStream* {.final.} = ref object of Stream
   displayMatrix: array[9, int32]
-  hasDisplayMatrix: uint8
+  hasDisplayMatrix: bool
 
 proc `=repr`(self: VideoStream): PyStr =
   if not self.isOpen():
@@ -138,7 +138,7 @@ method finalizeForOutput(self: VideoStream) =
     self.raw.avg_frame_rate = self.cctx.raw.framerate
   # avcodec_parameters_from_context() overwrites codecpar.coded_side_data,
   # so inject the display matrix after it, before avformat_write_header().
-  if self.cctx != nil and self.hasDisplayMatrix != 0:
+  if self.cctx != nil and self.hasDisplayMatrix:
     self.applyDisplayMatrix()
 
 proc applyDisplayMatrix(self: VideoStream) =

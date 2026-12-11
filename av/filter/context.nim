@@ -156,7 +156,7 @@ proc process_command(self: FilterContext, cmd: PyObject, arg: PyObject = nil, re
   var res_buf: bytearray = nil
   var view: MemoryView[cuchar]
   var b: PyBytes
-  var nul: cint
+  var nul: Py_ssize_t
   if res_len > 0:
     res_buf = bytearray(res_len)
     view = res_buf

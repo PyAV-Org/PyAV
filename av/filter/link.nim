@@ -86,7 +86,7 @@ proc `=eq`(self: FilterPad, other: PyObject): PyObject =
   else: self.context == nil or self.context.raw == o.context.raw
 
 proc `=hash`(self: FilterPad): PyObject =
-  hash((cast[uintptr_t](self.base_ptr), self.index, self.is_input, (if self.context == nil: 0 else: cast[uintptr_t](self.context.raw))))
+  hash((cast[uintptr_t](self.base_ptr), self.index, self.is_input, (if self.context != nil: cast[uintptr_t](self.context.raw) else: 0)))
 
 proc is_output(self: FilterPad): bool {.def, property.} =
   not self.is_input
