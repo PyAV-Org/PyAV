@@ -1,8 +1,8 @@
 include *.txt *.md
-recursive-include av *.pyx *.pxd *.nim
-recursive-include generated *.py *.pyx *.pxd
+recursive-include av *.pxd *.nim
+recursive-include generated *.py *.pxd
 recursive-include docs *.rst *.py
 recursive-include examples *.py
-recursive-include include *.pxd *.h *.nim
-recursive-include src/generated/av *.c *.h
+recursive-include include *.nim
+recursive-include src/generated/av *.c
 recursive-include tests *.py
