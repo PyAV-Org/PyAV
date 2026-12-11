@@ -202,7 +202,7 @@ proc log(level: cint, name, message: PyStr) {.cpdef.} =
   ##
   ## This is mostly for testing.
   let message_bytes: PyBytes = message.encode("utf-8")
-  let obj: ptr log_context = cast[ptr log_context](malloc(csize_t(sizeof(log_context))))
+  let obj: ptr log_context = cast[ptr log_context](malloc(sizeof(log_context)))
   if obj == nil:
     raise MemoryError("Failed to allocate a log context")
   try:

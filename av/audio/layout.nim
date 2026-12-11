@@ -62,15 +62,15 @@ proc channels(self: AudioLayout): PyTuple {.def, property.} =
   var buf2: array[128, cchar]
   let results: PyListOf[AudioChannel] = []
   for index in 0 ..< self.layout.nb_channels:
-    let size = lib.av_channel_name(buf, csize_t(sizeof(buf)), lib.av_channel_layout_channel_from_index(addr self.layout, cuint(index)))
-    let size2 = lib.av_channel_description(buf2, csize_t(sizeof(buf2)), lib.av_channel_layout_channel_from_index(addr self.layout, cuint(index)))
+    let size = lib.av_channel_name(buf, sizeof(buf), lib.av_channel_layout_channel_from_index(addr self.layout, cuint(index)))
+    let size2 = lib.av_channel_description(buf2, sizeof(buf2), lib.av_channel_layout_channel_from_index(addr self.layout, cuint(index)))
     results.append(AudioChannel(PyBytes_FromStringAndSize(buf, size - 1).decode("utf-8"), PyBytes_FromStringAndSize(buf2, size2 - 1).decode("utf-8")))
   PyTuple(results)
 
 proc name(self: AudioLayout): PyStr {.def, property.} =
   ## The canonical name of the audio layout.
   var layoutName: array[129, cchar]
-  let ret = lib.av_channel_layout_describe(addr self.layout, layoutName, csize_t(sizeof(layoutName)))
+  let ret = lib.av_channel_layout_describe(addr self.layout, layoutName, sizeof(layoutName))
   if ret < 0:
     raise RuntimeError(&"Failed to get layout name: {ret}")
 
