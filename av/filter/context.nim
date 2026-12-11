@@ -92,7 +92,7 @@ proc link_to(self, `input _`: FilterContext, output_idx, input_idx: cint = 0) {.
   if `input _`.graph isnot self.graph:
     raise ValueError("cannot link filters from different graphs")
 
-  err_check(lib.avfilter_link(self.raw, output_idx, `input _`.raw, input_idx))
+  err_check(lib.avfilter_link(self.raw, cuint(output_idx), `input _`.raw, cuint(input_idx)))
   self.graph.configured = false
 
 proc push(self: FilterContext, frame: OrNone[Frame]) {.def.} =

@@ -145,20 +145,20 @@ proc format(self: VideoCodecContext): OrNone[VideoFormat] {.def, property.} =
 proc `format=`(self: VideoCodecContext, format: VideoFormat) {.def.} =
   self.assertNotOpen("format")
   self.raw.pix_fmt = format.pix_fmt
-  self.raw.width = format.width
-  self.raw.height = format.height
+  self.raw.width = cint(format.width)
+  self.raw.height = cint(format.height)
 
 proc width(self: VideoCodecContext): int {.def, property.} =
   if self.raw is nil: 0 else: self.raw.width
 
-proc `width=`(self: VideoCodecContext, value: cuint) {.def.} =
+proc `width=`(self: VideoCodecContext, value: cint) {.def.} =
   self.assertNotOpen("width")
   self.raw.width = value
 
 proc height(self: VideoCodecContext): int {.def, property.} =
   if self.raw is nil: 0 else: self.raw.height
 
-proc `height=`(self: VideoCodecContext, value: cuint) {.def.} =
+proc `height=`(self: VideoCodecContext, value: cint) {.def.} =
   self.assertNotOpen("height")
   self.raw.height = value
 

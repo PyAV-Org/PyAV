@@ -323,8 +323,8 @@ proc `=cinit`(self: VideoFrame, width, height: auto = 0, format: auto = "yuv420p
 proc setup*(self: VideoFrame, format: lib.AVPixelFormat, width, height: cuint, align: cint = 16) =
   var res: cint = 0
   releaseGil:
-    self.raw.width = width
-    self.raw.height = height
+    self.raw.width = cint(width)
+    self.raw.height = cint(height)
     self.raw.format = format
     # We enforce aligned buffers, otherwise `sws_scale_frame` can perform
     # poorly or even cause out-of-bounds reads and writes. An align of 0
@@ -680,7 +680,7 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
       assert frame.raw.width mod 2 == 0, "width has to be even for yuyv422"
       assert frame.raw.height mod 2 == 0, "height has to be even for yuyv422"
     (itemsize, dtype) = npPixFmtDtypes[format_name]
-    let numPlanes: csize_t = len(planes)
+    let numPlanes = csize_t(len(planes))
     var array: PyObject
     if numPlanes == 1:
       # shortcut, avoid memory copy
@@ -690,8 +690,8 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
       # Copying whole planes is far cheaper than interleaving them, so
       # channel-first output is built in that order.
       let channelFirst = not channel_last and format_name in {"yuv444p", "yuvj444p"}
-      let h: csize_t = frame.raw.height
-      let w: csize_t = frame.raw.width
+      let h = csize_t(frame.raw.height)
+      let w = csize_t(frame.raw.width)
       array = np.empty((if channelFirst: (numPlanes, h, w) else: (h, w, numPlanes)), dtype = dtype)
       var plane_indices: PyObject
       if format_name.startswith("gbr"):

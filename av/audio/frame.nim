@@ -47,7 +47,7 @@ proc setup*(self: AudioFrame, format: lib.AVSampleFormat, layout: lib.AVChannelL
       raise MemoryError("cannot allocate AudioFrame buffer")
 
     # Connect the data pointers to the buffer.
-    err_check(lib.avcodec_fill_audio_frame(self.raw, self.layout.nb_channels, cast[lib.AVSampleFormat](self.raw.format), self.buffer, cast[cint](self.bufSize), align))
+    err_check(lib.avcodec_fill_audio_frame(self.raw, self.layout.nb_channels, cast[lib.AVSampleFormat](self.raw.format), self.buffer, cast[cint](self.bufSize), cint(align)))
 
 proc `=destroy`(self: AudioFrame) =
   lib.av_freep(addr self.buffer)
