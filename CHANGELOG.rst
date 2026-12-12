@@ -28,6 +28,13 @@ We are operating with `semantic versioning <https://semver.org>`_.
     - Bug fixes (PATCH) go here. 
     - $CHANGE by :gh-user:`mikeboers` in (:pr:`1`).
 
+v19.1.1 (Unreleased)
+--------------------
+
+Fixes:
+
+-
+
 v19.1.0
 -------
 
@@ -52,8 +59,13 @@ Features:
 - Add ``VideoStream.encode_lazy()`` and ``AudioStream.encode_lazy()``.
 - Bundle FFmpeg 9.1 in the binary wheels.
 - Binary wheels are smaller: release builds use ``-Os`` and LTO, and Linux extensions are stripped. The macOS arm64 abi3 binary goes from 3.2 MB to 1.7 MB.
+
+Performance:
+
 - Demuxing takes about 30% less time, because the GIL is no longer released for FFmpeg calls that cannot block.
 - ``VideoFrame.to_ndarray()`` is faster for planar RGB and channel-first ``yuv444p``, and ``from_ndarray()`` and ``to_image()`` make fewer copies.
+- Release the GIL while initializing filters, configuring filter graphs, listing devices, and creating the CUDA device and frame pool used by ``VideoFrame.from_dlpack()``, so a slow setup no longer stops other Python threads.
+- :meth:`.CodecContext.open` releases the GIL while the codec opens, as do creating a hardware device and its encoder frame pool, so other Python threads keep running while a hardware encoder takes seconds to start (:issue:`2517`).
 
 Fixes:
 
@@ -72,8 +84,6 @@ Fixes:
 - ``AudioFifo.write()`` now raises ``ValueError`` for a frame whose channel layout differs from the first frame's, instead of reading the wrong number of channels and scrambling or over-reading the samples. By :gh-user:`ChandraChaan` in (:pr:`2505`).
 - A failed ``CodecContext.open()`` no longer clears the selected codec, so ``codec``, ``name``, ``is_encoder``, and ``is_decoder`` keep working and the context can be reused after fixing the offending parameters.
 - :class:`.BitStreamFilterContext` now passes ``in_stream``'s time base to the filter, so filters that read it, such as ``setts`` with ``TB`` and ``pcm_rechunk``, no longer return ``None`` timestamps. By :gh-user:`NotAFlightRisk`.
-- Release the GIL while initializing filters, configuring filter graphs, listing devices, and creating the CUDA device and frame pool used by ``VideoFrame.from_dlpack()``, so a slow setup no longer stops other Python threads.
-- :meth:`.CodecContext.open` releases the GIL while the codec opens, as do creating a hardware device and its encoder frame pool, so other Python threads keep running while a hardware encoder takes seconds to start (:issue:`2517`).
 - ``FilterContext.push(None)`` on a filter that isn't a buffer source now flushes through its input instead of segfaulting.
 - ``VideoFrame.from_numpy_buffer()`` raises ``ValueError`` when ``width`` is wider than the array's rows, instead of reading past the end of the buffer.
 - ``VideoFrame.from_numpy_buffer()`` with a ``gbrp`` or ``gbrap`` format no longer garbles input whose rows are padded, or reads past the end of its copy.
