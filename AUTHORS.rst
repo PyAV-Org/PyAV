@@ -46,6 +46,7 @@ All contributors (by number of commits):
 * Wel C. van der <wel@Physics.LeidenUniv.nl>
 * Will Patera <willpatera@gmail.com>; `@willpatera <https://github.com/willpatera>`_
 
+- marco8154 <234393000+marco8154@users.noreply.github.com>
 - zzjjbb <31069326+zzjjbb@users.noreply.github.com>
 - Joe Schiff <41972063+JoeSchiff@users.noreply.github.com>
 - Chandra ObulaReddy <53801679+ChandraChaan@users.noreply.github.com>
@@ -75,6 +76,7 @@ All contributors (by number of commits):
 - Radek Senfeld <rush@logic.cz>; `@radek-senfeld <https://github.com/radek-senfeld>`_
 - robinechuca <serveurpython.oz@gmail.com>
 - Trevor Gamblin <tgamblin@baylibre.com>
+- 2000gautammehta-cell <2000gautammehta@gmail.com>
 - hallo1 <2302004040@qq.com>
 - Nick <24689722+ntjohnson1@users.noreply.github.com>
 - Benjamin Chrétien <2742231+bchretien@users.noreply.github.com>
