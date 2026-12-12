@@ -330,12 +330,26 @@ proc dump_codecs() {.def.} =
   ## Print information about available codecs.
   proc typeChar(media_type: PyStr): PyStr {.def.} =
     if media_type == "attachment": "T" else: media_type[0].upper()
-  print("Codecs:\n D..... = Decoding supported\n .E.... = Encoding supported\n ..V... = Video codec\n ..A... = Audio codec\n ..S... = Subtitle codec\n ..D... = Data codec\n ..T... = Attachment codec\n ...I.. = Intra frame-only codec\n ....L. = Lossy compression\n .....S = Lossless compression\n ------")
+
+  echo "Codecs:\n",
+    " D..... = Decoding supported\n",
+    " .E.... = Encoding supported\n",
+    " ..V... = Video codec\n",
+    " ..A... = Audio codec\n",
+    " ..S... = Subtitle codec\n",
+    " ..D... = Data codec\n",
+    " ..T... = Attachment codec\n",
+    " ...I.. = Intra frame-only codec\n",
+    " ....L. = Lossy compression\n",
+    " .....S = Lossless compression\n",
+    " ------"
   for name, (long_name, media_type, props, can_decode, can_encode) in sorted(get_codec_summaries().items()):
-    print(&" {\".D\"[can_decode]}{\".E\"[can_encode]}{typeChar(media_type)}{\".I\"[PyBool(props and lib.AV_CODEC_PROP_INTRA_ONLY)]}{\".L\"[PyBool(props and lib.AV_CODEC_PROP_LOSSY)]}{\".S\"[PyBool(props and lib.AV_CODEC_PROP_LOSSLESS)]} {name:<18} {long_name}")
+    echo(
+      &" {\".D\"[can_decode]}{\".E\"[can_encode]}{typeChar(media_type)}{\".I\"[PyBool(props and lib.AV_CODEC_PROP_INTRA_ONLY)]}{\".L\"[PyBool(props and lib.AV_CODEC_PROP_LOSSY)]}{\".S\"[PyBool(props and lib.AV_CODEC_PROP_LOSSLESS)]} {name:<18} {long_name}"
+    )
 
 proc dump_hwconfigs() {.def.} =
-  print("Hardware configs:")
+  echo "Hardware configs:"
   for name in sorted(codecs_available):
     var codec: Codec
     try:
@@ -345,9 +359,9 @@ proc dump_hwconfigs() {.def.} =
     let configs = codec.hardware_configs
     if not configs:
       continue
-    print("   ", codec.name)
+    echo "    ", codec.name
     for config in configs:
-      print("       ", config)
+      echo "        ", config
 
 proc find_best_pix_fmt_of_list(pix_fmts, src_pix_fmt: PyObject, has_alpha: PyObject = false): PyTuple {.def.} =
   ## Find the best pixel format to convert to given a source format.
@@ -360,8 +374,7 @@ proc find_best_pix_fmt_of_list(pix_fmts, src_pix_fmt: PyObject, has_alpha: PyObj
   ## :return: (best_format, loss)
   ## :rtype: (VideoFormat | None, PixFmtLoss)
   var pix_fmts = pix_fmts
-  var src: lib.AVPixelFormat
-  var best: lib.AVPixelFormat
+  var src, best: lib.AVPixelFormat
   var cList: ptr lib.AVPixelFormat = nil
   var n: Py_ssize_t
   var item: PyObject
