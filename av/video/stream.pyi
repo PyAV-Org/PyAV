@@ -1,4 +1,5 @@
 from collections.abc import Iterator, Sequence
+from fractions import Fraction
 from typing import Any, Literal, final
 
 from typing_extensions import deprecated
@@ -16,10 +17,10 @@ from .frame import VideoFrame
 
 @final
 class VideoStream(Stream):
-    bit_rate: int | None
-    max_bit_rate: int | None
-    bit_rate_tolerance: int
-    sample_aspect_ratio: AVRational
+    @property
+    def sample_aspect_ratio(self) -> AVRational: ...
+    @sample_aspect_ratio.setter
+    def sample_aspect_ratio(self, value: AVRational | Fraction | int) -> None: ...
     @property
     def display_aspect_ratio(self) -> AVRational: ...
     @property
@@ -46,14 +47,43 @@ class VideoStream(Stream):
     def codec_rate(self) -> AVRational: ...
     @property
     def video_delay(self) -> int: ...
-
-    # from codec context
     @property
     def name(self) -> str: ...
+
+    # Deprecated passthroughs to the codec context
     @property
+    @deprecated("Use VideoStream.cctx.codec instead")
     def codec(self) -> Codec: ...
-    codec_tag: str
-    options: dict[str, OptionValue]
+    @property
+    @deprecated("Use VideoStream.cctx.codec_tag instead")
+    def codec_tag(self) -> str: ...
+    @codec_tag.setter
+    @deprecated("Use VideoStream.cctx.codec_tag instead")
+    def codec_tag(self, value: str | bytes | bytearray) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.options instead")
+    def options(self) -> dict[str, OptionValue]: ...
+    @options.setter
+    @deprecated("Use VideoStream.cctx.options instead")
+    def options(self, value: dict[str, OptionValue]) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.bit_rate instead")
+    def bit_rate(self) -> int | None: ...
+    @bit_rate.setter
+    @deprecated("Use VideoStream.cctx.bit_rate instead")
+    def bit_rate(self, value: int | None) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.max_bit_rate instead")
+    def max_bit_rate(self) -> int | None: ...
+    @max_bit_rate.setter
+    @deprecated("Use VideoStream.cctx.max_bit_rate instead")
+    def max_bit_rate(self, value: int) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.bit_rate_tolerance instead")
+    def bit_rate_tolerance(self) -> int: ...
+    @bit_rate_tolerance.setter
+    @deprecated("Use VideoStream.cctx.bit_rate_tolerance instead")
+    def bit_rate_tolerance(self, value: int) -> None: ...
     @property
     @deprecated("Use VideoStream.cctx.format instead")
     def format(self) -> VideoFormat | None: ...
@@ -72,22 +102,80 @@ class VideoStream(Stream):
     @thread_type.setter
     @deprecated("Use VideoStream.cctx.thread_type instead")
     def thread_type(self, value: int | str | ThreadType) -> None: ...
-    width: int
-    height: int
-    bits_per_coded_sample: int
-    pix_fmt: str | None
-    gop_size: int
     @property
+    @deprecated("Use VideoStream.cctx.width instead")
+    def width(self) -> int: ...
+    @width.setter
+    @deprecated("Use VideoStream.cctx.width instead")
+    def width(self, value: int) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.height instead")
+    def height(self) -> int: ...
+    @height.setter
+    @deprecated("Use VideoStream.cctx.height instead")
+    def height(self, value: int) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.bits_per_coded_sample instead")
+    def bits_per_coded_sample(self) -> int: ...
+    @bits_per_coded_sample.setter
+    @deprecated("Use VideoStream.cctx.bits_per_coded_sample instead")
+    def bits_per_coded_sample(self, value: int) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.pix_fmt instead")
+    def pix_fmt(self) -> str | None: ...
+    @pix_fmt.setter
+    @deprecated("Use VideoStream.cctx.pix_fmt instead")
+    def pix_fmt(self, value: str) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.gop_size instead")
+    def gop_size(self) -> int: ...
+    @gop_size.setter
+    @deprecated("Use VideoStream.cctx.gop_size instead")
+    def gop_size(self, value: int) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.has_b_frames instead")
     def has_b_frames(self) -> bool: ...
-    max_b_frames: int
     @property
+    @deprecated("Use VideoStream.cctx.max_b_frames instead")
+    def max_b_frames(self) -> int: ...
+    @max_b_frames.setter
+    @deprecated("Use VideoStream.cctx.max_b_frames instead")
+    def max_b_frames(self, value: int) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.coded_width instead")
     def coded_width(self) -> int: ...
     @property
+    @deprecated("Use VideoStream.cctx.coded_height instead")
     def coded_height(self) -> int: ...
-    color_range: int
-    color_primaries: int
-    color_trc: int
-    colorspace: int
-    chroma_sample_location: int
+    @property
+    @deprecated("Use VideoStream.cctx.color_range instead")
+    def color_range(self) -> int: ...
+    @color_range.setter
+    @deprecated("Use VideoStream.cctx.color_range instead")
+    def color_range(self, value: int) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.color_primaries instead")
+    def color_primaries(self) -> int: ...
+    @color_primaries.setter
+    @deprecated("Use VideoStream.cctx.color_primaries instead")
+    def color_primaries(self, value: int) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.color_trc instead")
+    def color_trc(self) -> int: ...
+    @color_trc.setter
+    @deprecated("Use VideoStream.cctx.color_trc instead")
+    def color_trc(self, value: int) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.colorspace instead")
+    def colorspace(self) -> int: ...
+    @colorspace.setter
+    @deprecated("Use VideoStream.cctx.colorspace instead")
+    def colorspace(self, value: int) -> None: ...
+    @property
+    @deprecated("Use VideoStream.cctx.chroma_sample_location instead")
+    def chroma_sample_location(self) -> int: ...
+    @chroma_sample_location.setter
+    @deprecated("Use VideoStream.cctx.chroma_sample_location instead")
+    def chroma_sample_location(self, value: int) -> None: ...
     @property
     def type(self) -> Literal["video"]: ...

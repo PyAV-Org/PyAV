@@ -82,9 +82,9 @@ def _encode(codec_name: str, matrix: list[int] | None) -> io.BytesIO:
     buf = io.BytesIO()
     container = av.open(buf, "w", format="mp4")
     stream = cast(VideoStream, container.add_stream(codec_name, rate=24))
-    stream.width = WIDTH
-    stream.height = HEIGHT
-    stream.pix_fmt = "yuv420p"
+    stream.cctx.width = WIDTH
+    stream.cctx.height = HEIGHT
+    stream.cctx.pix_fmt = "yuv420p"
 
     if matrix is not None:
         stream.set_display_matrix(matrix)
@@ -147,9 +147,9 @@ def test_set_display_rotation_roundtrip(degrees: int, expected: int) -> None:
     buf = io.BytesIO()
     container = av.open(buf, "w", format="mp4")
     stream = container.add_stream("mpeg4", rate=24)
-    stream.width = WIDTH
-    stream.height = HEIGHT
-    stream.pix_fmt = "yuv420p"
+    stream.cctx.width = WIDTH
+    stream.cctx.height = HEIGHT
+    stream.cctx.pix_fmt = "yuv420p"
     stream.set_display_rotation(degrees)
     for i in range(DURATION):
         frame = av.VideoFrame.from_ndarray(
@@ -179,9 +179,9 @@ def test_convenience_reaches_all_exif_orientations(orientation: int) -> None:
     buf = io.BytesIO()
     container = av.open(buf, "w", format="mp4")
     stream = container.add_stream("mpeg4", rate=24)
-    stream.width = WIDTH
-    stream.height = HEIGHT
-    stream.pix_fmt = "yuv420p"
+    stream.cctx.width = WIDTH
+    stream.cctx.height = HEIGHT
+    stream.cctx.pix_fmt = "yuv420p"
     stream.set_display_rotation(degrees, hflip=hflip, vflip=vflip)
     for i in range(DURATION):
         frame = av.VideoFrame.from_ndarray(
@@ -206,9 +206,9 @@ def test_matrix_and_rotation_setters_are_mutually_exclusive() -> None:
     buf = io.BytesIO()
     with av.open(buf, "w", format="mp4") as container:
         stream = container.add_stream("mpeg4", rate=24)
-        stream.width = WIDTH
-        stream.height = HEIGHT
-        stream.pix_fmt = "yuv420p"
+        stream.cctx.width = WIDTH
+        stream.cctx.height = HEIGHT
+        stream.cctx.pix_fmt = "yuv420p"
         stream.set_display_rotation(90)
         stream.set_display_matrix(None)  # clears both paths
         frame = av.VideoFrame.from_ndarray(
@@ -237,9 +237,9 @@ def test_set_display_matrix_none_clears() -> None:
         stream = container.add_stream("mpeg4", rate=24)
         stream.set_display_matrix(matrix_to_ints(EXIF_MATRICES[6]))
         stream.set_display_matrix(None)  # clear before encoding
-        stream.width = WIDTH
-        stream.height = HEIGHT
-        stream.pix_fmt = "yuv420p"
+        stream.cctx.width = WIDTH
+        stream.cctx.height = HEIGHT
+        stream.cctx.pix_fmt = "yuv420p"
         frame = av.VideoFrame.from_ndarray(
             np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8), format="rgb24"
         )

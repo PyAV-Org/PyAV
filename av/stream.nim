@@ -8,6 +8,7 @@ from av/error import err_check
 from av/index import wrap_index_entries, IndexEntries
 from av/rational import from_avrational, AVRational
 from av/utils import avdict_to_dict, to_avrational
+import py/warnings
 export CodecContext, Container, Frame, Packet
 
 type Disposition {.pyclass.} = ref object of IntFlag
@@ -78,9 +79,13 @@ type Stream* = ref object of RootObj
   ##     <av.VideoStream #0 h264, yuv420p 1280x720 at 0x...>
   ##
   ## This encapsulates a :class:`.CodecContext`, located at :attr:`Stream.cctx`.
-  ## Attribute access is passed through to that context when attributes are missing
-  ## on the stream itself. E.g. ``stream.options`` will be the options on the
-  ## context.
+  ##
+  ## .. deprecated:: 19.1
+  ##     Attributes missing on the stream are passed through to that context,
+  ##     with a :class:`DeprecationWarning`: use ``stream.cctx.width``, not
+  ##     ``stream.width``. A name that ``AVStream`` has a field for, such as
+  ##     ``sample_aspect_ratio``, gives a :class:`FutureWarning` instead: it
+  ##     will come to mean the stream's field.
   raw* {.exportc: "ptr".}: ptr lib.AVStream
   container* {.readonly.}: Container
   metadata* {.readonly.}: PyDict
@@ -101,6 +106,15 @@ proc assertOpen*(self: Stream) =
 proc assertHasCodecContext*(self: Stream, err: cint = lib.AVERROR_DECODER_NOT_FOUND) =
   if self.cctx == nil:
     err_check(err)
+
+proc warnPassthrough*(self: Stream, name: PyObject) =
+  # Cython functions have no frames, so 1 is the caller.
+  let cls = builtins.type(self).`=name`
+  if name in ("index", "id", "codecpar", "time_base", "start_time", "duration", "nb_frames", "disposition", "discard", "sample_aspect_ratio", "metadata", "avg_frame_rate", "attached_pic", "event_flags", "r_frame_rate", "pts_wrap_bits"):
+    # AVStream has a field of this name, which the stream will come to mean.
+    warnings.warn(&"{cls}.{name} will use AVStream.{name} instead of AVCodecContext.{name}; use {cls}.cctx.{name} for the codec context's", FutureWarning, stacklevel = 1)
+    return
+  warnings.warn(&"{cls}.{name} is deprecated; use {cls}.cctx.{name} instead", DeprecationWarning, stacklevel = 1)
 
 proc `=repr`(self: Stream): PyStr =
   if not self.isOpen(): &"<av.{self.className} (container closed) at 0x{builtins.id(self):x}>"
@@ -126,9 +140,10 @@ proc `=setattr`(self: Stream, name, value: PyObject) {.def.} =
     if prop != nil:
       prop.`=set`(self, value)
       return
-  # Convenience setter for codec context properties.
+  # Deprecated setter for codec context properties.
   if self.cctx != nil:
     setattr(self.cctx, name, value)
+    self.warnPassthrough(name)
 
 proc index_entries(self: Stream): IndexEntries {.def, property.} =
   wrap_index_entries(self)

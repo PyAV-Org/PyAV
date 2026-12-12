@@ -27,9 +27,9 @@ except av.FFmpegError:
     encoder = "h264_videotoolbox"
 
 output_stream = output.add_stream(encoder, rate=30)
-output_stream.width = input_.streams.video[0].width
-output_stream.height = input_.streams.video[0].height
-output_stream.pix_fmt = "yuv420p"
+output_stream.cctx.width = input_.streams.video[0].cctx.width
+output_stream.cctx.height = input_.streams.video[0].cctx.height
+output_stream.cctx.pix_fmt = "yuv420p"
 
 try:
     while True:

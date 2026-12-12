@@ -97,9 +97,9 @@ def test_chroma_location_round_trip() -> None:
     buf = io.BytesIO()
     with av.open(buf, "w", format="matroska") as output:
         out_stream = output.add_stream("ffv1", rate=30)
-        out_stream.width = 64
-        out_stream.height = 64
-        out_stream.pix_fmt = "yuv420p"
+        out_stream.cctx.width = 64
+        out_stream.cctx.height = 64
+        out_stream.cctx.pix_fmt = "yuv420p"
         out_stream.cctx.chroma_sample_location = ChromaLocation.TOPLEFT
 
         for i in range(5):
@@ -111,7 +111,7 @@ def test_chroma_location_round_trip() -> None:
     buf.seek(0)
     with av.open(buf, "r") as input_:
         in_stream = input_.streams.video[0]
-        assert in_stream.chroma_sample_location == ChromaLocation.TOPLEFT
+        assert in_stream.cctx.chroma_sample_location == ChromaLocation.TOPLEFT
 
         frames = list(input_.decode(in_stream))
         assert frames

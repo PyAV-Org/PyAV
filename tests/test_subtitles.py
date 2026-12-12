@@ -33,7 +33,7 @@ class TestSubtitle:
         with av.open(path) as container:
             subs = container.streams.subtitles[0]
             for packet in container.demux(subs):
-                subset = subs.decode2(packet)
+                subset = subs.cctx.decode2(packet)
                 if subset is not None:
                     assert not isinstance(subset, Subtitle)
                     assert isinstance(subset, SubtitleSet)
@@ -200,9 +200,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         with av.open(output, "w", format="mp4") as container:
             # MP4 requires video for subtitles
             video_stream = container.add_stream("libx264", rate=30)
-            video_stream.width = 640
-            video_stream.height = 480
-            video_stream.pix_fmt = "yuv420p"
+            video_stream.cctx.width = 640
+            video_stream.cctx.height = 480
+            video_stream.cctx.pix_fmt = "yuv420p"
 
             sub_stream = container.add_stream("mov_text")
             sub_ctx = sub_stream.cctx

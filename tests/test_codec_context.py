@@ -168,7 +168,7 @@ class TestCodecContext(TestCase):
             ctx.codec_tag = 123  # type: ignore[assignment]
 
         with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
-            assert container.streams.video[0].codec_tag == "avc1"
+            assert container.streams.video[0].cctx.codec_tag == "avc1"
 
     def test_decoder_extradata(self) -> None:
         ctx = av.codec.Codec("h264", "r").create()
@@ -229,17 +229,17 @@ class TestCodecContext(TestCase):
     def test_bits_per_coded_sample(self) -> None:
         with av.open(fate_suite("qtrle/aletrek-rle.mov")) as container:
             stream = container.streams.video[0]
-            stream.bits_per_coded_sample = 32
+            stream.cctx.bits_per_coded_sample = 32
 
             for packet in container.demux(stream):
                 for frame in packet.decode():
                     pass
                 assert isinstance(packet.stream, av.VideoStream)
-                assert packet.stream.bits_per_coded_sample == 32
+                assert packet.stream.cctx.bits_per_coded_sample == 32
 
         with av.open(fate_suite("qtrle/aletrek-rle.mov")) as container:
             stream = container.streams.video[0]
-            stream.bits_per_coded_sample = 31
+            stream.cctx.bits_per_coded_sample = 31
 
             with pytest.raises(av.error.InvalidDataError):
                 for _ in container.decode(stream):

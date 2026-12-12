@@ -1,15 +1,10 @@
 from av/packet import Packet
 from av/codec/context import CodecContext
-from av/stream import Stream, assertHasCodecContext, assertOpen, isOpen
+from av/stream import Stream, assertHasCodecContext, assertOpen, isOpen, warnPassthrough
 from av/audio/frame import AudioFrame
-import py/warnings
 import libav as lib
 export Packet, Stream, AudioFrame
 
-proc warnPassthrough(name: PyObject) {.inline.} =
-  warnings.warn(&"AudioStream.{name} is deprecated; use AudioStream.cctx.{name} instead", DeprecationWarning, stacklevel = 1)
-
-# Cython functions have no frames, so 1 is the caller.
 type AudioStream* {.final.} = ref object of Stream
 
 proc `=repr`(self: AudioStream): PyStr =
@@ -19,13 +14,14 @@ proc `=repr`(self: AudioStream): PyStr =
     return &"<av.AudioStream #{self.index} audio/<nocodec> at 0x{builtins.id(self):x}>"
   let cc = self.cctx
   let form = (if cc.format: cc.format.name else: nil)
-  &"<av.AudioStream #{self.index} {self.name} at {self.rate}Hz, {cc.layout.name}, {form} at 0x{builtins.id(self):x}>"
+  &"<av.AudioStream #{self.index} {self.name} at {cc.sample_rate}Hz, {cc.layout.name}, {form} at 0x{builtins.id(self):x}>"
 
 proc `=getattr`(self: AudioStream, name: PyObject): PyObject {.def.} =
   if self.cctx == nil:
     raise AttributeError(&"'{builtins.type(self).`=name`}' object has no attribute '{name}'")
 
-  getattr(self.cctx, name)
+  result = getattr(self.cctx, name)
+  self.warnPassthrough(name)
 
 proc format(self: AudioStream): PyObject {.def, property.} =
   ## The audio sample format of the codec context.
@@ -34,14 +30,14 @@ proc format(self: AudioStream): PyObject {.def, property.} =
   ##     Use ``stream.cctx.format`` instead.
   ##
   ## :type: AudioFormat | None
-  warnPassthrough("format")
+  self.warnPassthrough("format")
   if self.cctx == nil:
     raise AttributeError(&"'{builtins.type(self).`=name`}' object has no attribute 'format'")
 
   self.cctx.format
 
 proc `format=`(self: AudioStream, value: PyObject) {.def.} =
-  warnPassthrough("format")
+  self.warnPassthrough("format")
   if self.cctx != nil:
     self.cctx.format = value
 
@@ -52,14 +48,14 @@ proc layout(self: AudioStream): PyObject {.def, property.} =
   ##     Use ``stream.cctx.layout`` instead.
   ##
   ## :type: AudioLayout
-  warnPassthrough("layout")
+  self.warnPassthrough("layout")
   if self.cctx == nil:
     raise AttributeError(&"'{builtins.type(self).`=name`}' object has no attribute 'layout'")
 
   self.cctx.layout
 
 proc `layout=`(self: AudioStream, value: PyObject) {.def.} =
-  warnPassthrough("layout")
+  self.warnPassthrough("layout")
   if self.cctx != nil:
     self.cctx.layout = value
 

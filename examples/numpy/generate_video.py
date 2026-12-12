@@ -9,9 +9,9 @@ total_frames = duration * fps
 container = av.open("test.mp4", mode="w")
 
 stream = container.add_stream("mpeg4", rate=fps)
-stream.width = 480
-stream.height = 320
-stream.pix_fmt = "yuv420p"
+stream.cctx.width = 480
+stream.cctx.height = 320
+stream.cctx.pix_fmt = "yuv420p"
 
 for frame_i in range(total_frames):
     img = np.empty((320, 480, 3))

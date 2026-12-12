@@ -14,8 +14,8 @@ from av/video/frame import VideoFrame
 export HWDevice, FilterContext
 
 proc templateCtx(`template`: PyObject): PyObject =
-  # A stream's format and layout passthroughs are deprecated, so read them
-  # from its codec context. Frames and codec contexts are used directly.
+  # A stream's passthroughs to its codec context are deprecated, so read
+  # from the context. Frames and codec contexts are used directly.
   getattr(`template`, "cctx", `template`)
 
 type Graph* {.final.} = ref object of RootObj
@@ -176,8 +176,8 @@ proc add_buffer(self: Graph, `template`, width, height, format, name, time_base:
     return self.addBufferOf(width, height, format, name, time_base)
 
   self.addBufferOf(
-    (if width == nil: `template`.width else: width),
-    (if height == nil: `template`.height else: height),
+    (if width == nil: templateCtx(`template`).width else: width),
+    (if height == nil: templateCtx(`template`).height else: height),
     (if format == nil: templateCtx(`template`).format else: format),
     name,
     (if time_base == nil: `template`.time_base else: time_base))
@@ -191,13 +191,13 @@ proc add_abuffer(self: Graph, `template`, sample_rate, format, layout, channels,
   var time_base = time_base
   if `template` != nil:
     if sample_rate == nil:
-      sample_rate = `template`.sample_rate
+      sample_rate = templateCtx(`template`).sample_rate
     if format == nil:
       format = templateCtx(`template`).format
     if layout == nil:
       layout = templateCtx(`template`).layout.name
     if channels == nil:
-      channels = `template`.channels
+      channels = templateCtx(`template`).channels
     if time_base == nil:
       time_base = `template`.time_base
   if sample_rate == nil:

@@ -92,9 +92,9 @@ class TestOutputBlocking(TestCase):
                 if containers is not None:
                     containers.append(container)
                 stream = container.add_stream("h264", rate=30)
-                stream.width = 320
-                stream.height = 240
-                stream.pix_fmt = "yuv420p"
+                stream.cctx.width = 320
+                stream.cctx.height = 240
+                stream.cctx.pix_fmt = "yuv420p"
                 container.start_encoding()
             except BaseException as e:
                 raised.append(e)
@@ -199,9 +199,9 @@ class TestOutputWriteTimeout(TestCase):
         # so close it explicitly.
         self.addCleanup(self._close_quietly, container)
         stream = container.add_stream("mpeg4", rate=30)
-        stream.width = 640
-        stream.height = 480
-        stream.pix_fmt = "yuv420p"
+        stream.cctx.width = 640
+        stream.cctx.height = 480
+        stream.cctx.pix_fmt = "yuv420p"
         return container
 
     @staticmethod
@@ -257,9 +257,9 @@ class TestSeekableOutputIgnoresTheTimeout(TestCase):
             container_options={"movflags": "faststart"},
         ) as container:
             stream = container.add_stream("mpeg4", rate=30)
-            stream.width = 640
-            stream.height = 480
-            stream.pix_fmt = "yuv420p"
+            stream.cctx.width = 640
+            stream.cctx.height = 480
+            stream.cctx.pix_fmt = "yuv420p"
             rgb = np.random.randint(0, 256, (480, 640, 3), dtype=np.uint8)
             frame = av.VideoFrame.from_ndarray(rgb, format="rgb24")
             for i in range(120):

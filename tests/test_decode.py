@@ -35,9 +35,9 @@ def make_h264_test_video(path: str) -> None:
     for _ in range(2):
         stream = output_container.add_stream("libx264", rate=24)
         assert isinstance(stream, av.VideoStream)
-        stream.width = 1280
-        stream.height = 720
-        stream.pix_fmt = "yuv420p"
+        stream.cctx.width = 1280
+        stream.cctx.height = 720
+        stream.cctx.pix_fmt = "yuv420p"
         streams.append(stream)
 
     for _ in range(24):
@@ -67,9 +67,9 @@ def make_av1_test_video(path: str) -> None:
     with av.open(path, "w") as output_container:
         stream = output_container.add_stream(encoder, rate=24)
         assert isinstance(stream, av.VideoStream)
-        stream.width = 1280
-        stream.height = 720
-        stream.pix_fmt = "yuv420p"
+        stream.cctx.width = 1280
+        stream.cctx.height = 720
+        stream.cctx.pix_fmt = "yuv420p"
 
         for _ in range(24):
             frame = av.VideoFrame.from_ndarray(
@@ -194,7 +194,7 @@ class TestDecode(TestCase):
         assert audio_stream.time_base is not None
         total_samples = (
             audio_stream.duration
-            * audio_stream.sample_rate.numerator
+            * audio_stream.cctx.sample_rate.numerator
             / audio_stream.time_base.denominator
         )
         assert sample_count == total_samples
