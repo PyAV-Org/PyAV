@@ -43,6 +43,17 @@ Features:
 - ``CodecContext.initial_padding`` is now writable, so a remuxed segment can clear the priming copied by ``add_stream_from_template()`` (:issue:`2509`).
 - Deprecate ``AudioStream.format``, ``AudioStream.layout``, ``VideoStream.format``, ``VideoStream.thread_count``, and ``VideoStream.thread_type``, which pass through to the codec context; use ``stream.cctx.format``, ``stream.cctx.layout``, ``stream.cctx.thread_count``, and ``stream.cctx.thread_type`` instead. Passing these to ``add_stream()`` is not deprecated.
 - ``CodecContext.codec_tag`` can now be set from 4 ``bytes``.
+- Add ``VideoStream.drain()`` and ``AudioStream.drain()``, which end the encoder's input and return the packets it held back.
+- Add a ``copy`` argument to ``VideoFrame.to_ndarray()`` and ``AudioFrame.to_ndarray()``: ``copy=False`` returns a view of the frame or raises ``ValueError`` when the data must be converted, and ``copy=True`` always returns a new array.
+- Option dictionaries now accept ``int``, ``float``, ``bool``, ``Fraction``, and ``AVRational`` values, not only ``str``.
+- Options that no encoder, decoder, muxer, or demuxer used now raise ``av.UnusedOptionWarning``, with a hint at the PyAV equivalent when the name is an ``ffmpeg`` command-line flag.
+- A container's ``timeout`` running out now raises ``av.ContainerTimeoutError``, a ``TimeoutError`` that is still an ``ExitError``.
+- Add ``Frame.best_effort_timestamp``, FFmpeg's estimate that falls back to DTS when PTS is unreliable (:issue:`2477`).
+- Add ``VideoStream.encode_lazy()`` and ``AudioStream.encode_lazy()``.
+- Bundle FFmpeg 9.1 in the binary wheels.
+- Binary wheels are smaller: release builds use ``-Os`` and LTO, and Linux extensions are stripped. The macOS arm64 abi3 binary goes from 3.2 MB to 1.7 MB.
+- Demuxing takes about 30% less time, because the GIL is no longer released for FFmpeg calls that cannot block.
+- ``VideoFrame.to_ndarray()`` is faster for planar RGB and channel-first ``yuv444p``, and ``from_ndarray()`` and ``to_image()`` make fewer copies.
 
 Fixes:
 
@@ -61,7 +72,7 @@ Fixes:
 - ``AudioFifo.write()`` now raises ``ValueError`` for a frame whose channel layout differs from the first frame's, instead of reading the wrong number of channels and scrambling or over-reading the samples. By :gh-user:`ChandraChaan` in (:pr:`2505`).
 - A failed ``CodecContext.open()`` no longer clears the selected codec, so ``codec``, ``name``, ``is_encoder``, and ``is_decoder`` keep working and the context can be reused after fixing the offending parameters.
 - :class:`.BitStreamFilterContext` now passes ``in_stream``'s time base to the filter, so filters that read it, such as ``setts`` with ``TB`` and ``pcm_rechunk``, no longer return ``None`` timestamps. By :gh-user:`NotAFlightRisk`.
-- Release the GIL while initializing filters, configuring filter graphs, listing devices, and creating the CUDA device and frame pool used by ``VideoFrame.from_dlpack()``, so slow setup such as loading a ``whisper`` model or probing capture devices no longer stops other Python threads.
+- Release the GIL while initializing filters, configuring filter graphs, listing devices, and creating the CUDA device and frame pool used by ``VideoFrame.from_dlpack()``, so a slow setup no longer stops other Python threads.
 - :meth:`.CodecContext.open` releases the GIL while the codec opens, as do creating a hardware device and its encoder frame pool, so other Python threads keep running while a hardware encoder takes seconds to start (:issue:`2517`).
 - ``FilterContext.push(None)`` on a filter that isn't a buffer source now flushes through its input instead of segfaulting.
 - ``VideoFrame.from_numpy_buffer()`` raises ``ValueError`` when ``width`` is wider than the array's rows, instead of reading past the end of the buffer.
@@ -82,6 +93,22 @@ Fixes:
 - ``container.streams.best()`` raises an error on a closed container instead of segfaulting.
 - ``OutputContainer.add_attachment()`` now pads its data with the zeroed bytes FFmpeg requires after it.
 - Calling ``Packet.__init__()`` again, or moving side data with ``Packet.set_sidedata(..., move=True)``, now raises ``BufferError`` while a ``memoryview`` of the data exists, instead of freeing the data under it. By :gh-user:`marco8154` in (:pr:`2552`).
+- Reading ``Frame.side_data`` no longer double-frees an entry's metadata dictionary, which crashed on any PNG with an ICC profile (:issue:`2526`).
+- ``VideoFrame.reformat()`` no longer corrupts the first row of each slice for high bit depth formats when threaded on x86 (:issue:`2431`).
+- ``stream.encode_lazy()`` packets now have their stream set; they were previously all muxed into stream 0.
+- ``Packet("né")`` and ``CodecContext.extradata = "né"`` no longer drop the last bytes of non-ASCII ``str`` input.
+- ``demux()`` and ``decode()`` generators resumed after the container closed now raise instead of reading freed memory.
+- A Python file whose ``read(n)`` returns more than ``n`` bytes raises ``ValueError`` instead of overflowing FFmpeg's I/O buffer.
+- ``Packet(bytearray)`` now copies the data, so resizing the bytearray no longer leaves the packet reading freed memory.
+- Iterating a ``Dictionary`` while inserting into it no longer reads an invalidated entry.
+- Packets that borrow a Python object's memory are copied into padded buffers before decoding, bitstream filtering, and muxing, and ``parse()`` copies its input, so FFmpeg no longer reads past the end.
+- ``InputContainer.close()`` raises instead of freeing the context while another thread, or the container's own file object, is inside a read or seek.
+- Using a stream whose container is closed now raises instead of crashing in the ``Packet.stream`` setter, ``streams.best(related=)``, ``BitStreamFilterContext``, ``encode()``, and ``encode_lazy()``.
+- A container that is never closed now has its files closed and collected, including ``io_open`` files left after a failed open; a file that referred back to its container was never collected.
+- ``Frame.make_writable()`` raises ``BufferError`` while a plane has a ``memoryview``, and collecting a plane together with its ``memoryview`` no longer corrupts memory.
+- ``FilterContext.process_command()`` on an unconfigured graph configures it first instead of crashing.
+- ``CodecContext.create()`` and ``Packet()`` raise ``MemoryError`` when FFmpeg's allocation fails instead of using a NULL pointer.
+- Reading a decoder's ``delay`` works on FFmpeg 9.1, which no longer copies ``initial_padding`` into it.
 
 v19.0.2
 -------
