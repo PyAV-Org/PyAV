@@ -598,8 +598,8 @@ proc save(self: VideoFrame, filepath: PyObject, options: PyKwargs) {.def.} =
   from py/av/container/core import open
   with builtins.open(filepath, "w", options = {"update": "1"}) as output:
     let output_stream = output.add_stream(encoder, pix_fmt = pix_fmt, options = options)
-    output_stream.width = self.width
-    output_stream.height = self.height
+    output_stream.cctx.width = self.width
+    output_stream.cctx.height = self.height
     output.mux(output_stream.encode(self.reformat(format = pix_fmt)))
     output.mux(output_stream.encode(nil))
 

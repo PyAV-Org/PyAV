@@ -1,11 +1,12 @@
 from av/packet import Packet
-from av/stream import Stream, assertHasCodecContext
+from av/stream import Stream, assertHasCodecContext, warnPassthrough
 export Packet, Stream
 
 type SubtitleStream* {.final.} = ref object of Stream
 
 proc `=getattr`(self: SubtitleStream, name: PyObject): PyObject {.def.} =
-  getattr(self.cctx, name)
+  result = getattr(self.cctx, name)
+  self.warnPassthrough(name)
 
 method decode(self: SubtitleStream, packet: OrNone[Packet] = nil): PyList {.cpdef.} =
   ## Decode a :class:`.Packet` and returns a subtitle object.

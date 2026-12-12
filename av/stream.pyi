@@ -2,7 +2,7 @@ from enum import IntEnum, IntFlag
 from fractions import Fraction
 from typing import Literal, final
 
-from typing_extensions import disjoint_base
+from typing_extensions import deprecated, disjoint_base
 
 from av.rational import AVRational
 
@@ -57,7 +57,11 @@ class Stream:
     id: int
     @property
     def profiles(self) -> list[str]: ...
-    profile: str | None
+    @property
+    def profile(self) -> str | None: ...
+    @profile.setter
+    @deprecated("Use Stream.cctx.profile instead")
+    def profile(self, value: str | None) -> None: ...
     @property
     def index(self) -> int: ...
     @property

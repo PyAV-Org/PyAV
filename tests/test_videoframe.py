@@ -1712,9 +1712,9 @@ def _encode_m2v() -> bytearray:
     buf = io.BytesIO()
     with av.open(buf, "w", format="mpeg2video") as out:
         stream = out.add_stream("mpeg2video", rate=25)
-        stream.width = 64
-        stream.height = 48
-        stream.pix_fmt = "yuv420p"
+        stream.cctx.width = 64
+        stream.cctx.height = 48
+        stream.cctx.pix_fmt = "yuv420p"
         for i in range(6):
             frame = VideoFrame.solid(64, 48, (i * 40, 0, 0))
             frame.pts = i

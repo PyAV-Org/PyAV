@@ -2,6 +2,7 @@ import io
 import json
 import os
 import struct
+import warnings
 from collections.abc import Iterator
 from fractions import Fraction
 from pathlib import Path
@@ -107,8 +108,8 @@ class TestStreams:
         rate = 22050
         with av.open(path, "w") as output:
             video = output.add_stream("mpeg4", rate=1)
-            video.width = video.height = 16
-            video.pix_fmt = "yuv420p"
+            video.cctx.width = video.cctx.height = 16
+            video.cctx.pix_fmt = "yuv420p"
             audio = output.add_stream("pcm_s16le", rate=rate, layout="mono")
             for i in range(4):
                 frame = av.VideoFrame(16, 16, "yuv420p")
@@ -226,11 +227,11 @@ class TestStreams:
         container = av.open("out.mkv", "w")
 
         video_stream = container.add_stream("h264", rate=30)
-        encoder = video_stream.codec.name
+        encoder = video_stream.cctx.codec.name
 
-        video_stream.width = input_.streams.video[0].width
-        video_stream.height = input_.streams.video[0].height
-        video_stream.pix_fmt = "yuv420p"
+        video_stream.cctx.width = input_.streams.video[0].cctx.width
+        video_stream.cctx.height = input_.streams.video[0].cctx.height
+        video_stream.cctx.pix_fmt = "yuv420p"
 
         for frame in input_.decode(video=0):
             container.mux(video_stream.encode(frame))
@@ -249,7 +250,7 @@ class TestStreams:
         container = av.open("out.mkv", "w")
 
         video_stream = container.add_stream_from_template(input_stream)
-        encoder = video_stream.codec.name
+        encoder = video_stream.cctx.codec.name
 
         for frame in input_.decode(video=0):
             container.mux(video_stream.encode(frame))
@@ -571,6 +572,36 @@ def test_video_thread_count_passthrough_deprecated() -> None:
 
         with pytest.warns(DeprecationWarning, match=r"cctx\.thread_count"):
             assert stream.thread_count == 2
+
+
+def test_codec_context_passthrough_deprecated() -> None:
+    with av.open(io.BytesIO(), "w", format="mp4") as output:
+        stream = output.add_stream("mpeg4", rate=24)
+
+        with pytest.warns(DeprecationWarning, match=r"VideoStream\.cctx\.width"):
+            stream.width = 32
+        assert stream.cctx.width == 32
+        with pytest.warns(DeprecationWarning, match=r"VideoStream\.cctx\.width"):
+            assert stream.width == 32
+        with pytest.warns(DeprecationWarning, match=r"VideoStream\.cctx\.codec"):
+            assert stream.codec.name == "mpeg4"
+
+        # AVStream has this field, so it is not deprecated: it will change meaning.
+        with pytest.warns(FutureWarning, match=r"AVStream\.sample_aspect_ratio"):
+            stream.sample_aspect_ratio = Fraction(4, 3)
+        assert stream.cctx.sample_aspect_ratio == Fraction(4, 3)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            # The stream's own attributes, and names the context lacks too.
+            stream.time_base = Fraction(1, 24)
+            assert stream.name == "mpeg4"
+            assert not hasattr(stream, "no_such_attribute")
+
+    with av.open(fate_suite("sub/MovText_capability_tester.mp4")) as container:
+        sub = container.streams.subtitles[0]
+        with pytest.warns(DeprecationWarning, match=r"SubtitleStream\.cctx\.codec"):
+            assert sub.codec.name == "mov_text"
 
 
 @pytest.mark.filterwarnings("error::DeprecationWarning")

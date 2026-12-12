@@ -40,8 +40,8 @@ def _encode(
 ) -> None:
     with av.open(path, "w", **(open_kwargs or {})) as output:
         stream = output.add_stream("mpeg4", rate=24, options=stream_options)
-        stream.width = stream.height = 64
-        stream.pix_fmt = "yuv420p"
+        stream.cctx.width = stream.cctx.height = 64
+        stream.cctx.pix_fmt = "yuv420p"
         output.mux(stream.encode(av.VideoFrame(64, 64, "yuv420p")))
         output.mux(stream.encode())
 

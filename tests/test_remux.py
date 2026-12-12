@@ -33,7 +33,7 @@ def test_video_remux() -> None:
         # Assert output is a valid media file
         assert len(container.streams.video) == 1
         assert len(container.streams.audio) == 0
-        assert container.streams.video[0].codec.name == "h264"
+        assert container.streams.video[0].cctx.codec.name == "h264"
 
         packet_count = 0
         for packet in container.demux(video=0):
@@ -168,8 +168,8 @@ def _make_b_frame_mkv(n: int = 48) -> io.BytesIO:
     buf = io.BytesIO()
     with av.open(buf, "w", format="matroska") as out:
         stream = out.add_stream("h264", rate=30)
-        stream.width, stream.height, stream.pix_fmt = 160, 120, "yuv420p"
-        stream.options = {"bf": "3", "g": "30"}
+        stream.cctx.width, stream.cctx.height, stream.cctx.pix_fmt = 160, 120, "yuv420p"
+        stream.cctx.options = {"bf": "3", "g": "30"}
         for i in range(n):
             img = np.full((120, 160, 3), (i * 5) % 256, dtype="uint8")
             frame = av.VideoFrame.from_ndarray(img, format="rgb24")

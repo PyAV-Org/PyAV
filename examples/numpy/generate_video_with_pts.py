@@ -23,9 +23,9 @@ container = av.open(
 )
 
 stream = container.add_stream("mpeg4", rate=fps)  # alibi frame rate
-stream.width = width
-stream.height = height
-stream.pix_fmt = "yuv420p"
+stream.cctx.width = width
+stream.cctx.height = height
+stream.cctx.pix_fmt = "yuv420p"
 
 # ffmpeg time is complicated
 # more at https://github.com/PyAV-Org/PyAV/blob/main/docs/api/time.rst

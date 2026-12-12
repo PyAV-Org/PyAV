@@ -404,9 +404,9 @@ class TestPythonIO(TestCase):
             sequence_filename, "w", "image2", io_open=wrapped_custom_io
         ) as output:
             stream = output.add_stream("png")
-            stream.width = width
-            stream.height = height
-            stream.pix_fmt = "rgb24"
+            stream.cctx.width = width
+            stream.cctx.height = height
+            stream.cctx.pix_fmt = "rgb24"
 
             for _ in range(frame_count):
                 for packet in stream.encode(input_frame):
@@ -438,7 +438,7 @@ class TestPythonIO(TestCase):
             assert stream.type == "video"
 
             # codec context properties
-            assert stream.codec.name == "png"
+            assert stream.cctx.codec.name == "png"
             assert stream.cctx.format is not None
             assert stream.cctx.format.name == "rgb24"
             assert stream.cctx.format.width == width
@@ -470,8 +470,8 @@ class TestPythonIO(TestCase):
                 buf, "w", format="matroska", options={"fflags": "+bitexact"}
             ) as output:
                 stream = output.add_stream("mpeg4", rate=24)
-                stream.width = stream.height = 64
-                stream.pix_fmt = "yuv420p"
+                stream.cctx.width = stream.cctx.height = 64
+                stream.cctx.pix_fmt = "yuv420p"
                 for i in range(5):
                     frame = av.VideoFrame(64, 64, "yuv420p")
                     for plane in frame.planes:  # Allocated uninitialized

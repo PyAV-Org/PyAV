@@ -7,7 +7,7 @@ input_file = av.open(av.datasets.fate("audio-reference/chorusnoise_2ch_44kHz_s16
 output_file = av.open("output.wav", mode="w")
 
 input_stream = input_file.streams.audio[0]
-output_stream = output_file.add_stream("pcm_s16le", rate=input_stream.rate)
+output_stream = output_file.add_stream("pcm_s16le", rate=input_stream.cctx.rate)
 
 graph = av.filter.Graph()
 graph.link_nodes(

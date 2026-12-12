@@ -47,16 +47,19 @@ class TestAudioProbe(TestCase):
         assert stream.type == "audio"
 
         # codec context properties
-        assert stream.bit_rate is None
-        assert stream.channels == 2
-        assert stream.codec.name == "aac_latm"
-        assert stream.codec.long_name == "AAC LATM (Advanced Audio Coding LATM syntax)"
+        assert stream.cctx.bit_rate is None
+        assert stream.cctx.channels == 2
+        assert stream.cctx.codec.name == "aac_latm"
+        assert (
+            stream.cctx.codec.long_name
+            == "AAC LATM (Advanced Audio Coding LATM syntax)"
+        )
         assert stream.cctx.format is not None
         assert stream.cctx.format.bits == 32
         assert stream.cctx.format.name == "fltp"
         assert stream.cctx.layout.name == "stereo"
-        assert stream.max_bit_rate is None
-        assert stream.sample_rate == 48000
+        assert stream.cctx.max_bit_rate is None
+        assert stream.cctx.sample_rate == 48000
 
 
 class TestAudioProbeCorrupt(TestCase):
@@ -100,14 +103,14 @@ class TestAudioProbeCorrupt(TestCase):
         assert stream.type == "audio"
 
         # codec context properties
-        assert stream.bit_rate is None
-        assert stream.codec.name == "flac"
-        assert stream.codec.long_name == "FLAC (Free Lossless Audio Codec)"
-        assert stream.channels == 0
+        assert stream.cctx.bit_rate is None
+        assert stream.cctx.codec.name == "flac"
+        assert stream.cctx.codec.long_name == "FLAC (Free Lossless Audio Codec)"
+        assert stream.cctx.channels == 0
         assert stream.cctx.format is None
         assert stream.cctx.layout.name == "0 channels"
-        assert stream.max_bit_rate is None
-        assert stream.sample_rate == 0
+        assert stream.cctx.max_bit_rate is None
+        assert stream.cctx.sample_rate == 0
 
 
 class TestDataProbe(TestCase):
@@ -210,8 +213,8 @@ class TestSubtitleProbe(TestCase):
         assert stream.type == "subtitle"
 
         # codec context properties
-        assert stream.codec.name == "mov_text"
-        assert stream.codec.long_name == "3GPP Timed Text subtitle"
+        assert stream.cctx.codec.name == "mov_text"
+        assert stream.cctx.codec.long_name == "3GPP Timed Text subtitle"
 
 
 class TestVideoProbe(TestCase):
@@ -255,19 +258,19 @@ class TestVideoProbe(TestCase):
         assert stream.type == "video"
 
         # codec context properties
-        assert stream.bit_rate == 3364800
-        assert stream.codec.long_name == "MPEG-2 video"
-        assert stream.codec.name == "mpeg2video"
+        assert stream.cctx.bit_rate == 3364800
+        assert stream.cctx.codec.long_name == "MPEG-2 video"
+        assert stream.cctx.codec.name == "mpeg2video"
         assert stream.display_aspect_ratio == Fraction(4, 3)
         assert stream.cctx.format is not None
         assert stream.cctx.format.name == "yuv420p"
-        assert not stream.has_b_frames
-        assert stream.height == 576
-        assert stream.max_bit_rate is None
+        assert not stream.cctx.has_b_frames
+        assert stream.cctx.height == 576
+        assert stream.cctx.max_bit_rate is None
         assert stream.sample_aspect_ratio == Fraction(16, 15)
-        assert stream.width == 720
-        assert stream.coded_width == 0
-        assert stream.coded_height == 0
+        assert stream.cctx.width == 720
+        assert stream.cctx.coded_width == 0
+        assert stream.cctx.coded_height == 0
 
         assert not hasattr(stream, "framerate")
         assert not hasattr(stream, "rate")
@@ -312,19 +315,21 @@ class TestVideoProbeCorrupt(TestCase):
         assert stream.time_base == Fraction(1, 1200000)
 
         # codec context properties
-        assert stream.bit_rate is None
-        assert stream.codec.long_name == "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10"
-        assert stream.codec.name == "h264"
-        assert not stream.display_aspect_ratio
+        assert stream.cctx.bit_rate is None
+        assert (
+            stream.cctx.codec.long_name == "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10"
+        )
+        assert stream.cctx.codec.name == "h264"
+        assert not stream.cctx.display_aspect_ratio
         assert stream.cctx.format is None
-        assert not stream.has_b_frames
-        assert stream.height == 0
-        assert stream.max_bit_rate is None
+        assert not stream.cctx.has_b_frames
+        assert stream.cctx.height == 0
+        assert stream.cctx.max_bit_rate is None
         assert not stream.sample_aspect_ratio
-        assert stream.width == 0
+        assert stream.cctx.width == 0
 
-        assert stream.coded_width == 0
-        assert stream.coded_height == 0
+        assert stream.cctx.coded_width == 0
+        assert stream.cctx.coded_height == 0
 
 
 def _adts_bytes() -> bytes:

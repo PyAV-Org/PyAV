@@ -1,17 +1,12 @@
 from av/packet import Packet
 from av/codec/context import CodecContext
-from av/stream import Stream, assertHasCodecContext, assertOpen, isOpen
+from av/stream import Stream, assertHasCodecContext, assertOpen, isOpen, warnPassthrough
 from av/video/frame import VideoFrame
-import py/warnings
 import libav as lib
 from av/rational import from_avrational, AVRational
 from libc/string import memcpy
 export Packet, Stream, VideoFrame
 
-proc warnPassthrough(name: PyObject) {.inline.} =
-  warnings.warn(&"VideoStream.{name} is deprecated; use VideoStream.cctx.{name} instead", DeprecationWarning, stacklevel = 1)
-
-# Cython functions have no frames, so 1 is the caller.
 type VideoStream* {.final.} = ref object of Stream
   displayMatrix: array[9, int32]
   hasDisplayMatrix*: bool
@@ -31,7 +26,8 @@ proc `=getattr`(self: VideoStream, name: PyObject): PyObject {.def.} =
   if self.cctx == nil:
     raise AttributeError(&"'{builtins.type(self).`=name`}' object has no attribute '{name}'")
 
-  getattr(self.cctx, name)
+  result = getattr(self.cctx, name)
+  self.warnPassthrough(name)
 
 proc format(self: VideoStream): PyObject {.def, property.} =
   ## The video format of the codec context.
@@ -40,14 +36,14 @@ proc format(self: VideoStream): PyObject {.def, property.} =
   ##     Use ``stream.cctx.format`` instead.
   ##
   ## :type: VideoFormat | None
-  warnPassthrough("format")
+  self.warnPassthrough("format")
   if self.cctx == nil:
     raise AttributeError(&"'{builtins.type(self).`=name`}' object has no attribute 'format'")
 
   self.cctx.format
 
 proc `format=`(self: VideoStream, value: PyObject) {.def.} =
-  warnPassthrough("format")
+  self.warnPassthrough("format")
   if self.cctx != nil:
     self.cctx.format = value
 
@@ -58,14 +54,14 @@ proc thread_count(self: VideoStream): PyObject {.def, property.} =
   ##     Use ``stream.cctx.thread_count`` instead.
   ##
   ## :type: int
-  warnPassthrough("thread_count")
+  self.warnPassthrough("thread_count")
   if self.cctx == nil:
     raise AttributeError(&"'{builtins.type(self).`=name`}' object has no attribute 'thread_count'")
 
   self.cctx.thread_count
 
 proc `thread_count=`(self: VideoStream, value: PyObject) {.def.} =
-  warnPassthrough("thread_count")
+  self.warnPassthrough("thread_count")
   if self.cctx != nil:
     self.cctx.thread_count = value
 
@@ -76,14 +72,14 @@ proc thread_type(self: VideoStream): PyObject {.def, property.} =
   ##     Use ``stream.cctx.thread_type`` instead.
   ##
   ## :type: ThreadType
-  warnPassthrough("thread_type")
+  self.warnPassthrough("thread_type")
   if self.cctx == nil:
     raise AttributeError(&"'{builtins.type(self).`=name`}' object has no attribute 'thread_type'")
 
   self.cctx.thread_type
 
 proc `thread_type=`(self: VideoStream, value: PyObject) {.def.} =
-  warnPassthrough("thread_type")
+  self.warnPassthrough("thread_type")
   if self.cctx != nil:
     self.cctx.thread_type = value
 

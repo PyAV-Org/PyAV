@@ -27,13 +27,13 @@ proc setCodecparExtradata(stream: ptr lib.AVStream, data: ptr uint8, size: cint)
   stream.codecpar.extradata_size = size
 
 proc setStreamAttrs(stream: Stream, ctx: CodecContext, kwargs: PyDict) =
-  # These go straight to the codec context, since the stream passthroughs
-  # for them are deprecated.
+  # Everything but the stream's own attributes goes straight to the codec
+  # context, since the stream passthroughs are deprecated.
   for k, v in kwargs:
-    if k in ("format", "layout", "thread_count", "thread_type"):
-      setattr(ctx, k, v)
-    else:
+    if k in ("id", "disposition", "discard", "time_base"):
       setattr(stream, k, v)
+    else:
+      setattr(ctx, k, v)
 
 proc arm_write_timeout(selfArg: OutputContainer) =
   ## Start the write deadline, unless the output is a seekable file.
@@ -234,7 +234,7 @@ proc add_stream(self: OutputContainer, codec_name: PyObject, rate: PyObject = ni
   result = wrap_stream(self, stream, py_codec_context)
   self.streams.add_stream(result)
   if options:
-    result.options.update(options)
+    py_codec_context.options.update(options)
   shareOptions(self, py_codec_context)
   setStreamAttrs(result, py_codec_context, kwargs)
 
@@ -486,7 +486,7 @@ proc add_data_stream(self: OutputContainer, codec_name: PyObject = nil, options:
   result = wrap_stream(self, stream, py_codec_context)
   self.streams.add_stream(result)
   if options:
-    result.options.update(options)
+    py_codec_context.options.update(options)
   if py_codec_context != nil:
     shareOptions(self, py_codec_context)
 
