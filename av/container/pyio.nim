@@ -1,6 +1,8 @@
 import libav as lib
 from av/error import stash_exception
 from libc/string import memcpy
+from cpython/buffer import PyBUF_WRITE
+from cpython/memoryview import PyMemoryView_FromMemory
 
 # type: ignore
 type Buf = ptr uint8
@@ -11,6 +13,7 @@ let seek_func_t = cython.typedef("int64_t (*seek_func_t)(void *opaque, int64_t o
 type PyIOFile* {.final, noGcClear.} = ref object of RootObj
   file* {.readonly.}: PyObject
   fread: PyObject
+  freadinto: PyObject   ## used in place of fread when it is safe to: see readintoOf
   fwrite: PyObject
   fseek: PyObject
   ftell: PyObject
@@ -24,6 +27,17 @@ type PyIOFile* {.final, noGcClear.} = ref object of RootObj
     ## The next file io_open made for the same container: see
     ## `Container.heldFiles`.
 
+proc readintoOf(file: PyObject): PyObject =
+  # A file's readinto() reads into our buffer without the copy read() makes.
+  # Only use it when it reads what read() would: not when a class overrides
+  # read() (to decrypt, say) but inherits readinto() from one that doesn't.
+  for cls in builtins.type(file).mro():
+    if "readinto" in vars(cls):
+      return getattr(file, "readinto", nil)
+    if "read" in vars(cls):
+      return nil
+  nil
+
 proc `=cinit`(self: PyIOFile, file, buffer_size: PyObject, writeable: PyObject = nil) =
   var writeable = writeable
   self.file = file
@@ -32,6 +46,8 @@ proc `=cinit`(self: PyIOFile, file, buffer_size: PyObject, writeable: PyObject =
   let writable = getattr(self.file, "writable", nil)
   let seekable = getattr(self.file, "seekable", nil)
   self.fread = getattr(self.file, "read", nil)
+  if self.fread != nil:
+    self.freadinto = readintoOf(self.file)
   self.fwrite = getattr(self.file, "write", nil)
   self.fseek = getattr(self.file, "seek", nil)
   self.ftell = getattr(self.file, "tell", nil)
@@ -82,6 +98,8 @@ proc pyio_read_gil(opaque: pointer, buf: Buf, buf_size: cint): cint {.raises: []
   var res: PyBytes
   try:
     self = cast[PyIOFile](opaque)
+    if self.freadinto != nil:
+      return readInto(self, buf, buf_size)
     res = self.fread(buf_size)
     if len(res) > buf_size:
       raise ValueError(&"read({buf_size}) returned {len(res)} bytes; expected at most {buf_size}")
@@ -93,6 +111,21 @@ proc pyio_read_gil(opaque: pointer, buf: Buf, buf_size: cint): cint {.raises: []
     return cast[cint](len(res))
   except Exception:
     return stash_exception()
+
+proc readInto(self: PyIOFile, buf: Buf, buf_size: cint): cint =
+  let view = PyMemoryView_FromMemory(cast[ptr cchar](buf), buf_size, PyBUF_WRITE)
+  var got: PyObject
+  try:
+    got = self.freadinto(view)
+  finally:
+    view.release()  # so a file that keeps it can't reach our buffer later
+  let n: PyInt = PyInt(got)
+  if n < 0 or n > buf_size:
+    raise ValueError(&"readinto() returned {n}; expected 0 to {buf_size}")
+  self.pos += n
+  if n == 0:
+    return lib.AVERROR_EOF
+  cast[cint](n)
 
 proc pyio_write*(opaque: pointer, buf: ptr Const[uint8], buf_size: cint): cint {.nogil, raises: [].} =
   acquireGil:
