@@ -1003,7 +1003,7 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
       array = np.concatenate([array[0..^1, 0..^1, 1..<3], array[0..^1, 0..^1, 0..<1], array[0..^1, 0..^1, 3..^1]], axis = 2)
     # not inplace to avoid bad surprises
     for i in 0 ..< channels:
-      copy_array_to_plane(array[0..^1, 0..^1, i], result.planes[i], itemsize)
+      copy_array_to_plane(array[0..^1, 0..^1, i], VideoPlane(result, i), itemsize)
     return
   # other cases
   var u_start: PyObject
@@ -1015,8 +1015,8 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
     check_ndarray(palette, "uint8", 2)
     check_ndarray_shape(palette, palette.shape == (256, 4))
     result = VideoFrame(array.shape[1], array.shape[0], format)
-    copy_array_to_plane(array, result.planes[0], 1)
-    result.planes[1].update(palette.view(">i4").astype("i4").tobytes())
+    copy_array_to_plane(array, VideoPlane(result, 0), 1)
+    VideoPlane(result, 1).update(palette.view(">i4").astype("i4").tobytes())
     return
   elif format in {"yuv420p", "yuvj420p"}:
     check_ndarray(array, "uint8", 2)
@@ -1028,9 +1028,9 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
     u_start = result.width * result.height
     v_start = 5 * u_start div 4
     flat = array.reshape(-1)
-    copy_array_to_plane(flat[0..<u_start], result.planes[0], 1)
-    copy_array_to_plane(flat[u_start..<v_start], result.planes[1], 1)
-    copy_array_to_plane(flat[v_start..^1], result.planes[2], 1)
+    copy_array_to_plane(flat[0..<u_start], VideoPlane(result, 0), 1)
+    copy_array_to_plane(flat[u_start..<v_start], VideoPlane(result, 1), 1)
+    copy_array_to_plane(flat[v_start..^1], VideoPlane(result, 2), 1)
     return
   elif format == "yuv420p10le":
     check_ndarray(array, "uint16", 2)
@@ -1042,9 +1042,9 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
     u_start = result.width * result.height
     v_start = 5 * u_start div 4
     flat = array.reshape(-1)
-    copy_array_to_plane(flat[0..<u_start], result.planes[0], 2)
-    copy_array_to_plane(flat[u_start..<v_start], result.planes[1], 2)
-    copy_array_to_plane(flat[v_start..^1], result.planes[2], 2)
+    copy_array_to_plane(flat[0..<u_start], VideoPlane(result, 0), 2)
+    copy_array_to_plane(flat[u_start..<v_start], VideoPlane(result, 1), 2)
+    copy_array_to_plane(flat[v_start..^1], VideoPlane(result, 2), 2)
     return
   elif format == "yuv422p":
     check_ndarray(array, "uint8", 2)
@@ -1056,9 +1056,9 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
     u_start = result.width * result.height
     v_start = u_start + u_start div 2
     flat = array.reshape(-1)
-    copy_array_to_plane(flat[0..<u_start], result.planes[0], 1)
-    copy_array_to_plane(flat[u_start..<v_start], result.planes[1], 1)
-    copy_array_to_plane(flat[v_start..^1], result.planes[2], 1)
+    copy_array_to_plane(flat[0..<u_start], VideoPlane(result, 0), 1)
+    copy_array_to_plane(flat[u_start..<v_start], VideoPlane(result, 1), 1)
+    copy_array_to_plane(flat[v_start..^1], VideoPlane(result, 2), 1)
     return
   elif format == "yuv422p10le":
     if not isinstance(array, np.ndarray) or array.dtype != np.uint16:
@@ -1075,10 +1075,10 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
       raise ValueError("Width and height must be even")
 
     result = VideoFrame(width, height, format)
-    copy_array_to_plane(array[0], result.planes[0], 2)
+    copy_array_to_plane(array[0], VideoPlane(result, 0), 2)
     # Subsample U and V by taking every other column
-    copy_array_to_plane(array[1, 0..^1, slice(nil, nil, 2)], result.planes[1], 2)
-    copy_array_to_plane(array[2, 0..^1, slice(nil, nil, 2)], result.planes[2], 2)
+    copy_array_to_plane(array[1, 0..^1, slice(nil, nil, 2)], VideoPlane(result, 1), 2)
+    copy_array_to_plane(array[2, 0..^1, slice(nil, nil, 2)], VideoPlane(result, 2), 2)
     return
   elif format == "yuyv422":
     check_ndarray(array, "uint8", 3)
@@ -1095,31 +1095,31 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
     check_ndarray(array, "uint16", 3)
     check_ndarray_shape(array, array.shape[2] == 3)
     result = VideoFrame(array.shape[1], array.shape[0], format)
-    copy_array_to_plane(byteswap_array(array, format.endswith("be")), result.planes[0], 6)
+    copy_array_to_plane(byteswap_array(array, format.endswith("be")), VideoPlane(result, 0), 6)
     return
   elif format in {"rgbf32be", "rgbf32le"}:
     check_ndarray(array, "float32", 3)
     check_ndarray_shape(array, array.shape[2] == 3)
     result = VideoFrame(array.shape[1], array.shape[0], format)
-    copy_array_to_plane(byteswap_array(array, format.endswith("be")), result.planes[0], 12)
+    copy_array_to_plane(byteswap_array(array, format.endswith("be")), VideoPlane(result, 0), 12)
     return
   elif format in {"rgba64be", "rgba64le", "bgra64be", "bgra64le"}:
     check_ndarray(array, "uint16", 3)
     check_ndarray_shape(array, array.shape[2] == 4)
     result = VideoFrame(array.shape[1], array.shape[0], format)
-    copy_array_to_plane(byteswap_array(array, format.endswith("be")), result.planes[0], 8)
+    copy_array_to_plane(byteswap_array(array, format.endswith("be")), VideoPlane(result, 0), 8)
     return
   elif format in {"rgbaf16be", "rgbaf16le"}:
     check_ndarray(array, "float16", 3)
     check_ndarray_shape(array, array.shape[2] == 4)
     result = VideoFrame(array.shape[1], array.shape[0], format)
-    copy_array_to_plane(byteswap_array(array, format.endswith("be")), result.planes[0], 8)
+    copy_array_to_plane(byteswap_array(array, format.endswith("be")), VideoPlane(result, 0), 8)
     return
   elif format in {"rgbaf32be", "rgbaf32le"}:
     check_ndarray(array, "float32", 3)
     check_ndarray_shape(array, array.shape[2] == 4)
     result = VideoFrame(array.shape[1], array.shape[0], format)
-    copy_array_to_plane(byteswap_array(array, format.endswith("be")), result.planes[0], 16)
+    copy_array_to_plane(byteswap_array(array, format.endswith("be")), VideoPlane(result, 0), 16)
     return
   elif format == "nv12":
     check_ndarray(array, "uint8", 2)
@@ -1128,14 +1128,14 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
     result = VideoFrame(array.shape[1], array.shape[0] * 2 div 3, format)
     let uv_start = result.width * result.height
     flat = array.reshape(-1)
-    copy_array_to_plane(flat[0..<uv_start], result.planes[0], 1)
-    copy_array_to_plane(flat[uv_start..^1], result.planes[1], 2)
+    copy_array_to_plane(flat[0..<uv_start], VideoPlane(result, 0), 1)
+    copy_array_to_plane(flat[uv_start..^1], VideoPlane(result, 1), 2)
     return
   else:
     raise ValueError(&"Conversion from numpy array with format `{format}` is not yet supported")
 
   result = VideoFrame(array.shape[1], array.shape[0], format)
-  copy_array_to_plane(array, result.planes[0], (if array.ndim == 2: 1 else: array.shape[2]))
+  copy_array_to_plane(array, VideoPlane(result, 0), (if array.ndim == 2: 1 else: array.shape[2]))
 
 proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyInt, format: PyObject = "rgba", flip_horizontal, flip_vertical: PyObject = false): VideoFrame {.def, staticmethod.} =
   ## Create a frame from raw, tightly-packed pixel bytes.
@@ -1147,9 +1147,9 @@ proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyIn
   ## :param bool flip_vertical: Mirror the image top-to-bottom while copying.
   result = VideoFrame(width, height, format)
   if format == "rgba":
-    copy_bytes_to_plane(img_bytes, result.planes[0], 4, flip_horizontal, flip_vertical)
+    copy_bytes_to_plane(img_bytes, VideoPlane(result, 0), 4, flip_horizontal, flip_vertical)
   elif format in {"bayer_bggr8", "bayer_rggb8", "bayer_gbrg8", "bayer_grbg8", "bayer_bggr16le", "bayer_rggb16le", "bayer_gbrg16le", "bayer_grbg16le", "bayer_bggr16be", "bayer_rggb16be", "bayer_gbrg16be", "bayer_grbg16be"}:
-    copy_bytes_to_plane(img_bytes, result.planes[0], (if format.endswith("8"): 1 else: 2), flip_horizontal, flip_vertical)
+    copy_bytes_to_plane(img_bytes, VideoPlane(result, 0), (if format.endswith("8"): 1 else: 2), flip_horizontal, flip_vertical)
   else:
     raise NotImplementedError(&"Format '{format}' is not supported.")
 
