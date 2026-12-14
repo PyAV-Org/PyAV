@@ -184,6 +184,7 @@ type CodecContext* = ref object of RootObj
   sharedOptions*: PyObject
   hwaccel_ctx*: HWAccel
   nextFrame: Frame
+  nextPacket: Packet
   itsStatsIn: PyBytes
   ctxFlags*: set[CtxFlag]
 
@@ -486,14 +487,16 @@ proc is_hwaccel(self: CodecContext): bool {.def, property.} =
 # resampling audio to a higher rate with a fixed frame size), and the
 # send/recv buffer may hold only one frame. So it is emptied as often as
 # possible.
-iterator `_ send_frame_and_recv`(self: CodecContext, frame: OrNone[Frame]): Packet {.def.} =
-  var packet: Packet
+proc sendFrame(self: CodecContext, frame: OrNone[Frame]) =
   var res: cint
   releaseGil:
     res = lib.avcodec_send_frame(self.raw, (if frame != nil: frame.raw else: nil))
 
   err_check(res, "avcodec_send_frame()")
-  packet = self.recvPacket()
+
+iterator `_ send_frame_and_recv`(self: CodecContext, frame: OrNone[Frame]): Packet {.def.} =
+  self.sendFrame(frame)
+  var packet = self.recvPacket()
   while packet != nil:
     yield packet
     packet = self.recvPacket()
@@ -570,7 +573,9 @@ proc recvFrame(self: CodecContext): OrNone[Frame] =
     nil
 
 proc recvPacket(self: CodecContext): OrNone[Packet] =
-  let packet = Packet()
+  if self.nextPacket == nil:
+    self.nextPacket = Packet.`=new`(Packet)
+  let packet = self.nextPacket
   var res: cint
   releaseGil:
     res = lib.avcodec_receive_packet(self.raw, packet.raw)
@@ -578,7 +583,8 @@ proc recvPacket(self: CodecContext): OrNone[Packet] =
   if res == -EAGAIN or res == lib.AVERROR_EOF:
     return
   err_check(res, "avcodec_receive_packet()")
-  if res == 0: packet else: nil
+  self.nextPacket = nil
+  packet
 
 proc prepareAndTimeRebaseFramesForEncode(self: CodecContext, frame: Frame): PyListOf[OrNone[Frame]] =
   if self.raw.codec_type notin [lib.AVMEDIA_TYPE_VIDEO, lib.AVMEDIA_TYPE_AUDIO]:
@@ -603,9 +609,12 @@ method encode(self: CodecContext, frame: OrNone[Frame] = nil): PyListOf[Packet] 
   ## If the frame is None, the encoder is drained: it returns the packets it
   ## is still holding. Call it once, after the last frame.
   for frame in self.prepareAndTimeRebaseFramesForEncode(frame):
-    for packet in self.`_ send_frame_and_recv`(frame):
+    self.sendFrame(frame)
+    var packet = self.recvPacket()
+    while packet != nil:
       self.setupEncodedPacket(packet)
       result.append(packet)
+      packet = self.recvPacket()
 
 iterator encode_lazy(self: CodecContext, frame: OrNone[Frame] = nil): Packet {.def.} =
   for frame in self.prepareAndTimeRebaseFramesForEncode(frame):
