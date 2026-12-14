@@ -8,6 +8,7 @@ from av/filter/link import FilterPad, alloc_filter_pads
 from av/frame import Frame
 from av/rational import from_avrational
 from av/video/frame import alloc_video_frame
+from libc/errno import EAGAIN
 export Filter, Graph
 
 var cinitSentinel: PyObject = PyObject()
@@ -129,6 +130,28 @@ proc push(self: FilterContext, frame: OrNone[Frame]) {.def.} =
 
   inputs[0].linked.context.push(frame)
 
+proc getFrame(self: FilterContext, frame: Frame): cint =
+  # Fill frame from this sink and return FFmpeg's result.
+  self.graph.configure()
+  var res: cint
+  releaseGil:
+    res = lib.av_buffersink_get_frame(self.raw, frame.raw)
+  if res >= 0:
+    frame.initUserAttributes()
+    frame.time_base = from_avrational(self.raw.inputs[0].time_base)
+  res
+
+proc receiveFrame*(self: FilterContext): OrNone[Frame] =
+  # The next frame from this sink, or nil when it needs more input
+  # (EAGAIN) or has no more frames (EOF). Unlike pull(), it does not
+  # raise for those, which is far cheaper in a loop.
+  let frame: Frame = (if self.kind == kindVideoSink: alloc_video_frame() else: alloc_audio_frame())
+  let res = self.getFrame(frame)
+  if res == -EAGAIN or res == lib.AVERROR_EOF:
+    return nil
+  err_check(res)
+  frame
+
 proc pull(self: FilterContext): Frame {.def.} =
   ## Pull a frame out of this filter, or delegate to its single linked
   ## output if this is not a sink filter.
@@ -136,7 +159,6 @@ proc pull(self: FilterContext): Frame {.def.} =
   ## :raises EOFError: When there are no more frames.
   ## :raises BlockingIOError: When more input must be pushed before a
   ##     frame is available.
-  var res: cint
   if self.kind == kindVideoSink:
     result = alloc_video_frame()
   elif self.kind == kindAudioSink:
@@ -151,13 +173,7 @@ proc pull(self: FilterContext): Frame {.def.} =
       raise ValueError("cannot delegate pull without linked output")
 
     return outputs[0].linked.context.pull()
-  self.graph.configure()
-  releaseGil:
-    res = lib.av_buffersink_get_frame(self.raw, result.raw)
-
-  err_check(res)
-  result.initUserAttributes()
-  result.time_base = from_avrational(self.raw.inputs[0].time_base)
+  err_check(self.getFrame(result))
 
 proc process_command(self: FilterContext, cmd: PyObject, arg: PyObject = nil, res_len: cint = 1024, flags: cint = 0): OrNone[PyStr] {.def.} =
   ## Send a runtime command to this filter.

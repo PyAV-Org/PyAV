@@ -1,9 +1,8 @@
 from av/audio/format import AudioFormat
 from av/audio/frame import AudioFrame
 from av/audio/layout import AudioLayout
+from av/filter/context import FilterContext, receiveFrame
 from av/filter/graph import Graph
-from py/errno import EAGAIN
-from py/av/error import FFmpegError
 export AudioFormat, AudioFrame, AudioLayout, Graph
 
 type AudioResampler* {.final.} = ref object of RootObj
@@ -24,6 +23,8 @@ type AudioResampler* {.final.} = ref object of RootObj
   ##     ``0`` (auto).
   `template`: AudioFrame
   graph: Graph
+  source: FilterContext
+  sink: FilterContext
   format* {.readonly.}: AudioFormat
   layout* {.readonly.}: AudioLayout
   options* {.readonly.}: PyDict
@@ -91,20 +92,16 @@ method resample(self: AudioResampler, frame: OrNone[AudioFrame]): PyListOf[Audio
       abuffer.link_to(aformat)
     aformat.link_to(abuffersink)
     self.graph.configure()
+    self.source = abuffer
+    self.sink = abuffersink
     if self.frame_size > 0:
       self.graph.set_audio_frame_size(self.frame_size)
   if frame != nil:
     if frame.format.sample_fmt != self.`template`.format.sample_fmt or frame.layout != self.`template`.layout or frame.sample_rate != self.`template`.rate:
       raise ValueError("Frame does not match AudioResampler setup.")
 
-  self.graph.push(frame)
-  while true:
-    try:
-      result.append(self.graph.pull())
-    except EOFError:
-      break
-    except FFmpegError as e:
-      if e.errno != EAGAIN:
-        raise
-
-      break
+  self.source.push(frame)
+  var outFrame = self.sink.receiveFrame()
+  while outFrame != nil:
+    result.append(outFrame)
+    outFrame = self.sink.receiveFrame()
