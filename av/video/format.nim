@@ -105,6 +105,17 @@ method chroma_height(self: VideoFormat, luma_height: cint = 0): cint {.cpdef.} =
   var luma_height = pyOr(luma_height, cint(self.height))
   if luma_height: -(-luma_height shr self.raw.log2_chroma_h) else: 0
 
+proc isChromaComponent(self: VideoFormat, index: cuint): bool {.raises: [].} =
+  (index == 1 or index == 2) and (self.raw.log2_chroma_w != 0 or self.raw.log2_chroma_h != 0)
+
+proc componentWidth*(self: VideoFormat, index: cuint): cint =
+  ## The width of the plane holding component `index`.
+  if self.isChromaComponent(index): self.chroma_width() else: cint(self.width)
+
+proc componentHeight*(self: VideoFormat, index: cuint): cint =
+  ## The height of the plane holding component `index`.
+  if self.isChromaComponent(index): self.chroma_height() else: cint(self.height)
+
 type VideoFormatComponent* {.final.} = ref object of RootObj
   format: VideoFormat
   index* {.readonly.}: cuint
@@ -136,19 +147,19 @@ proc is_luma(self: VideoFormatComponent): bool {.def, property.} =
 
 proc is_chroma(self: VideoFormatComponent): bool {.def, property.} =
   ## Is this component a chroma channel?
-  (self.index == 1 or self.index == 2) and PyBool(pyOr(self.format.raw.log2_chroma_w, self.format.raw.log2_chroma_h))
+  self.format.isChromaComponent(self.index)
 
 proc width(self: VideoFormatComponent): cint {.def, property.} =
   ## The width of this component's plane.
   ##
   ## Requires the parent :class:`VideoFormat` to have a width.
-  if self.is_chroma: self.format.chroma_width() else: cint(self.format.width)
+  self.format.componentWidth(self.index)
 
 proc height(self: VideoFormatComponent): cint {.def, property.} =
   ## The height of this component's plane.
   ##
   ## Requires the parent :class:`VideoFormat` to have a height.
-  if self.is_chroma: self.format.chroma_height() else: cint(self.format.height)
+  self.format.componentHeight(self.index)
 
 let names = PySet()
 var desc: ptr Const[lib.AVPixFmtDescriptor] = nil
