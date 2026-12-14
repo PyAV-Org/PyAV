@@ -381,7 +381,7 @@ proc planes(self: VideoFrame): PyTuple {.def, property.} =
     let count = fmt.raw.comp[i].plane + 1
     if maxPlaneCount < count:
       maxPlaneCount = count
-  if fmt.name == "pal8":
+  if fmt.pix_fmt == lib.AV_PIX_FMT_PAL8:
     maxPlaneCount = 2
   var planeCount: cint = 0
   while planeCount < maxPlaneCount and self.raw.extended_data[planeCount] != nil:

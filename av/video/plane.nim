@@ -1,5 +1,5 @@
 from av/plane import Plane
-from av/video/format import VideoFormatComponent, get_pix_fmt, get_video_format
+from av/video/format import VideoFormatComponent, componentHeight, componentWidth, get_pix_fmt, get_video_format
 import libav as lib
 from av/error import err_check
 from av/video/frame import VideoFrame
@@ -58,7 +58,7 @@ proc refresh(self: VideoPlane) =
   if frame.raw.hw_frames_ctx != nil:
     let framesCtx = cast[ptr lib.AVHWFramesContext](frame.raw.hw_frames_ctx.data)
     fmt = get_video_format(framesCtx.sw_format, frame.raw.width, frame.raw.height)
-  if index == 1 and fmt.name == "pal8":
+  if index == 1 and fmt.pix_fmt == lib.AV_PIX_FMT_PAL8:
     self.itsWidth = 256
     self.itsHeight = 1
     self.size = 256 * 4
@@ -66,9 +66,8 @@ proc refresh(self: VideoPlane) =
     var found = false
     for i in 0 ..< fmt.raw.nb_components:
       if fmt.raw.comp[i].plane == index:
-        let component = VideoFormatComponent(fmt, i)
-        self.itsWidth = cuint(component.width)
-        self.itsHeight = cuint(component.height)
+        self.itsWidth = cuint(fmt.componentWidth(i))
+        self.itsHeight = cuint(fmt.componentHeight(i))
         found = true
         break
     if not found:
