@@ -82,7 +82,7 @@ proc encodeUploadFrame(self: VideoCodecContext, vframe: VideoFrame): VideoFrame 
   if vframe.raw.format != cint(framesCtx.sw_format) or vframe.raw.width != framesCtx.width or vframe.raw.height != framesCtx.height:
     if self.reformatter == nil:
       self.reformatter = VideoReformatter()
-    vframe = self.reformatter.reformat(vframe, framesCtx.width, framesCtx.height, get_video_format(framesCtx.sw_format, framesCtx.width, framesCtx.height), threads = self.raw.thread_count)
+    vframe = self.reformatter.reformat(vframe, framesCtx.width, framesCtx.height, get_video_format(framesCtx.sw_format, framesCtx.width, framesCtx.height), threads = self.reformatThreads())
   result = alloc_video_frame()
   var res: cint
   var transferRes: cint = 0
@@ -98,6 +98,11 @@ proc encodeUploadFrame(self: VideoCodecContext, vframe: VideoFrame): VideoFrame 
   if result.raw.pts == lib.AV_NOPTS_VALUE:
     result.raw.pts = self.raw.frame_num
 
+proc reformatThreads(self: VideoCodecContext): OrNone[PyInt] =
+  # The codec's thread count, or None to let the reformatter pick by size
+  # when the codec picks its own.
+  if self.raw.thread_count != 0: self.raw.thread_count else: nil
+
 method prepareFramesForEncode(self: VideoCodecContext, input: OrNone[Frame]): PyListOf[OrNone[Frame]] =
   if input == nil:
     return [nil]
@@ -110,7 +115,7 @@ method prepareFramesForEncode(self: VideoCodecContext, input: OrNone[Frame]): Py
   if vframe.raw.format != cint(self.raw.pix_fmt) or vframe.raw.width != self.raw.width or vframe.raw.height != self.raw.height:
     if self.reformatter == nil:
       self.reformatter = VideoReformatter()
-    vframe = self.reformatter.reformat(vframe, self.raw.width, self.raw.height, self.format, threads = self.raw.thread_count)
+    vframe = self.reformatter.reformat(vframe, self.raw.width, self.raw.height, self.format, threads = self.reformatThreads())
   if vframe.raw.pts == lib.AV_NOPTS_VALUE:
     vframe.raw.pts = self.raw.frame_num
   [vframe]

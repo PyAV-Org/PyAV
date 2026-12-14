@@ -226,7 +226,9 @@ proc reformat(self: VideoReformatter, frame: VideoFrame, width, height, format, 
   ##     or ``None`` to preserve the source frame's value.
   ## :type  dst_color_primaries: :class:`ColorPrimaries` or ``int``
   ## :param int threads: How many threads to use for scaling, or ``0`` for automatic
-  ##     selection based on the number of available CPUs. Defaults to ``0`` (auto).
+  ##     selection based on the number of available CPUs. Defaults to ``None``: one
+  ##     thread for frames under about half a megapixel, where starting threads
+  ##     costs more than it saves, and automatic for larger ones.
   let c_dst_format = resolveFormat(format, frame.format.pix_fmt)
   # -1 keeps the frame's colorspace as is. The frame holds an AVColorSpace,
   # which must not be read as a SWS_CS_* value (AVCOL_SPC_BT470BG is 5, the
@@ -241,9 +243,13 @@ proc reformat(self: VideoReformatter, frame: VideoFrame, width, height, format, 
   # _reformat for why.
   let c_dst_color_trc = resolveEnumValue(dst_color_trc, ColorTrc, lib.AVCOL_TRC_UNSPECIFIED)
   let c_dst_color_primaries = resolveEnumValue(dst_color_primaries, ColorPrimaries, lib.AVCOL_PRI_UNSPECIFIED)
-  let cThreads: cint = (if threads != nil: threads else: 0)
   let cWidth: cint = (if width != nil: width else: frame.raw.width)
   let cHeight: cint = (if height != nil: height else: frame.raw.height)
+  var cThreads: cint = 0
+  if threads != nil:
+    cThreads = threads
+  elif builtins.max(int64(frame.raw.width) * frame.raw.height, int64(cWidth) * cHeight) < 500_000:
+    cThreads = 1
   self.reformatFrame(frame, cWidth, cHeight, c_dst_format, c_src_colorspace, c_dst_colorspace, c_interpolation, c_src_color_range, c_dst_color_range, c_dst_color_trc, c_dst_color_primaries, cThreads)
 
 proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cint, dst_format: lib.AVPixelFormat, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: cint): VideoFrame =
