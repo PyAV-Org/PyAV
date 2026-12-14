@@ -2,15 +2,17 @@ import libav as lib
 from av/codec/hwaccel import HWDevice
 from av/filter/context import FilterContext, wrap_filter_context
 import py/warnings
+import py/weakref
 from av/audio/format import AudioFormat
-from av/audio/frame import AudioFrame
+from av/audio/frame import AudioFrame, alloc_audio_frame
 from av/audio/layout import AudioLayout
 from av/error import err_check
 from av/filter/filter import Filter, wrap_filter
+from libc/string import strcmp
 from av/frame import Frame
-from av/rational import AVRational
+from av/rational import AVRational, from_avrational
 from av/video/format import VideoFormat
-from av/video/frame import VideoFrame
+from av/video/frame import VideoFrame, alloc_video_frame
 export HWDevice, FilterContext
 
 proc templateCtx(`template`: PyObject): PyObject =
@@ -30,10 +32,11 @@ type Graph* {.final.} = ref object of RootObj
   raw {.exportc: "ptr".}: ptr lib.AVFilterGraph
   itsHWDevice: HWDevice
   nameCounts: PyDict
-  contextByPtr*: PyDictOf[csize_t, FilterContext]
-  contextByType: PyDictOf[PyStr, PyListOf[FilterContext]]
+  # Weak references to the wrappers of the graph's filter contexts, by
+  # pointer. Weak, as each holds the graph: contextFor() wraps a dropped
+  # one again.
+  contexts: PyDictOf[csize_t, PyObject]
   configured* {.readonly.}: bool
-  nbFiltersSeen: cuint
 
 proc `=cinit`(self: Graph, hw_device: PyObject = nil) =
   self.raw = lib.avfilter_graph_alloc()
@@ -47,9 +50,7 @@ proc `=cinit`(self: Graph, hw_device: PyObject = nil) =
 
   self.configured = false
   self.nameCounts = {:}
-  self.nbFiltersSeen = 0
-  self.contextByPtr = {:}
-  self.contextByType = {:}
+  self.contexts = {:}
 
 proc `=destroy`(self: Graph) =
   if self.raw != nil:
@@ -83,8 +84,74 @@ proc getUniqueName(self: Graph, name: PyStr): PyStr =
   else:
     name
 
-proc getContextByType(self: Graph, `type _`: PyStr): PyListOf[FilterContext] {.inline.} =
-  self.contextByType.get(`type _`, [])
+proc contextFor*(self: Graph, cCtx: ptr lib.AVFilterContext): FilterContext =
+  # The wrapper of one of this graph's filter contexts.
+  let key = cast[csize_t](cCtx)
+  let held = self.contexts.get(key)
+  if held != nil:
+    let ctx = held()
+    if ctx != nil:
+      return ctx
+  # The graph made this context itself, or its wrapper was dropped.
+  result = wrap_filter_context(self, wrap_filter(cCtx.filter), cCtx, inited = true)
+  self.contexts[key] = weakref.ref(result)
+
+proc writeFrame*(self: Graph, cCtx: ptr lib.AVFilterContext, frame: OrNone[Frame]) =
+  # Push a frame, or None for EOF, into one of this graph's sources.
+  # av_buffersrc_write_frame() dereferences graph internals that only
+  # exist after configuration; pushing first would segfault.
+  self.configure()
+  let framePtr: ptr lib.AVFrame = (if frame == nil: nil else: frame.raw)
+  var res: cint
+  releaseGil:
+    res = lib.av_buffersrc_write_frame(cCtx, framePtr)
+  err_check(res)
+
+proc readFrame*(self: Graph, cCtx: ptr lib.AVFilterContext, frame: Frame): cint =
+  # Fill frame from one of this graph's sinks and return FFmpeg's result.
+  self.configure()
+  var res: cint
+  releaseGil:
+    res = lib.av_buffersink_get_frame(cCtx, frame.raw)
+  if res >= 0:
+    frame.initUserAttributes()
+    frame.time_base = from_avrational(cCtx.inputs[0].time_base)
+  res
+
+proc pushToSources(self: Graph, frame: OrNone[Frame], at: cint, video, audio: bool) =
+  # Push into the video and/or audio sources, or only the at-th of them.
+  var count: cint = 0
+  for pass in 0 ..< 2:
+    if (pass == 0 and video) or (pass == 1 and audio):
+      let name: ptr Const[cchar] = (if pass == 0: "buffer" else: "abuffer")
+      for i in 0 ..< self.raw.nb_filters:
+        let cCtx = self.raw.filters[i]
+        if strcmp(cCtx.filter.name, name) == 0:
+          if at < 0 or count == at:
+            self.writeFrame(cCtx, frame)
+          count += 1
+  if at >= count:
+    raise IndexError(&"buffer source index {at} out of range; found {count}")
+
+proc pullFromSink(self: Graph, video, audio: bool): Frame =
+  # Pull a frame from the graph's only video and/or audio sink.
+  var sink: ptr lib.AVFilterContext = nil
+  var isVideo = false
+  var count: cint = 0
+  for i in 0 ..< self.raw.nb_filters:
+    let cCtx = self.raw.filters[i]
+    if video and strcmp(cCtx.filter.name, "buffersink") == 0:
+      sink = cCtx
+      isVideo = true
+      count += 1
+    elif audio and strcmp(cCtx.filter.name, "abuffersink") == 0:
+      sink = cCtx
+      isVideo = false
+      count += 1
+  if count != 1:
+    raise ValueError(&"can only auto-pull with single sink; found {count}")
+  result = (if isVideo: alloc_video_frame() else: alloc_audio_frame())
+  err_check(self.readFrame(sink, result))
 
 method configure(self: Graph, auto_buffer: bool = true, force: bool = false) {.cpdef.} =
   ## Finalize the graph, allocating buffers and validating that every link
@@ -103,8 +170,6 @@ method configure(self: Graph, auto_buffer: bool = true, force: bool = false) {.c
 
   err_check(ret)
   self.configured = true
-  # We get auto-inserted stuff here.
-  self.autoRegister()
 
 proc link_nodes(self: Graph, nodes: varargs[PyObject]): Graph {.def.} =
   ## Links nodes together for simple filter graphs.
@@ -141,29 +206,10 @@ proc add(self: Graph, filter: PyObject, args: PyObject = nil, kwargs: PyKwargs):
 
   # Manually construct this context (so we can return it).
   result = wrap_filter_context(self, cy_filter, raw)
+  self.contexts[cast[csize_t](raw)] = weakref.ref(result)
   result.init(args, **kwargs)
-  self.registerContext(result)
   # The new filter must be configured before it can push or pull.
   self.configured = false
-  # There might have been automatic contexts added (e.g. resamplers,
-  # fifos, and scalers). It is more likely to see them after the graph
-  # is configured, but we want to be safe.
-  self.autoRegister()
-
-proc registerContext(self: Graph, ctx: FilterContext) =
-  let name: PyStr = ctx.filter.raw.name
-  self.contextByPtr[cast[csize_t](ctx.raw)] = ctx
-  self.contextByType.setdefault(name, []).append(ctx)
-
-proc autoRegister(self: Graph) =
-  var cCtx: ptr lib.AVFilterContext
-  # We assume that filters are never removed from the graph. At this
-  # point we don't expose that in the API, so we should be okay...
-  for i in (self.nbFiltersSeen) ..< self.raw.nb_filters:
-    cCtx = self.raw.filters[i]
-    if cast[csize_t](cCtx) notin self.contextByPtr:
-      self.registerContext(wrap_filter_context(self, wrap_filter(cCtx.filter), cCtx))
-  self.nbFiltersSeen = self.raw.nb_filters
 
 
 proc addBufferOf(self: Graph, width, height, format, name, timeBase: PyObject): FilterContext =
@@ -239,12 +285,14 @@ proc set_audio_frame_size(self: Graph, frame_size: PyObject) {.def.} =
   if not self.configured:
     raise ValueError("graph not configured")
 
-  let sinks = self.getContextByType("abuffersink")
-  if not sinks:
+  var found = false
+  for i in 0 ..< self.raw.nb_filters:
+    let cCtx = self.raw.filters[i]
+    if strcmp(cCtx.filter.name, "abuffersink") == 0:
+      lib.av_buffersink_set_frame_size(cCtx, frame_size)
+      found = true
+  if not found:
     raise ValueError("missing abuffersink filter")
-
-  for sink in sinks:
-    lib.av_buffersink_set_frame_size(cast[FilterContext](sink).raw, frame_size)
 
 proc push(self: Graph, frame: PyObject, at: cint = -1) {.def.} =
   ## Push a frame into the graph's buffer source(s).
@@ -255,37 +303,18 @@ proc push(self: Graph, frame: PyObject, at: cint = -1) {.def.} =
   ## :param int at: Index of a single buffer source to push to, for graphs with
   ##     multiple inputs (e.g. ``overlay``). The default of ``-1`` pushes to
   ##     every buffer source matching the frame's type.
-  var contexts: PyListOf[FilterContext]
   if frame == nil:
-    contexts = self.getContextByType("buffer") + self.getContextByType("abuffer")
+    self.pushToSources(nil, at, video = true, audio = true)
   elif frame of VideoFrame:
-    contexts = self.getContextByType("buffer")
+    self.pushToSources(cast[Frame](frame), at, video = true, audio = false)
   elif frame of AudioFrame:
-    contexts = self.getContextByType("abuffer")
+    self.pushToSources(cast[Frame](frame), at, video = false, audio = true)
   else:
     raise ValueError(&"can only AudioFrame, VideoFrame or None; got {builtins.type(frame)}")
 
-  let pushed = cast[Frame](frame)
-  if at >= 0:
-    if at >= len(contexts):
-      raise IndexError(&"buffer source index {at} out of range; found {len(contexts)}")
-
-    contexts[at].push(pushed)
-    return
-  for ctx in contexts:
-    ctx.push(pushed)
-
 proc vpush(self: Graph, frame: OrNone[VideoFrame], at: cint = -1) {.def.} =
   ## Like :meth:`push`, but only for :class:`.VideoFrame`.
-  let contexts = self.getContextByType("buffer")
-  if at >= 0:
-    if at >= len(contexts):
-      raise IndexError(&"buffer source index {at} out of range; found {len(contexts)}")
-
-    contexts[at].push(frame)
-    return
-  for ctx in contexts:
-    ctx.push(frame)
+  self.pushToSources(frame, at, video = true, audio = false)
 
 # TODO: Test complex filter graphs, add `at: int = 0` arg to pull() and vpull().
 proc pull(self: Graph): PyObject {.def.} =
@@ -293,19 +322,8 @@ proc pull(self: Graph): PyObject {.def.} =
   ##
   ## :raises ValueError: If the graph does not have exactly one
   ##     ``buffersink`` or ``abuffersink``.
-  let vsinks = self.getContextByType("buffersink")
-  let asinks = self.getContextByType("abuffersink")
-  let nsinks = len(vsinks) + len(asinks)
-  if nsinks != 1:
-    raise ValueError(&"can only auto-pull with single sink; found {nsinks}")
-
-  (vsinks or asinks)[0].pull()
+  self.pullFromSink(video = true, audio = true)
 
 proc vpull(self: Graph): PyObject {.def.} =
   ## Like `pull`, but only for VideoFrames.
-  let vsinks = self.getContextByType("buffersink")
-  let nsinks = len(vsinks)
-  if nsinks != 1:
-    raise ValueError(&"can only auto-pull with single sink; found {nsinks}")
-
-  vsinks[0].pull()
+  self.pullFromSink(video = true, audio = false)
