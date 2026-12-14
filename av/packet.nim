@@ -17,9 +17,11 @@ export Buffer, ByteSource, Stream
 # Note: the order must follow that of the AVPacketSideDataType enum def
 let PktSideDataT = Literal["palette", "new_extradata", "param_change", "h263_mb_info", "replay_gain", "display_matrix", "stereo_3d", "audio_service_type", "quality_stats", "fallback_track", "cpb_properties", "skip_samples", "jp_dual_mono", "strings_metadata", "subtitle_position", "matroska_block_additional", "webvtt_identifier", "webvtt_settings", "metadata_update", "mpegts_stream_id", "mastering_display_metadata", "spherical", "content_light_level", "a53_cc", "encryption_init_info", "encryption_info", "afd", "prft", "icc_profile", "dovi_conf", "s12m_timecode", "dynamic_hdr10_plus", "iamf_mix_gain_param", "iamf_info_param", "iamf_recon_gain_info_param", "ambient_viewing_environment", "frame_cropping", "lcevc", "3d_reference_displays", "rtcp_sr", "exif", "dynamic_hdr_smpte_2094_app5", "hevc_conf"]
 proc packet_sidedata_type_to_literal(dtype: lib.AVPacketSideDataType): PktSideDataT {.def.} =
+  ## Convert an ``AVPacketSideDataType`` value to its string literal name.
   get_args(PktSideDataT)[cast[PyInt](dtype)]
 
 proc packet_sidedata_type_from_literal(dtype: PktSideDataT): lib.AVPacketSideDataType {.def.} =
+  ## Convert a side data type literal name back to its ``AVPacketSideDataType`` value.
   lib.AVPacketSideDataType(cint(get_args(PktSideDataT).index(dtype)))
 
 type PacketSideData* {.final.} = ref object of Buffer
@@ -172,11 +174,15 @@ proc `=init`(self: Packet, input: PyObject = nil) =
   self.unpadded = false
   if input of PyInt:
     size = input
+    if size > csize_t(high(cint)):
+      raise OverflowError("packet size is too large")
     if size:
       err_check(lib.av_new_packet(self.raw, cast[cint](size)))
   else:
     source = bytesource(input)
     size = source.length
+    if size > csize_t(high(cint)):
+      raise OverflowError("packet size is too large")
     if size:
       # Create a buffer that references the source data directly.
       # _readonly is set when that data is borrowed from a read-only
@@ -264,6 +270,7 @@ proc decode(self: Packet): PyList {.def.} =
   self.itsStream.decode(self)
 
 proc stream_index(self: Packet): cint {.def, property.} =
+  ## The index of :attr:`stream`, within its container.
   self.raw.stream_index
 
 proc stream(self: Packet): Stream {.def, property.} =
@@ -327,6 +334,9 @@ proc `duration=`(self: Packet, v: PyObject) {.def.} =
     self.raw.duration = v
 
 proc is_keyframe(self: Packet): PyBool {.def, property.} =
+  ## Whether this packet contains a key frame.
+  ##
+  ## Wraps :ffmpeg:`AV_PKT_FLAG_KEY`.
   PyBool(self.raw.flags and lib.AV_PKT_FLAG_KEY)
 
 proc `is_keyframe=`(self: Packet, v: PyObject) {.def.} =
@@ -336,6 +346,9 @@ proc `is_keyframe=`(self: Packet, v: PyObject) {.def.} =
     self.raw.flags = self.raw.flags and not lib.AV_PKT_FLAG_KEY
 
 proc is_corrupt(self: Packet): PyBool {.def, property.} =
+  ## Whether this packet's content is corrupted.
+  ##
+  ## Wraps :ffmpeg:`AV_PKT_FLAG_CORRUPT`.
   PyBool(self.raw.flags and lib.AV_PKT_FLAG_CORRUPT)
 
 proc `is_corrupt=`(self: Packet, v: PyObject) {.def.} =
@@ -345,15 +358,31 @@ proc `is_corrupt=`(self: Packet, v: PyObject) {.def.} =
     self.raw.flags = self.raw.flags and not lib.AV_PKT_FLAG_CORRUPT
 
 proc is_discard(self: Packet): PyBool {.def, property.} =
+  ## Whether this packet is required to maintain valid decoder state but
+  ## is not needed for output, and should be dropped after decoding.
+  ##
+  ## Wraps :ffmpeg:`AV_PKT_FLAG_DISCARD`.
   PyBool(self.raw.flags and lib.AV_PKT_FLAG_DISCARD)
 
 proc is_trusted(self: Packet): PyBool {.def, property.} =
+  ## Whether this packet comes from a trusted source, allowing otherwise-unsafe
+  ## constructs such as pointers to data outside the packet to be followed.
+  ##
+  ## Wraps :ffmpeg:`AV_PKT_FLAG_TRUSTED`.
   PyBool(self.raw.flags and lib.AV_PKT_FLAG_TRUSTED)
 
 proc is_disposable(self: Packet): PyBool {.def, property.} =
+  ## Whether this packet's frame can be discarded by the decoder, i.e. it
+  ## is a non-reference frame.
+  ##
+  ## Wraps :ffmpeg:`AV_PKT_FLAG_DISPOSABLE`.
   PyBool(self.raw.flags and lib.AV_PKT_FLAG_DISPOSABLE)
 
 proc opaque(self: Packet): PyObject {.def, property.} =
+  ## Arbitrary user data attached to this packet, or ``None``.
+  ##
+  ## Carried through encoding and decoding when
+  ## :attr:`CodecContext.copy_opaque` is set.
   if self.raw.opaque_ref isnot nil:
     opaque_container.get(cast[ptr cchar](self.raw.opaque_ref.data))
   else:

@@ -131,15 +131,21 @@ proc create(self: Codec, kind: PyObject = nil): PyObject {.def.} =
   CodecContext.create(self)
 
 proc is_encoder(self: Codec): PyBool {.def, property.} =
+  ## Whether this codec can encode.
   PyBool(lib.av_codec_is_encoder(self.raw))
 
 proc mode(self: Codec): PyStr {.def, property.} =
+  ## ``'w'`` if this codec is an encoder, or ``'r'`` if it is a decoder.
   if self.is_encoder: "w" else: "r"
 
 proc is_decoder(self: Codec): bool {.def, property.} =
+  ## Whether this codec can decode.
   not self.is_encoder
 
 proc name(self: Codec): PyStr {.def, property.} =
+  ## The name of this specific codec implementation, e.g. ``'libx264'``.
+  ##
+  ## See :attr:`canonical_name` for the general codec name.
   self.raw.name or ""
 
 proc canonical_name(self: Codec): PyStr {.def, property.} =
@@ -147,6 +153,9 @@ proc canonical_name(self: Codec): PyStr {.def, property.} =
   lib.avcodec_get_name(self.raw.id)
 
 proc long_name(self: Codec): PyStr {.def, property.} =
+  ## A more descriptive name for the codec.
+  ##
+  ## Wraps :ffmpeg:`AVCodec.long_name`.
   self.raw.long_name or ""
 
 proc wrapper_name(self: Codec): OrNone[PyStr] {.def, property.} =
@@ -179,6 +188,9 @@ proc `type`(self: Codec): PyStr {.def, property.} =
   if media_type == nil: "unknown" else: media_type
 
 proc id(self: Codec): lib.AVCodecID {.def, property.} =
+  ## The FFmpeg codec ID.
+  ##
+  ## Wraps :ffmpeg:`AVCodec.id`.
   self.raw.id
 
 proc frame_rates(self: Codec): OrNone[PyList] {.def, property.} =
@@ -222,6 +234,8 @@ proc audio_formats(self: Codec): OrNone[PyList] {.def, property.} =
   [for i in 0 ..< num: get_audio_format(fmts[i])]
 
 proc hardware_configs(self: Codec): PyTupleOf[HWConfig] {.def, property.} =
+  ## A ``tuple`` of :class:`.HWConfig` listing the hardware acceleration
+  ## configurations this codec supports.
   if self.itsHardwareConfigs:
     return self.itsHardwareConfigs
   let ret: PyListOf[HWConfig] = []
@@ -237,24 +251,34 @@ proc hardware_configs(self: Codec): PyTupleOf[HWConfig] {.def, property.} =
   self.itsHardwareConfigs
 
 proc properties(self: Codec): cint {.def, property.} =
+  ## Bitmask of :class:`Properties` flags describing this codec.
+  ##
+  ## Wraps :ffmpeg:`AVCodecDescriptor.props`.
   self.desc.props
 
 proc intra_only(self: Codec): PyBool {.def, property.} =
+  ## Whether this codec only uses intra compression (no inter-frame prediction).
   PyBool(self.desc.props and lib.AV_CODEC_PROP_INTRA_ONLY)
 
 proc lossy(self: Codec): PyBool {.def, property.} =
+  ## Whether encoding with this codec can lose information.
   PyBool(self.desc.props and lib.AV_CODEC_PROP_LOSSY)
 
 proc lossless(self: Codec): PyBool {.def, property.} =
+  ## Whether this codec supports lossless encoding.
   PyBool(self.desc.props and lib.AV_CODEC_PROP_LOSSLESS)
 
 proc reorder(self: Codec): PyBool {.def, property.} =
+  ## Whether decoded frames may need reordering from decode order to
+  ## presentation order.
   PyBool(self.desc.props and lib.AV_CODEC_PROP_REORDER)
 
 proc bitmap_sub(self: Codec): PyBool {.def, property.} =
+  ## Whether this subtitle codec is bitmap-based.
   PyBool(self.desc.props and lib.AV_CODEC_PROP_BITMAP_SUB)
 
 proc text_sub(self: Codec): PyBool {.def, property.} =
+  ## Whether this subtitle codec is text-based.
   PyBool(self.desc.props and lib.AV_CODEC_PROP_TEXT_SUB)
 
 proc capabilities(self: Codec): cint {.def, property.} =
@@ -319,11 +343,10 @@ proc get_codec_summaries(): PyDict =
     raw = lib.av_codec_iterate(addr opaque)
     if raw == nil:
       break
-    if raw.name in canonical_names:
-      continue
-    desc = lib.avcodec_descriptor_get(raw.id)
-    let summary = result.setdefault(raw.name, [raw.long_name or "", get_media_type_name(raw.`type`), (if desc != nil: desc.props else: 0), false, false])
-    summary[(if lib.av_codec_is_decoder(raw): 3 else: 4)] = true
+    if raw.name notin canonical_names:
+      desc = lib.avcodec_descriptor_get(raw.id)
+      let summary = result.setdefault(raw.name, [raw.long_name or "", get_media_type_name(raw.`type`), (if desc != nil: desc.props else: 0), false, false])
+      summary[(if lib.av_codec_is_decoder(raw): 3 else: 4)] = true
 
 let codecs_available = get_codec_names()
 proc dump_codecs() {.def.} =
@@ -351,17 +374,15 @@ proc dump_codecs() {.def.} =
 proc dump_hwconfigs() {.def.} =
   echo "Hardware configs:"
   for name in sorted(codecs_available):
-    var codec: Codec
+    var codec: OrNone[Codec] = nil
     try:
       codec = Codec(name, "r")
     except ValueError:
-      continue
-    let configs = codec.hardware_configs
-    if not configs:
-      continue
-    echo "    ", codec.name
-    for config in configs:
-      echo "        ", config
+      discard
+    if codec != nil and codec.hardware_configs:
+      echo "    ", codec.name
+      for config in codec.hardware_configs:
+        echo "        ", config
 
 proc find_best_pix_fmt_of_list(pix_fmts, src_pix_fmt: PyObject, has_alpha: PyObject = false): PyTuple {.def.} =
   ## Find the best pixel format to convert to given a source format.

@@ -129,6 +129,10 @@ proc `=destroy`(self: InputContainer) =
       discard  # Nowhere to raise to; don't leave the exception stashed.
 
 proc start_time(self: InputContainer): OrNone[PyInt] {.def, property.} =
+  ## Position of the first frame, in ``AV_TIME_BASE`` fractional seconds, or
+  ## ``None`` if unknown.
+  ##
+  ## Wraps :ffmpeg:`AVFormatContext.start_time`.
   self.assertOpen()
   if self.raw.start_time != lib.AV_NOPTS_VALUE: self.raw.start_time
   else: nil
@@ -146,11 +150,20 @@ proc start_time_realtime(self: InputContainer): OrNone[PyInt] {.def, property.} 
   else: nil
 
 proc duration(self: InputContainer): OrNone[PyInt] {.def, property.} =
+  ## Duration of the container, in ``AV_TIME_BASE`` fractional seconds, or
+  ## ``None`` if unknown.
+  ##
+  ## See :attr:`duration_estimation_method` for how this was computed.
+  ##
+  ## Wraps :ffmpeg:`AVFormatContext.duration`.
   self.assertOpen()
   if self.raw.duration != lib.AV_NOPTS_VALUE: self.raw.duration
   else: nil
 
 proc bit_rate(self: InputContainer): int64 {.def, property.} =
+  ## Total stream bit rate, in bits per second, or ``0`` if unavailable.
+  ##
+  ## Wraps :ffmpeg:`AVFormatContext.bit_rate`.
   self.assertOpen()
   self.raw.bit_rate
 
@@ -205,6 +218,10 @@ proc duration_estimation_method(self: InputContainer): OrNone[PyStr] {.def, prop
   else: "bitrate"
 
 proc close(self: InputContainer) {.def.} =
+  ## Close the input, releasing the underlying resources.
+  ##
+  ## :raises RuntimeError: If called while a blocking read is in progress
+  ##     (e.g. on another thread).
   if self.blockingDepth:
     # Another thread, or this container's own file object, is inside a
     # libav read: freeing the context here would be a use-after-free.

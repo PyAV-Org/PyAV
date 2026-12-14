@@ -111,6 +111,7 @@ proc `=repr`(self: SideData): PyStr =
   &"<av.sidedata.{self.className} {self.raw.size} bytes of {self.`type`} at 0x{cast[uintptr_t](self.raw.data):0x}>"
 
 proc `type`(self: SideData): Type {.def, property.} =
+  ## The :class:`Type` identifying what kind of side data this is.
   Type(self.raw.`type`)
 
 type `_ SideDataContainer`* = ref object of RootObj
@@ -158,6 +159,8 @@ proc contains(self: `_ SideDataContainer`, key: PyObject): bool =
   true
 
 proc get(self: `_ SideDataContainer`, key: PyObject, default: PyObject = nil): PyObject {.def.} =
+  ## Like :meth:`dict.get`, but also returns `default` for an out-of-range
+  ## integer index or slice.
   try:
     return self[key]
   except KeyError, IndexError:

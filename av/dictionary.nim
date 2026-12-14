@@ -98,17 +98,24 @@ proc `=repr`(self: Dictionary): PyStr =
   &"av.Dictionary({PyDict(self)!r})"
 
 proc keys(self: Dictionary): PyList {.def.} =
+  ## The dictionary's keys, as a ``list`` (unlike :meth:`dict.keys`, not a view).
   PyList(self)
 
 method copy(self: Dictionary): Dictionary {.cpdef.} =
+  ## Return a shallow copy of this dictionary.
   result = Dictionary()
   discard lib.av_dict_copy(addr result.raw, self.raw, 0)
 
 proc pop(self: Dictionary, key: PyStr): PyObject {.def.} =
+  ## Remove and return the value for `key`.
+  ##
+  ## :raises KeyError: If `key` is not present.
   result = self[key]
   del self[key]
 
 proc update(self: Dictionary, other: PyObject = (), _: PosOnly, kwds: PyKwargs) {.def.} =
+  ## Update with key/value pairs from `other` and `kwds`, overwriting
+  ## existing keys. Mirrors :meth:`dict.update`.
   if other of Dictionary:
     discard lib.av_dict_copy(addr self.raw, cast[Dictionary](other).raw, 0)
   elif hasattr(other, "keys"):

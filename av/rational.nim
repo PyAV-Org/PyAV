@@ -74,9 +74,12 @@ proc q(self: AVRational): lib.AVRational {.raises: [].} =
   result.den = self.den
 
 proc numerator(self: AVRational): cint {.def, property.} =
+  ## Alias for :attr:`num`, for compatibility with :class:`numbers.Rational`
+  ## (e.g. so ``fractions.Fraction(self)`` works).
   self.num
 
 proc denominator(self: AVRational): cint {.def, property.} =
+  ## Alias for :attr:`den`, for compatibility with :class:`numbers.Rational`.
   self.den
 
 proc `=repr`(self: AVRational): PyStr =
@@ -223,6 +226,9 @@ proc compare(a: AVRational, cb: OrderClass, op: CmpOp): PyObject =
 proc from_avrational*(q: lib.AVRational): AVRational =
   result = AVRational.`=new`(AVRational)
   # FFmpeg does not guarantee reduced form
-  discard lib.av_reduce(addr result.num, addr result.den, q.num, q.den, high(int32))
+  if lib.av_reduce(addr result.num, addr result.den, q.num, q.den, high(int32)) == 0:
+    # Only a magnitude of 2**31 can't be reduced to fit, and q already fits.
+    result.num = q.num
+    result.den = q.den
 
 Rational.register(AVRational)

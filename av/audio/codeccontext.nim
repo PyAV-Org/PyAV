@@ -53,6 +53,7 @@ proc `rate=`(self: AudioCodecContext, value: PyObject) {.def.} =
   self.sample_rate = value
 
 proc channels(self: AudioCodecContext): cint {.def, property.} =
+  ## Number of audio channels, taken from :attr:`layout`.
   self.layout.nb_channels
 
 proc layout(self: AudioCodecContext): AudioLayout {.def, property.} =

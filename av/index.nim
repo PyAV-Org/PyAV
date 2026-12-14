@@ -23,24 +23,40 @@ proc `=repr`(self: IndexEntry): PyStr =
   &"<av.IndexEntry pos={self.pos} timestamp={self.timestamp} flags={self.flags} size={self.size} min_distance={self.min_distance}>"
 
 proc pos(self: IndexEntry): int64 {.def, property.} =
+  ## Byte offset of this entry in the file.
+  ##
+  ## Wraps :ffmpeg:`AVIndexEntry.pos`.
   self.entry.pos
 
 proc timestamp(self: IndexEntry): int64 {.def, property.} =
+  ## Timestamp of this entry, in the stream's :attr:`~.Stream.time_base`.
+  ##
+  ## Preferably the PTS of the first correctly-decodable frame when seeking
+  ## to this entry, but demuxers may store a different timestamp.
+  ##
+  ## Wraps :ffmpeg:`AVIndexEntry.timestamp`.
   self.entry.timestamp
 
 proc flags(self: IndexEntry): cint {.def, property.} =
+  ## Raw flags bitmask; see :attr:`is_keyframe` and :attr:`is_discard`.
   self.entry.flags
 
 proc is_keyframe(self: IndexEntry): PyBool {.def, property.} =
+  ## Whether correctly decoded frames are available from this entry
+  ## (typically true for keyframe-based formats).
   PyBool(self.entry.flags and lib.AVINDEX_KEYFRAME)
 
 proc is_discard(self: IndexEntry): PyBool {.def, property.} =
+  ## Whether the frame at this entry should be discarded after decoding.
   PyBool(self.entry.flags and lib.AVINDEX_DISCARD_FRAME)
 
 proc size(self: IndexEntry): cint {.def, property.} =
+  ## Size of this entry's packet, in bytes.
   self.entry.size
 
 proc min_distance(self: IndexEntry): cint {.def, property.} =
+  ## Minimum distance to the previous keyframe entry, used to avoid
+  ## unneeded searching.
   self.entry.min_distance
 
 proc wrap_index_entries*(stream: Stream): IndexEntries =

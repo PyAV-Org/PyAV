@@ -188,6 +188,13 @@ type CodecContext* = ref object of RootObj
   ctxFlags*: set[CtxFlag]
 
 proc create(_: typedesc[CodecContext], codec: PyObject, mode, hwaccel: PyObject = nil): CodecContext {.def, staticmethod.} =
+  ## Create a new codec context, choosing the appropriate subclass (e.g.
+  ## :class:`~av.video.codeccontext.VideoCodecContext`) for the codec's media type.
+  ##
+  ## :param codec: A :class:`.Codec`, or a codec name passed to it along with `mode`.
+  ## :param str mode: ``'r'`` for decoding or ``'w'`` for encoding; only used when
+  ##     `codec` is a name.
+  ## :param HWAccel hwaccel: Optional hardware acceleration settings.
   let cy_codec: Codec = (if codec of Codec: codec else: Codec(codec, mode))
   let cCtx: ptr lib.AVCodecContext = lib.avcodec_alloc_context3(cy_codec.raw)
   if cCtx == nil:
@@ -258,6 +265,10 @@ proc `qscale=`(self: CodecContext, value: PyObject) {.def.} =
     self.raw.flags = self.raw.flags and not lib.AV_CODEC_FLAG_QSCALE
 
 proc copy_opaque(self: CodecContext): PyBool {.def, property.} =
+  ## Copy ``opaque`` from packets to the frames decoded from them, and from
+  ## frames to the packets encoded from them.
+  ##
+  ## Wraps :ffmpeg:`AV_CODEC_FLAG_COPY_OPAQUE`.
   PyBool(self.raw.flags and lib.AV_CODEC_FLAG_COPY_OPAQUE)
 
 proc `copy_opaque=`(self: CodecContext, value: PyObject) {.def.} =
@@ -276,6 +287,9 @@ proc `flags2=`(self: CodecContext, value: cint) {.def.} =
   self.raw.flags2 = value
 
 proc extradata(self: CodecContext): OrNone[PyBytes] {.def, property.} =
+  ## Codec-specific initialization data, or ``None`` if empty.
+  ##
+  ## Wraps :ffmpeg:`AVCodecContext.extradata`.
   if self.raw is nil:
     return nil
   if self.raw.extradata_size > 0:
@@ -305,14 +319,17 @@ proc extradata_size(self: CodecContext): cint {.def, property.} =
   self.raw.extradata_size
 
 proc is_encoder(self: CodecContext): bool {.def, property.} =
+  ## Whether this context is set up to encode (rather than decode).
   if self.raw is nil: false
   else: PyBool(lib.av_codec_is_encoder(self.raw.codec))
 
 proc is_decoder(self: CodecContext): bool {.def, property.} =
+  ## Whether this context is set up to decode (rather than encode).
   if self.raw is nil: false
   else: PyBool(lib.av_codec_is_decoder(self.raw.codec))
 
 proc codec(self: CodecContext): Codec {.def, property.} =
+  ## The :class:`.Codec` this context was created for.
   wrap_codec(self.raw.codec)
 
 proc is_open(self: CodecContext): bool {.def, property.} =
@@ -690,9 +707,13 @@ method setupDecodedFrame(self: CodecContext, frame: Frame, packet: OrNone[Packet
     frame.itsTimeBase = self.raw.pkt_timebase
 
 proc name(self: CodecContext): PyStr {.def, property.} =
+  ## The name of the underlying codec, e.g. ``'h264'``.
   self.raw.codec.name or ""
 
 proc `type`(self: CodecContext): PyStr {.def, property.} =
+  ## The media type of the codec.
+  ##
+  ## E.g: ``'audio'``, ``'video'``, ``'subtitle'``.
   self.codec.`type`
 
 proc profiles(self: CodecContext): PyListOf[PyStr] {.def, property.} =
@@ -706,6 +727,10 @@ proc profiles(self: CodecContext): PyListOf[PyStr] {.def, property.} =
     i += 1
 
 proc profile(self: CodecContext): OrNone[PyStr] {.def, property.} =
+  ## The name of the codec profile currently set (e.g. ``'High'`` for H.264),
+  ## or ``None`` if unset or unrecognized.
+  ##
+  ## See :attr:`profiles` for the profiles this codec supports.
   let desc: ptr Const[lib.AVCodecDescriptor] = lib.avcodec_descriptor_get(self.raw.codec_id)
   if self.raw.codec == nil or desc == nil or desc.profiles == nil:
     return
@@ -736,6 +761,10 @@ proc `level=`(self: CodecContext, value: cint) {.def.} =
   self.raw.level = value
 
 proc time_base(self: CodecContext): AVRational {.def, property.} =
+  ## The unit of time (in fractional seconds) in which timestamps are expressed.
+  ##
+  ## Only meaningful for an encoder; raises :exc:`RuntimeError` for a decoder
+  ## context (use the stream's :attr:`~.Stream.time_base` there instead).
   if self.is_decoder:
     raise RuntimeError("Cannot access 'time_base' as a decoder")
 
@@ -747,7 +776,7 @@ proc `time_base=`(self: CodecContext, value: PyObject) {.def.} =
 
   to_avrational(value, addr self.raw.time_base)
 
-proc codec_tag(self: CodecContext): PyBytes {.def, property.} =
+proc codec_tag(self: CodecContext): PyStr {.def, property.} =
   ## The four-byte codec tag (FourCC), e.g. ``"avc1"``.
   ##
   ## Each byte is one Latin-1 character, so a tag that isn't ASCII (such as
@@ -787,6 +816,9 @@ proc `global_quality=`(self: CodecContext, value: cint) {.def.} =
   self.raw.global_quality = value * lib.FF_QP2LAMBDA
 
 proc bit_rate(self: CodecContext): OrNone[PyInt] {.def, property.} =
+  ## Bit rate of the encoded data, in bits per second, or ``None`` if unset.
+  ##
+  ## Wraps :ffmpeg:`AVCodecContext.bit_rate`.
   if self.raw.bit_rate > 0: self.raw.bit_rate else: nil
 
 proc `bit_rate=`(self: CodecContext, value: clonglong) {.def.} =
@@ -835,6 +867,9 @@ proc `compression_level=`(self: CodecContext, value: cint) {.def.} =
   self.raw.compression_level = value
 
 proc bit_rate_tolerance(self: CodecContext): cint {.def, property.} =
+  ## Number of bits the bitstream is allowed to diverge from :attr:`bit_rate`.
+  ##
+  ## Wraps :ffmpeg:`AVCodecContext.bit_rate_tolerance`.
   self.raw.bit_rate_tolerance
 
 proc `bit_rate_tolerance=`(self: CodecContext, value: cint) {.def.} =
@@ -1036,12 +1071,13 @@ proc coded_side_data(self: CodecContext): PyDict {.def, property.} =
   ## Wraps :ffmpeg:`AVCodecContext.coded_side_data`.
   let `out` = {:}
   for i in 0 ..< self.raw.nb_coded_side_data:
-    var key: PyObject
+    var key: PyObject = nil
     try:
       key = packet_sidedata_type_to_literal(self.raw.coded_side_data[i].`type`)
     except IndexError:
-      continue
-    `out`[key] = toPyBytes(self.raw.coded_side_data[i].data, self.raw.coded_side_data[i].size)
+      discard  # A side data type newer than PyAV knows of.
+    if key != nil:
+      `out`[key] = toPyBytes(self.raw.coded_side_data[i].data, self.raw.coded_side_data[i].size)
   `out`
 
 proc decoded_side_data(self: CodecContext): PyDict {.def, property.} =

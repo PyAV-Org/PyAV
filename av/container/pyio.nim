@@ -53,8 +53,11 @@ proc `=cinit`(self: PyIOFile, file, buffer_size: PyObject, writeable: PyObject =
   self.pos_is_valid = true
   # This is effectively the maximum size of reads.
   self.buffer = cast[ptr cuchar](lib.av_malloc(buffer_size))
+  if self.buffer == nil:
+    raise MemoryError("Could not allocate the I/O buffer")
   self.iocontext = lib.avio_alloc_context(self.buffer, buffer_size, writeable, cast[pointer](self), pyio_read, pyio_write, seekFunc)
-  # User data.
+  if self.iocontext == nil:
+    raise MemoryError("Could not allocate the I/O context")
   if seekFunc != nil:
     self.iocontext.seekable = lib.AVIO_SEEKABLE_NORMAL
   self.iocontext.max_packet_size = buffer_size

@@ -89,9 +89,11 @@ proc `=init`(self: FFmpegError, code, message: PyObject, filename, log: PyObject
 
 
 proc filename(self: FFmpegError): PyObject {.property.} =
+  ## The filename that was being operated on, or ``None`` if not available.
   if len(self.args) > 2: self.args[2] else: nil
 
 proc log(self: FFmpegError): PyObject {.property.} =
+  ## The tuple from :func:`av.logging.get_last_log`, or ``None``.
   if len(self.args) > 3: self.args[3] else: nil
 
 proc `$`(self: FFmpegError): PyStr =

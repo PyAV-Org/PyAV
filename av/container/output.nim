@@ -599,6 +599,10 @@ proc default_subtitle_codec(self: OutputContainer): PyStr {.def, property.} =
   lib.avcodec_get_name(self.format.optr.subtitle_codec)
 
 proc close(self: OutputContainer) {.def.} =
+  ## Write the trailer (if encoding was started) and close the output,
+  ## releasing the underlying resources.
+  ##
+  ## :raises RuntimeError: If called while another thread is writing to it.
   if self.blockingDepth:
     # _blocking_depth counts the libav calls in flight without the GIL.
     # Another thread is inside one, so freeing the context here would
@@ -618,6 +622,9 @@ proc mux(self: OutputContainer, packets: PyObject) {.def.} =
       self.mux_one(packet)
 
 proc mux_one(self: OutputContainer, packet: Packet) {.def.} =
+  ## Mux a single :class:`.Packet` into the output.
+  ##
+  ## Usually called via :meth:`mux` instead.
   self.assertOpen()
   if cfStarted notin self.containerFlags and self.bufferForExtradata(packet):
     return
@@ -652,15 +659,12 @@ proc bufferForExtradata(self: OutputContainer, packet: Packet): bool =
     self.containerFlags.incl cfExtradataPlanned
     if self.raw.oformat.flags and lib.AVFMT_GLOBALHEADER:
       for stream in self.streams:
-        if stream.cctx != nil or stream.raw.codecpar.extradata != nil:
-          continue
-        var bsf: BitStreamFilterContext
-        try:
-          bsf = BitStreamFilterContext("extract_extradata", in_stream = stream)
-        except Exception:
-          continue
-        # Codec does not support extradata extraction.
-        self.extradataBsfs[stream.raw.index] = bsf
+        if stream.cctx == nil and stream.raw.codecpar.extradata == nil:
+          try:
+            self.extradataBsfs[stream.raw.index] =
+              BitStreamFilterContext("extract_extradata", in_stream = stream)
+          except Exception:
+            discard  # Codec does not support extradata extraction.
   if not self.extradataBsfs:
     return false  # Nothing to wait for; mux normally.
   self.tryExtractExtradata(packet)

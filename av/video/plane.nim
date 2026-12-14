@@ -97,6 +97,7 @@ method bufSize(self: VideoPlane): csize_t =
   self.size
 
 proc buffer_size(self: VideoPlane): csize_t {.def, property.} =
+  ## The size of this plane's buffer, in bytes.
   self.bufSize()
 
 proc width(self: VideoPlane): cuint {.def, property.} =
@@ -237,14 +238,13 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
     var stepBytes: cint = 0
     var ncomp: cint = 0
     for i in 0 ..< desc.nb_components:
-      if desc.comp[i].plane != self.index:
-        continue
-      if ncomp == 0:
-        stepBytes = desc.comp[i].step
-      elif cast[cint](desc.comp[i].step) != stepBytes:
-        raise NotImplementedError("mixed component step is not supported for DLPack export")
+      if desc.comp[i].plane == self.index:
+        if ncomp == 0:
+          stepBytes = desc.comp[i].step
+        elif cast[cint](desc.comp[i].step) != stepBytes:
+          raise NotImplementedError("mixed component step is not supported for DLPack export")
 
-      ncomp += 1
+        ncomp += 1
     if ncomp == 0:
       raise ValueError(&"plane {self.index} has no components")
 

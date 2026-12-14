@@ -137,6 +137,21 @@ class TestStreams:
         # A 440 Hz sine peaking at -12.25 dBFS measures about -16 LUFS.
         assert abs(float(json.loads(stats)["input_i"]) + 16) < 1
 
+    def test_loudnorm_failure_restores_logging(self) -> None:
+        av.logging.set_level(av.logging.VERBOSE)
+        try:
+            with av.open(
+                fate_suite("audio-reference/chorusnoise_2ch_44kHz_s16.wav")
+            ) as c:
+                with pytest.raises(RuntimeError):
+                    av.filter.loudnorm.stats("bogus_option=1", c.streams.audio[0])
+
+            with av.logging.Capture() as logs:
+                av.logging.log(av.logging.ERROR, "test", "after stats")
+            assert ("test", "after stats") in [(n, m) for _, n, m in logs]
+        finally:
+            av.logging.set_level(None)
+
     def test_selection(self) -> None:
         container = av.open(
             fate_suite("amv/MTV_high_res_320x240_sample_Penguin_Joke_MTV_from_WMV.amv")
