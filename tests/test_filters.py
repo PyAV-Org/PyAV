@@ -110,6 +110,25 @@ class TestFilters(TestCase):
         assert link.input.context.name == "testsrc"
         assert link.output.context.name == "buffersink"
 
+    def test_graph_freed_without_gc(self) -> None:
+        import gc
+        import weakref
+
+        graph = Graph()
+        src = graph.add("testsrc")
+        sink = graph.add("buffersink")
+        src.link_to(sink)
+        graph.configure()
+        graph.pull()
+
+        ref = weakref.ref(graph)
+        gc.disable()
+        try:
+            del graph, src, sink
+            assert ref() is None
+        finally:
+            gc.enable()
+
     def test_link_pads_follow_auto_inserted_filters(self) -> None:
         # Configuring a graph splices a converter in where formats disagree,
         # which re-points the link. Reading a pad early must not pin the answer.

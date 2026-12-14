@@ -1,7 +1,7 @@
 import libav as lib
 from av/filter/context import FilterContext
 from av/filter/filter import Filter
-from av/filter/graph import Graph
+from av/filter/graph import Graph, contextFor
 from libc/stdint import uintptr_t
 export FilterContext, Filter, Graph
 
@@ -28,7 +28,7 @@ proc input(self: FilterLink): PyObject {.def, property.} =
   if not found:
     raise RuntimeError("could not find link in context")
 
-  self.graph.contextByPtr[cast[csize_t](cctx)].outputs[index]
+  self.graph.contextFor(cctx).outputs[index]
 
 proc output(self: FilterLink): PyObject {.def, property.} =
   ## The :class:`FilterPad` this link feeds into: the input pad of the
@@ -44,14 +44,7 @@ proc output(self: FilterLink): PyObject {.def, property.} =
   if not found:
     raise RuntimeError("could not find link in context")
 
-  var ctx: PyObject
-  try:
-    let graph = self.graph
-    ctx = graph.contextByPtr[cast[csize_t](cctx)]
-  except KeyError:
-    raise RuntimeError("could not find context in graph", (cctx.name, cctx.filter.name))
-
-  ctx.inputs[index]
+  self.graph.contextFor(cctx).inputs[index]
 
 proc wrap_filter_link*(graph: Graph, raw: ptr lib.AVFilterLink): FilterLink =
   result = FilterLink(cinitSentinel)

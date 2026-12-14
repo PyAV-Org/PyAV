@@ -1,12 +1,11 @@
 import libav as lib
 from av/filter/filter import Filter
-from av/filter/graph import Graph
+from av/filter/graph import Graph, readFrame, writeFrame
 from av/audio/frame import alloc_audio_frame
 from av/dictionary import Dictionary
 from av/error import err_check
 from av/filter/link import FilterPad, alloc_filter_pads
 from av/frame import Frame
-from av/rational import from_avrational
 from av/video/frame import alloc_video_frame
 from libc/errno import EAGAIN
 export Filter, Graph
@@ -16,11 +15,12 @@ var kindOther: cuchar = 0
 var kindSource: cuchar = 1  # buffer / abuffer
 var kindVideoSink: cuchar = 2  # buffersink
 var kindAudioSink: cuchar = 3  # abuffersink
-proc wrap_filter_context*(graph: Graph, filter: Filter, raw: ptr lib.AVFilterContext): FilterContext =
+proc wrap_filter_context*(graph: Graph, filter: Filter, raw: ptr lib.AVFilterContext, inited: bool = false): FilterContext =
   let self = FilterContext(cinitSentinel)
   self.graph = graph
   self.filter = filter
   self.raw = raw
+  self.inited = inited
   let name = filter.name
   if name == "buffer" or name == "abuffer":
     self.kind = kindSource
@@ -33,6 +33,7 @@ proc wrap_filter_context*(graph: Graph, filter: Filter, raw: ptr lib.AVFilterCon
   self
 
 type FilterContext* {.final.} = ref object of RootObj
+  `=weakref`: PyObject
   raw* {.exportc: "ptr".}: ptr lib.AVFilterContext
   graph* {.readonly.}: Graph
   filter* {.readonly.}: Filter
@@ -110,16 +111,8 @@ proc push(self: FilterContext, frame: OrNone[Frame]) {.def.} =
   ## if this is not a source filter.
   ##
   ## :param frame: The frame to push, or ``None`` to signal EOF.
-  var res: cint
   if self.kind == kindSource:
-    # av_buffersrc_write_frame() dereferences graph internals that only
-    # exist after configuration; pushing first would segfault.
-    self.graph.configure()
-    let framePtr: ptr lib.AVFrame = (if frame == nil: nil else: frame.raw)
-    releaseGil:
-      res = lib.av_buffersrc_write_frame(self.raw, framePtr)
-
-    err_check(res)
+    self.graph.writeFrame(self.raw, frame)
     return
   # Delegate to the input.
   let inputs = self.inputs
@@ -131,17 +124,6 @@ proc push(self: FilterContext, frame: OrNone[Frame]) {.def.} =
 
   inputs[0].linked.context.push(frame)
 
-proc getFrame(self: FilterContext, frame: Frame): cint =
-  # Fill frame from this sink and return FFmpeg's result.
-  self.graph.configure()
-  var res: cint
-  releaseGil:
-    res = lib.av_buffersink_get_frame(self.raw, frame.raw)
-  if res >= 0:
-    frame.initUserAttributes()
-    frame.time_base = from_avrational(self.raw.inputs[0].time_base)
-  res
-
 proc receiveFrame*(self: FilterContext): OrNone[Frame] =
   # The next frame from this sink, or nil when it needs more input
   # (EAGAIN) or has no more frames (EOF). Unlike pull(), it does not
@@ -150,7 +132,7 @@ proc receiveFrame*(self: FilterContext): OrNone[Frame] =
   self.spare = nil
   if frame == nil:
     frame = (if self.kind == kindVideoSink: alloc_video_frame() else: alloc_audio_frame())
-  let res = self.getFrame(frame)
+  let res = self.graph.readFrame(self.raw, frame)
   if res == -EAGAIN or res == lib.AVERROR_EOF:
     # A failed get leaves the frame empty, so it can be used next time.
     self.spare = frame
@@ -179,7 +161,7 @@ proc pull(self: FilterContext): Frame {.def.} =
       raise ValueError("cannot delegate pull without linked output")
 
     return outputs[0].linked.context.pull()
-  err_check(self.getFrame(result))
+  err_check(self.graph.readFrame(self.raw, result))
 
 proc process_command(self: FilterContext, cmd: PyObject, arg: PyObject = nil, res_len: cint = 1024, flags: cint = 0): OrNone[PyStr] {.def.} =
   ## Send a runtime command to this filter.
