@@ -177,7 +177,9 @@ proc process_command(self: FilterContext, cmd: PyObject, arg: PyObject = nil, re
   # Filters read their link state, which only exists after configuration.
   self.graph.configure()
 
-  var cArg: ptr cchar = nil
+  # FFmpeg parses the argument of most commands without a NULL check, so
+  # send an empty one for None, as the ffmpeg CLI does.
+  var cArg: ptr Const[cchar] = ""
   let cCmd: ptr cchar = cmd
   if arg != nil:
     cArg = arg

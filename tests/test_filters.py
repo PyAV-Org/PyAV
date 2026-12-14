@@ -470,6 +470,19 @@ class TestFilters(TestCase):
         scale.process_command("width", "16")
         assert graph.configured
 
+    def test_process_command_without_arg(self) -> None:
+        graph = Graph()
+        src = graph.add_buffer(
+            width=64, height=64, format="rgb24", time_base=Fraction(1, 24)
+        )
+        scale = graph.add("scale", "32:32")
+        sink = graph.add("buffersink")
+        graph.link_nodes(src, scale, sink)
+
+        assert scale.process_command("ping") == "pong from:scale scale\n"
+        with pytest.raises(av.FFmpegError):
+            scale.process_command("width")
+
     def test_pull_unlinked_sink_after_configure(self) -> None:
         graph = Graph()
         graph.configure()
