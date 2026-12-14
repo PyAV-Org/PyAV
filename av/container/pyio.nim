@@ -31,10 +31,10 @@ proc readintoOf(file: PyObject): PyObject =
   # A file's readinto() reads into our buffer without the copy read() makes.
   # Only use it when it reads what read() would: not when a class overrides
   # read() (to decrypt, say) but inherits readinto() from one that doesn't.
-  for cls in builtins.type(file).mro():
-    if "readinto" in vars(cls):
+  for cls in builtins.type(file).`=mro`:
+    if "readinto" in cls.`=dict`:
       return getattr(file, "readinto", nil)
-    if "read" in vars(cls):
+    if "read" in cls.`=dict`:
       return nil
   nil
 
