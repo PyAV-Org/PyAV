@@ -238,6 +238,7 @@ proc av_hwframe_ctx_init*(`ref`: ptr AVBufferRef): cint
 {.pop.}
 {.push header: "libavutil/imgutils.h", importc, nogil.}
 
+proc av_image_copy_plane*(dst: ptr uint8, dst_linesize: cint, src: ptr Const[uint8], src_linesize: cint, bytewidth, height: cint)
 proc av_image_fill_linesizes*(linesizes: array[4, cint], pix_fmt: AVPixelFormat, width: cint): cint
 proc av_image_fill_pointers*(pointers: array[4, ptr uint8], pix_fmt: AVPixelFormat, height: cint, `ptr`: ptr uint8, linesizes: array[4, Const[cint]]): cint
 proc av_image_fill_color*(dst_data: array[4, Const[ptr uint8]], dst_linesize: array[4, Const[ptrdiff_t]], pix_fmt: AVPixelFormat, color: array[4, Const[uint32]], width, height, flags: cint): cint

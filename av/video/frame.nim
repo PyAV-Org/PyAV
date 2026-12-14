@@ -240,6 +240,19 @@ proc copy_bytes_to_plane(img_bytes: PyObject, plane: VideoPlane, bytes_per_pixel
   let o_buf: MemoryView[uint8] = plane
   var oPos: csize_t = 0
   let oStride = csize_t(abs(plane.line_size))
+  if not flip_horizontal:
+    # One call copies every row, instead of a slice copy per row.
+    if iStride == 0 or plane.height == 0:
+      return
+    if csize_t(len(i_buf)) < iStride * plane.height:
+      raise ValueError(&"expected {iStride * plane.height} bytes for the plane, got {len(i_buf)}")
+    var src: ptr Const[uint8] = addr i_buf[0]
+    var srcStride = cint(iStride)
+    if flip_vertical:
+      src = addr i_buf[(plane.height - 1) * iStride]
+      srcStride = -srcStride
+    lib.av_image_copy_plane(addr o_buf[0], cint(oStride), src, srcStride, cint(iStride), cint(plane.height))
+    return
   var startRow, endRow, step: cint
   if flip_vertical:
     startRow = cint(plane.height) - 1
