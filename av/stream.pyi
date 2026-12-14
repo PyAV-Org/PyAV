@@ -1,6 +1,6 @@
 from enum import IntEnum, IntFlag
 from fractions import Fraction
-from typing import Literal, final
+from typing import Literal, Self, final
 
 from typing_extensions import deprecated, disjoint_base
 
@@ -9,6 +9,7 @@ from av.rational import AVRational
 from .codec import CodecContext
 from .container import Container
 from .index import IndexEntries
+from .packet import Packet
 
 class Disposition(IntFlag):
     default = ...
@@ -54,6 +55,7 @@ class Stream:
     def metadata(self) -> dict[str, str]: ...
     @property
     def index_entries(self) -> IndexEntries: ...
+    def drain(self) -> list[Packet[Self]]: ...
     id: int
     @property
     def profiles(self) -> list[str]: ...

@@ -107,6 +107,23 @@ proc assertHasCodecContext*(self: Stream, err: cint = lib.AVERROR_DECODER_NOT_FO
   if self.cctx == nil:
     err_check(err)
 
+proc encodeFrame*(self: Stream, frame: OrNone[Frame]): PyListOf[Packet] =
+  self.assertOpen()
+  self.assertHasCodecContext(lib.AVERROR_ENCODER_NOT_FOUND)
+  result = self.cctx.encode(frame)
+  for packet in result:
+    packet.itsStream = self
+    packet.raw.stream_index = self.raw.index
+
+proc drain(self: Stream): PyListOf[Packet] {.def.} =
+  ## Finish encoding and return the packets the encoder is still holding.
+  ##
+  ## Call it once, after the last frame, then mux what it returns. The same
+  ## as ``encode(None)``.
+  ##
+  ## :rtype: list[Packet]
+  self.encodeFrame(nil)
+
 proc warnPassthrough*(self: Stream, name: PyObject) =
   # Cython functions have no frames, so 1 is the caller.
   let cls = builtins.type(self).`=name`
