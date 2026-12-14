@@ -107,7 +107,7 @@ method prepareFramesForEncode(self: VideoCodecContext, input: OrNone[Frame]): Py
   # Hardware-accelerated encoding: upload the (software) frame to the device.
   if self.raw.hw_frames_ctx != nil:
     return [self.encodeUploadFrame(vframe)]
-  if vframe.format.pix_fmt != self.pix_fmt or vframe.width != self.raw.width or vframe.height != self.raw.height:
+  if vframe.raw.format != cint(self.raw.pix_fmt) or vframe.raw.width != self.raw.width or vframe.raw.height != self.raw.height:
     if self.reformatter == nil:
       self.reformatter = VideoReformatter()
     vframe = self.reformatter.reformat(vframe, self.raw.width, self.raw.height, self.format, threads = self.raw.thread_count)
