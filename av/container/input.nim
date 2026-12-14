@@ -302,7 +302,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
         if readPacket.stream_index < len(self.streams):
           # Move the encoded data out of the read buffer into a
           # fresh Packet for the caller.
-          packet = Packet()
+          packet = Packet.`=new`(Packet)
           lib.av_packet_move_ref(packet.raw, readPacket)
 
           packet.itsStream = self.streams.streams[packet.raw.stream_index]

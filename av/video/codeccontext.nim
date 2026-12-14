@@ -33,6 +33,7 @@ proc getHwFormat(ctx: ptr lib.AVCodecContext, pix_fmts: ptr Const[lib.AVPixelFor
 type VideoCodecContext* {.final.} = ref object of CodecContext
   privateData: AVCodecPrivateData
   reformatter* {.readonly.}: VideoReformatter
+  lastFormat: OrNone[VideoFormat]   # shared by decoded frames while it stays the same
 
 proc setupHwaccel*(self: VideoCodecContext, hwaccel: OrNone[HWAccel]) =
   if hwaccel == nil:
@@ -120,7 +121,10 @@ method allocNextFrame(self: VideoCodecContext): Frame =
 method setupDecodedFrame(self: VideoCodecContext, frame: Frame, packet: Packet) =
   CodecContext.setupDecodedFrame(self, frame, packet)
   let vframe = cast[VideoFrame](frame)
-  vframe.initUserAttributes()
+  let f = self.lastFormat
+  if f == nil or cint(f.pix_fmt) != frame.raw.format or cint(f.width) != frame.raw.width or cint(f.height) != frame.raw.height:
+    self.lastFormat = get_video_format(cast[lib.AVPixelFormat](frame.raw.format), frame.raw.width, frame.raw.height)
+  vframe.format = self.lastFormat
 
 proc transferHwframe*(self: VideoCodecContext, frame: Frame): Frame =
   if self.hwaccel_ctx == nil:

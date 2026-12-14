@@ -11,6 +11,8 @@ export AudioResampler, CodecContext
 
 type AudioCodecContext* {.final.} = ref object of CodecContext
   resampler: AudioResampler
+  lastLayout: AudioLayout   # shared by decoded frames while it stays the same
+  lastFormat: AudioFormat
 
 method prepareFramesForEncode(self: AudioCodecContext, input_frame: OrNone[Frame]): PyListOf[OrNone[Frame]] =
   if input_frame != nil and not (input_frame of AudioFrame):
@@ -31,7 +33,12 @@ method allocNextFrame(self: AudioCodecContext): Frame =
 method setupDecodedFrame(self: AudioCodecContext, frame: Frame, packet: Packet) =
   CodecContext.setupDecodedFrame(self, frame, packet)
   let aframe = cast[AudioFrame](frame)
-  aframe.initUserAttributes()
+  if self.lastLayout == nil or lib.av_channel_layout_compare(addr self.lastLayout.layout, addr frame.raw.ch_layout) != 0:
+    self.lastLayout = get_audio_layout(frame.raw.ch_layout)
+  if self.lastFormat == nil or cint(self.lastFormat.sample_fmt) != frame.raw.format:
+    self.lastFormat = get_audio_format(cast[lib.AVSampleFormat](frame.raw.format))
+  aframe.layout = self.lastLayout
+  aframe.format = self.lastFormat
 
 proc frame_size(self: AudioCodecContext): cint {.def, property.} =
   ## Number of samples per channel in an audio frame.
