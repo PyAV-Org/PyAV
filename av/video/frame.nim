@@ -727,7 +727,14 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
     dtype = (if is10bit: "uint16" else: "uint8")
     if frame.raw.width == 0 or frame.raw.height == 0:
       return np.empty((0, frame.raw.width), dtype = dtype)
-    return np.hstack([useful_array(planes[0], itemsize, dtype).reshape(-1), useful_array(planes[1], itemsize, dtype).reshape(-1), useful_array(planes[2], itemsize, dtype).reshape(-1)]).reshape(-1, frame.raw.width)
+    # Copy each plane once, straight into its place in the output.
+    let views = [useful_array(planes[0], itemsize, dtype), useful_array(planes[1], itemsize, dtype), useful_array(planes[2], itemsize, dtype)]
+    let joined = np.empty(views[0].size + views[1].size + views[2].size, dtype = dtype)
+    var start = 0
+    for view in views:
+      np.copyto(joined[start ..< start + view.size].reshape(view.shape), view)
+      start += view.size
+    return joined.reshape(-1, frame.raw.width)
   if format_name == "yuv422p10le":
     assert frame.raw.width mod 2 == 0, "width has to be even for this format"
     assert frame.raw.height mod 2 == 0, "height has to be even for this format"
