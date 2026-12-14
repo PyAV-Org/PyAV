@@ -299,13 +299,13 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
       # include_stream, and nothing selected them anyway.
       # http://ffmpeg.org/doxygen/trunk/structAVFormatContext.html
       if cuint(readPacket.stream_index) < nbStreams and includeStream[readPacket.stream_index] != 0:
-        if readPacket.stream_index < len(self.streams):
+        if readPacket.stream_index < len(self.streams.streams):
           # Move the encoded data out of the read buffer into a
           # fresh Packet for the caller.
           packet = Packet.`=new`(Packet)
           lib.av_packet_move_ref(packet.raw, readPacket)
 
-          packet.itsStream = self.streams.streams[packet.raw.stream_index]
+          packet.itsStream = cast[Stream](self.streams.streams[packet.raw.stream_index])
           # Keep track of this so that remuxing is easier.
           packet.raw.time_base = packet.itsStream.raw.time_base
           yield packet
@@ -336,7 +336,8 @@ iterator decode(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs)
   ##     the arguments.
   self.assertOpen()
   for packet in self.demux(*args, **kwargs):
-    yieldFrom packet.decode()
+    for frame in packet.decode():
+      yield frame
 
 proc seek(self: InputContainer, offset: PyObject, _: KwOnly, backward: bool = true, any_frame: bool = false, stream: OrNone[Stream] = nil, unsupported_frame_offset, unsupported_byte_offset: bool = false) {.def.} =
   ## seek(offset, *, backward=True, any_frame=False, stream=None)
