@@ -87,6 +87,13 @@ proc getContextByType(self: Graph, `type _`: PyStr): PyListOf[FilterContext] {.i
   self.contextByType.get(`type _`, [])
 
 method configure(self: Graph, auto_buffer: bool = true, force: bool = false) {.cpdef.} =
+  ## Finalize the graph, allocating buffers and validating that every link
+  ## is compatible.
+  ##
+  ## Called automatically before pushing or pulling frames; rarely needed
+  ## directly.
+  ##
+  ## :param bool force: Reconfigure even if already configured.
   if self.configured and not force:
     return
   let graph = self.raw
@@ -106,6 +113,14 @@ proc link_nodes(self: Graph, nodes: varargs[PyObject]): Graph {.def.} =
   self
 
 proc add(self: Graph, filter: PyObject, args: PyObject = nil, kwargs: PyKwargs): FilterContext {.def.} =
+  ## Add a filter to the graph.
+  ##
+  ## :param filter: A :class:`Filter`, or its name.
+  ## :param args: A single command-line-style string of filter options
+  ##     (mutually exclusive with keyword options). See :meth:`FilterContext.init`.
+  ## :param kwargs: Filter options as keyword arguments; ``name`` sets this
+  ##     instance's unique name within the graph.
+  ## :return: The new :class:`FilterContext`.
   var cy_filter: Filter
   if isinstance(filter, PyStr):
     cy_filter = Filter(filter)
@@ -142,17 +157,12 @@ proc registerContext(self: Graph, ctx: FilterContext) =
 
 proc autoRegister(self: Graph) =
   var cCtx: ptr lib.AVFilterContext
-  var `filter _`: Filter
-  var py_ctx: FilterContext
   # We assume that filters are never removed from the graph. At this
   # point we don't expose that in the API, so we should be okay...
   for i in (self.nbFiltersSeen) ..< self.raw.nb_filters:
     cCtx = self.raw.filters[i]
-    if cast[csize_t](cCtx) in self.contextByPtr:
-      continue
-    `filter _` = wrap_filter(cCtx.filter)
-    py_ctx = wrap_filter_context(self, `filter _`, cCtx)
-    self.registerContext(py_ctx)
+    if cast[csize_t](cCtx) notin self.contextByPtr:
+      self.registerContext(wrap_filter_context(self, wrap_filter(cCtx.filter), cCtx))
   self.nbFiltersSeen = self.raw.nb_filters
 
 
@@ -172,6 +182,11 @@ proc addBufferOf(self: Graph, width, height, format, name, timeBase: PyObject): 
   self.add("buffer", name = name, video_size = &"{width}x{height}", pix_fmt = PyStr(PyInt(VideoFormat(format))), time_base = PyStr(timeBase), pixel_aspect = "1/1")
 
 proc add_buffer(self: Graph, `template`, width, height, format, name, time_base: PyObject = nil): FilterContext {.def.} =
+  ## Convenience method for adding a `buffer <https://ffmpeg.org/ffmpeg-filters.html#buffer>`_
+  ## (video source) filter.
+  ##
+  ## Any of `width`, `height`, `format` or `time_base` left as ``None`` are
+  ## taken from `template`, a :class:`.VideoFrame` or :class:`.VideoStream`.
   if `template` == nil:
     return self.addBufferOf(width, height, format, name, time_base)
 
@@ -274,6 +289,10 @@ proc vpush(self: Graph, frame: OrNone[VideoFrame], at: cint = -1) {.def.} =
 
 # TODO: Test complex filter graphs, add `at: int = 0` arg to pull() and vpull().
 proc pull(self: Graph): PyObject {.def.} =
+  ## Pull a decoded frame out of the graph's single sink filter.
+  ##
+  ## :raises ValueError: If the graph does not have exactly one
+  ##     ``buffersink`` or ``abuffersink``.
   let vsinks = self.getContextByType("buffersink")
   let asinks = self.getContextByType("abuffersink")
   let nsinks = len(vsinks) + len(asinks)

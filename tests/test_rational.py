@@ -4,6 +4,7 @@ from fractions import Fraction
 
 import pytest
 
+import av
 from av import AVRational
 
 
@@ -236,3 +237,9 @@ def test_fraction_on_the_left_is_asymmetric() -> None:
     assert not (AVRational(0, 0) <= Fraction(1, 2))
     assert not (Fraction(1, 2) < AVRational(0, 0))
     assert AVRational(0, 0) > Fraction(1, 2)
+
+
+def test_int32_min_read_back() -> None:
+    frame = av.VideoFrame(16, 16)
+    frame.time_base = Fraction(-(2**31), 1)
+    assert frame.time_base == Fraction(-(2**31), 1)

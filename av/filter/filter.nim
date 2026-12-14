@@ -21,18 +21,25 @@ proc `=cinit`(self: Filter, name: PyObject) =
     raise ValueError(&"no filter {name}")
 
 proc name(self: Filter): PyStr {.def, property.} =
+  ## The name of this filter, e.g. ``'scale'``.
   self.raw.name
 
 proc description(self: Filter): PyStr {.def, property.} =
+  ## A human-readable description of what this filter does.
   self.raw.description
 
 proc flags(self: Filter): cint {.def, property.} =
+  ## Bitmask of flags describing this filter.
+  ##
+  ## Wraps :ffmpeg:`AVFilter.flags`.
   self.raw.flags
 
 proc inputs(self: Filter): PyTupleOf[FilterPad] {.def, property.} =
+  ## A ``tuple`` of this filter's input :class:`.FilterPad`.
   alloc_filter_pads(self, self.raw.inputs, true)
 
 proc outputs(self: Filter): PyTupleOf[FilterPad] {.def, property.} =
+  ## A ``tuple`` of this filter's output :class:`.FilterPad`.
   alloc_filter_pads(self, self.raw.outputs, false)
 
 proc get_filter_names(): PySetOf[PyStr] =

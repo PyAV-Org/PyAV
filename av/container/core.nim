@@ -335,6 +335,9 @@ proc `=exit`(self: Container, exc_type, exc_val, exc_tb: PyObject) {.def.} =
   self.close()
 
 proc close(self: Container) {.def.} =
+  ## Close the container and release the underlying resources.
+  ##
+  ## Implemented by :class:`.InputContainer` and :class:`.OutputContainer`.
   raise NotImplementedError
 
 proc `=repr`(self: Container): PyStr =
@@ -355,6 +358,8 @@ proc checkError*(self: Container, value: cint): cint {.exceptval: -1, discardabl
     raise ContainerTimeoutError(e.errno, "Operation timed out", e.filename, e.log) from nil
 
 proc dumps_format(self: Container): PyStr {.def.} =
+  ## Return the information :ffmpeg:`av_dump_format` would print, as a string
+  ## instead of writing it to stderr.
   self.assertOpen()
   with LogCapture() as logs:
     lib.av_dump_format(self.raw, 0, "", cint(self of OutputContainer))
@@ -376,6 +381,9 @@ proc assertOpen*(self: Container) =
     raise AssertionError("Container is not open")
 
 proc video_codec_id(self: Container): lib.AVCodecID {.def, property.} =
+  ## Force the demuxer to use this video codec, overriding format detection.
+  ##
+  ## Wraps :ffmpeg:`AVFormatContext.video_codec_id`.
   self.assertOpen()
   self.raw.video_codec_id
 
@@ -384,6 +392,9 @@ proc `video_codec_id=`(self: Container, value: lib.AVCodecID) {.def.} =
   self.raw.video_codec_id = value
 
 proc flags(self: Container): cint {.def, property.} =
+  ## Bitmask of :class:`Flags` controlling demuxer/muxer behavior.
+  ##
+  ## Wraps :ffmpeg:`AVFormatContext.flags`.
   self.assertOpen()
   self.raw.flags
 
@@ -392,6 +403,8 @@ proc `flags=`(self: Container, value: cint) {.def.} =
   self.raw.flags = value
 
 proc input_was_opened(self: Container): bool {.def, property.} =
+  ## Whether this container opened an input with
+  ## :ffmpeg:`avformat_open_input` that has not been closed yet.
   cfInputWasOpened in self.containerFlags
 
 proc metadata(self: Container): PyDict {.def, property.} =
@@ -402,12 +415,18 @@ proc metadata(self: Container): PyDict {.def, property.} =
   self.itsMetadata
 
 proc chapters(self: Container): PyListOf[PyDict] {.def.} =
+  ## The chapters in this container, each as a ``dict`` with keys ``id``,
+  ## ``start``, ``end``, ``time_base`` and ``metadata``.
   self.assertOpen()
   for i in 0 ..< self.raw.nb_chapters:
     let ch = self.raw.chapters[i]
     result.append({"id": ch.id, "start": ch.start, "end": ch.`end`, "time_base": from_avrational(ch.time_base), "metadata": avdict_to_dict(ch.metadata)})
 
 proc set_chapters(self: Container, chapters: PyObject) {.def.} =
+  ## Replace the container's chapters.
+  ##
+  ## :param chapters: An iterable of ``dict``, with the same keys as
+  ##     :attr:`chapters` returns.
   self.assertOpen()
   let count = len(chapters)
   var chArray: AVChapterPtrPtr

@@ -5,6 +5,9 @@ export Packet, Stream
 type SubtitleStream* {.final.} = ref object of Stream
 
 proc `=getattr`(self: SubtitleStream, name: PyObject): PyObject {.def.} =
+  if self.cctx == nil:
+    raise AttributeError(&"'{builtins.type(self).`=name`}' object has no attribute '{name}'")
+
   result = getattr(self.cctx, name)
   self.warnPassthrough(name)
 
@@ -15,7 +18,4 @@ method decode(self: SubtitleStream, packet: OrNone[Packet] = nil): PyList {.cpde
   ##
   ## .. seealso:: This is a passthrough to :meth:`.CodecContext.decode`.
   self.assertHasCodecContext()
-  if packet != nil:
-    self.cctx.decode(packet)
-  else:
-    self.cctx.decode(Packet())
+  self.cctx.decode(packet)

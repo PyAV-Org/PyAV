@@ -15,6 +15,8 @@ proc `=cinit`(self: FilterLink, sentinel: PyObject) =
     raise RuntimeError("cannot instantiate FilterLink")
 
 proc input(self: FilterLink): PyObject {.def, property.} =
+  ## The :class:`FilterPad` that feeds this link: the output pad of the
+  ## upstream :class:`.FilterContext`.
   let cctx: ptr lib.AVFilterContext = self.raw.src
   var index: Py_ssize_t
   var found = false
@@ -29,6 +31,8 @@ proc input(self: FilterLink): PyObject {.def, property.} =
   self.graph.contextByPtr[cast[csize_t](cctx)].outputs[index]
 
 proc output(self: FilterLink): PyObject {.def, property.} =
+  ## The :class:`FilterPad` this link feeds into: the input pad of the
+  ## downstream :class:`.FilterContext`.
   let cctx: ptr lib.AVFilterContext = self.raw.dst
   var index: Py_ssize_t
   var found = false
@@ -89,12 +93,15 @@ proc `=hash`(self: FilterPad): PyObject =
   hash((cast[uintptr_t](self.base_ptr), self.index, self.is_input, (if self.context != nil: cast[uintptr_t](self.context.raw) else: 0)))
 
 proc is_output(self: FilterPad): bool {.def, property.} =
+  ## Whether this is an output pad; the inverse of :attr:`is_input`.
   not self.is_input
 
 proc name(self: FilterPad): PyStr {.def, property.} =
+  ## The name of this pad, as defined by the filter.
   lib.avfilter_pad_get_name(self.base_ptr, self.index)
 
 proc `type`(self: FilterPad): PyStr {.def, property.} =
+  ## The media type of this pad, e.g. ``'video'`` or ``'audio'``.
   let media_type = lib.av_get_media_type_string(lib.avfilter_pad_get_type(self.base_ptr, self.index))
   if media_type == nil: "unknown" else: media_type
 
@@ -108,6 +115,7 @@ proc `=repr`(self: FilterContextPad): PyStr =
   &"<av.FilterContextPad {filterName}.{direction}[{self.index}] of {context}: {self.name} ({self.`type`})>"
 
 proc link(self: FilterContextPad): OrNone[FilterLink] {.def, property.} =
+  ## The :class:`FilterLink` connected to this pad, or ``None`` if unconnected.
   if self.itsLink != nil:
     return self.itsLink
   let links: ptr ptr lib.AVFilterLink = (if self.is_input: self.context.raw.inputs else: self.context.raw.outputs)
@@ -118,6 +126,8 @@ proc link(self: FilterContextPad): OrNone[FilterLink] {.def, property.} =
   self.itsLink
 
 proc linked(self: FilterContextPad): PyObject {.def, property.} =
+  ## The :class:`FilterPad` on the other end of :attr:`link`, or ``None`` if
+  ## unconnected.
   let link: FilterLink = self.link
   if link == nil: nil
   elif self.is_input: link.input

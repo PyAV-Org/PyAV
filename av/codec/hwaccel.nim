@@ -54,15 +54,20 @@ proc `=repr`(self: HWConfig): PyStr =
   &"<av.{self.className} device_type={lib.av_hwdevice_get_type_name(self.raw.device_type)} format={(if self.format != nil: self.format.name else: nil)} is_supported={self.is_supported} at 0x{cast[Py_ssize_t](self.raw):x}>"
 
 proc device_type(self: HWConfig): HWDeviceType {.def, property.} =
+  ## The :class:`HWDeviceType` this configuration applies to.
   HWDeviceType(self.raw.device_type)
 
 proc format(self: HWConfig): OrNone[VideoFormat] {.def, property.} =
   get_video_format(self.raw.pix_fmt, 0, 0)
 
 proc methods(self: HWConfig): HWConfigMethod {.def, property.} =
+  ## Bitmask of :class:`HWConfigMethod` describing how this configuration
+  ## can be set up.
   HWConfigMethod(self.raw.methods)
 
 proc is_supported(self: HWConfig): PyBool {.def, property.} =
+  ## Whether PyAV can use this configuration; only the device-context
+  ## method (:attr:`HWConfigMethod.hw_device_ctx`) is implemented.
   PyBool(self.raw.methods and lib.AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)
 
 proc hwdevices_available(): PyListOf[PyStr] {.cpdef.} =
@@ -130,6 +135,7 @@ proc `=init`(self: HWDevice, device_type: PyObject, device, options, flags: PyOb
   err_check(ret)
 
 proc device_type(self: HWDevice): HWDeviceType {.def, property.} =
+  ## The :class:`HWDeviceType` of this device.
   HWDeviceType(self.itsDeviceType)
 
 proc `=destroy`(self: HWDevice) =
@@ -203,13 +209,11 @@ proc `_ initialize_hw_context`(self: HWAccel, codec: Codec, for_encoding: PyBool
   var config: HWConfig
   var found = false
   for candidate in codec.hardware_configs:
-    if (candidate.raw.methods and supportedMethods) == 0:
-      continue
-    if self.itsDeviceType != 0 and candidate.device_type != self.itsDeviceType:
-      continue
-    config = candidate
-    found = true
-    break
+    if (candidate.raw.methods and supportedMethods) != 0 and
+        (self.itsDeviceType == 0 or candidate.device_type == self.itsDeviceType):
+      config = candidate
+      found = true
+      break
   if not found:
     raise NotImplementedError(&"No supported hardware config for {codec}")
 

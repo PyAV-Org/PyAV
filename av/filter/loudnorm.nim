@@ -1,6 +1,7 @@
 import libav as lib
 from av/audio/stream import AudioStream
 from av/container/core import Container
+from av/error import err_check
 from av/logging import vsnprintf
 from libc/errno import EAGAIN
 from libc/string import memcpy, memset, strlen, strstr
@@ -122,9 +123,13 @@ proc stats*(loudnorm_args: PyStr, stream: AudioStream): PyBytes {.cpdef.} =
   try:
     let codecpar = formatPtr.streams[streamIndex].codecpar
     let codec = lib.avcodec_find_decoder(codecpar.codec_id)
+    if codec == nil:
+      raise ValueError("cannot decode unknown codec")
     codecCtx = lib.avcodec_alloc_context3(codec)
-    discard lib.avcodec_parameters_to_context(codecCtx, codecpar)
-    discard lib.avcodec_open2(codecCtx, codec, nil)
+    if codecCtx == nil:
+      raise MemoryError("Could not allocate a codec context")
+    err_check(lib.avcodec_parameters_to_context(codecCtx, codecpar))
+    err_check(lib.avcodec_open2(codecCtx, codec, nil))
 
     var layout: array[64, cchar]
     discard lib.av_channel_layout_describe(addr codecCtx.ch_layout, layout, 64)
@@ -154,9 +159,9 @@ proc stats*(loudnorm_args: PyStr, stream: AudioStream): PyBytes {.cpdef.} =
     lib.avformat_close_input(addr formatPtr)
     raise
 
+  set_level(level)
   if not (configured and jsonCaptured):
     raise RuntimeError("Failed to get loudnorm stats")
 
-  set_level(level)
   let text: ptr Const[cchar] = jsonBuffer
   text[0..^1]  # A copy of the string

@@ -82,18 +82,29 @@ proc `=repr`(self: SubtitleSet): PyStr =
   &"<{self.classModule}.{self.className} at 0x{builtins.id(self):x}>"
 
 proc format(self: SubtitleSet): uint16 {.def, property.} =
+  ## ``0`` for graphics-based subtitles.
+  ##
+  ## Wraps :ffmpeg:`AVSubtitle.format`.
   self.proxy.struct.format
 
 proc `format=`(self: SubtitleSet, value: PyInt) {.def.} =
   self.proxy.struct.format = value
 
 proc start_display_time(self: SubtitleSet): uint32 {.def, property.} =
+  ## Time this subtitle should start being shown, in milliseconds relative
+  ## to the packet's PTS.
+  ##
+  ## Wraps :ffmpeg:`AVSubtitle.start_display_time`.
   self.proxy.struct.start_display_time
 
 proc `start_display_time=`(self: SubtitleSet, value: PyInt) {.def.} =
   self.proxy.struct.start_display_time = value
 
 proc end_display_time(self: SubtitleSet): uint32 {.def, property.} =
+  ## Time this subtitle should stop being shown, in milliseconds relative
+  ## to the packet's PTS.
+  ##
+  ## Wraps :ffmpeg:`AVSubtitle.end_display_time`.
   self.proxy.struct.end_display_time
 
 proc `end_display_time=`(self: SubtitleSet, value: PyInt) {.def.} =
@@ -179,6 +190,7 @@ proc height(self: BitmapSubtitle): cint {.def, property.} =
   self.raw.h
 
 proc nb_colors(self: BitmapSubtitle): cint {.def, property.} =
+  ## Number of colors in the palette, for a paletted bitmap.
   self.raw.nb_colors
 
 proc len(self: BitmapSubtitle): int =

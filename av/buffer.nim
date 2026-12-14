@@ -76,6 +76,7 @@ proc `=reduce`(self: Buffer): PyTuple =
   (Buffer, ())
 
 proc buffer_size(self: Buffer): csize_t {.def, property.} =
+  ## The size of the buffer, in bytes.
   self.bufSize()
 
 proc buffer_ptr(self: Buffer): csize_t {.def, property.} =

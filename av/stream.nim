@@ -146,6 +146,10 @@ proc `=setattr`(self: Stream, name, value: PyObject) {.def.} =
     self.warnPassthrough(name)
 
 proc index_entries(self: Stream): IndexEntries {.def, property.} =
+  ## A sequence-like view of this stream's index entries, as provided by
+  ## the demuxer.
+  ##
+  ## See :class:`.IndexEntries`.
   wrap_index_entries(self)
 
 proc id(self: Stream): cint {.def, property.} =
@@ -206,6 +210,8 @@ proc language(self: Stream): OrNone[PyStr] {.def, property.} =
   self.metadata.get("language")
 
 proc disposition(self: Stream): Disposition {.def, property.} =
+  ## Bitmask of :class:`Disposition` flags describing this stream's role,
+  ## e.g. whether it is the default, forced, or an attached picture.
   self.assertOpen()
   Disposition(self.raw.disposition)
 

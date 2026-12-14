@@ -144,6 +144,8 @@ proc `key_frame=`(self: Frame, v: PyObject) {.def.} =
     self.raw.flags = self.raw.flags and not lib.AV_FRAME_FLAG_KEY
 
 proc side_data(self: Frame): SideDataContainer {.def, property.} =
+  ## A mapping of this frame's side data, keyed by :class:`Type` (its name,
+  ## or an integer index or slice also work).
   SideDataContainer(self)
 
 proc metadata(self: Frame): PyDict {.def, property.} =
@@ -159,6 +161,10 @@ proc make_writable(self: Frame) {.def.} =
   err_check(lib.av_frame_make_writable(self.raw))
 
 proc opaque(self: Frame): PyObject {.def, property.} =
+  ## Arbitrary user data attached to this frame, or ``None``.
+  ##
+  ## Carried through encoding and decoding when
+  ## :attr:`CodecContext.copy_opaque` is set.
   if self.raw.opaque_ref isnot nil:
     opaque_container.get(cast[ptr cchar](self.raw.opaque_ref.data))
   else:

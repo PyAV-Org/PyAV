@@ -57,31 +57,46 @@ proc `=repr`(self: MotionVector): PyStr =
   &"<av.sidedata.MotionVector {self.w}x{self.h} from ({self.src_x},{self.src_y}) to ({self.dst_x},{self.dst_y})>"
 
 proc source(self: MotionVector): int32 {.def, property.} =
+  ## Where the macroblock comes from: negative for the past, positive for
+  ## the future.
+  ##
+  ## Wraps :ffmpeg:`AVMotionVector.source`.
   self.raw.source
 
 proc w(self: MotionVector): uint8 {.def, property.} =
+  ## Width of the block, in pixels.
   self.raw.w
 
 proc h(self: MotionVector): uint8 {.def, property.} =
+  ## Height of the block, in pixels.
   self.raw.h
 
 proc src_x(self: MotionVector): int16 {.def, property.} =
+  ## Absolute source X position; may be outside the frame area.
   self.raw.src_x
 
 proc src_y(self: MotionVector): int16 {.def, property.} =
+  ## Absolute source Y position; may be outside the frame area.
   self.raw.src_y
 
 proc dst_x(self: MotionVector): int16 {.def, property.} =
+  ## Absolute destination X position; may be outside the frame area.
   self.raw.dst_x
 
 proc dst_y(self: MotionVector): int16 {.def, property.} =
+  ## Absolute destination Y position; may be outside the frame area.
   self.raw.dst_y
 
 proc motion_x(self: MotionVector): int32 {.def, property.} =
+  ## The motion vector's X component, such that
+  ## ``src_x = dst_x + motion_x / motion_scale``.
   self.raw.motion_x
 
 proc motion_y(self: MotionVector): int32 {.def, property.} =
+  ## The motion vector's Y component, such that
+  ## ``src_y = dst_y + motion_y / motion_scale``.
   self.raw.motion_y
 
 proc motion_scale(self: MotionVector): uint16 {.def, property.} =
+  ## The divisor for :attr:`motion_x` and :attr:`motion_y`.
   self.raw.motion_scale

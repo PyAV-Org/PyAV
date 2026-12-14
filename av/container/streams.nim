@@ -59,18 +59,23 @@ proc `[]`(self: StreamContainer, index: PyObject): PyObject =
     self.get(index)
 
 proc video(self: StreamContainer): PyTuple {.def, property.} =
+  ## A ``tuple`` of this container's video :class:`.Stream`.
   PyTuple((for s in self.streams: (if s.`type` == "video": s)))
 
 proc audio(self: StreamContainer): PyTuple {.def, property.} =
+  ## A ``tuple`` of this container's audio :class:`.Stream`.
   PyTuple((for s in self.streams: (if s.`type` == "audio": s)))
 
 proc subtitles(self: StreamContainer): PyTuple {.def, property.} =
+  ## A ``tuple`` of this container's subtitle :class:`.Stream`.
   PyTuple((for s in self.streams: (if s.`type` == "subtitle": s)))
 
 proc data(self: StreamContainer): PyTuple {.def, property.} =
+  ## A ``tuple`` of this container's data :class:`.Stream`.
   PyTuple((for s in self.streams: (if s.`type` == "data": s)))
 
 proc attachments(self: StreamContainer): PyTuple {.def, property.} =
+  ## A ``tuple`` of this container's attachment :class:`.Stream`.
   PyTuple((for s in self.streams: (if s.`type` == "attachment": s)))
 
 iterator `_ get_streams`(self: StreamContainer, x: PyObject): Iterator[Stream] {.def.} =

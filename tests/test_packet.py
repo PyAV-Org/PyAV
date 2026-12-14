@@ -65,6 +65,11 @@ class TestDataStreams:
 
 
 class TestProperties:
+    def test_size_too_large(self) -> None:
+        # AVPacket.size is a C int: a larger size must not wrap around.
+        with pytest.raises(OverflowError):
+            av.Packet(2**32 + 100)
+
     def test_bytearray_input_is_locked(self) -> None:
         # The packet references the bytearray's memory, so resizing it while
         # the packet is alive would leave the packet pointing at freed memory.

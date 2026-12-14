@@ -1118,6 +1118,13 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
   copy_array_to_plane(array, result.planes[0], (if array.ndim == 2: 1 else: array.shape[2]))
 
 proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyInt, format: PyObject = "rgba", flip_horizontal, flip_vertical: PyObject = false): VideoFrame {.def, staticmethod.} =
+  ## Create a frame from raw, tightly-packed pixel bytes.
+  ##
+  ## :param bytes img_bytes: The raw pixel data, with no stride padding.
+  ## :param format: ``'rgba'``, or one of the supported Bayer formats (e.g.
+  ##     ``'bayer_bggr8'``).
+  ## :param bool flip_horizontal: Mirror the image left-to-right while copying.
+  ## :param bool flip_vertical: Mirror the image top-to-bottom while copying.
   result = VideoFrame(width, height, format)
   if format == "rgba":
     copy_bytes_to_plane(img_bytes, result.planes[0], 4, flip_horizontal, flip_vertical)
@@ -1172,6 +1179,20 @@ proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: PyObject = "bla
   result.raw.color_range = `block`.raw.color_range
 
 proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv12", width, height: PyInt = 0, stream: PyObject = nil, device_id: OrNone[PyInt] = nil, primary_ctx: OrNone[PyBool] = nil, cuda_context: PyObject = nil, current_ctx: OrNone[PyBool] = nil): VideoFrame {.def, staticmethod.} =
+  ## Import one or more DLPack-capable tensors as the planes of a frame,
+  ## without copying CPU data or GPU data already on the right CUDA device.
+  ##
+  ## :param planes: A single DLPack-capable object, or one per plane (e.g.
+  ##     Y and UV for ``'nv12'``).
+  ## :param format: The pixel format the planes represent.
+  ## :param int width: Required unless it can be read from the tensors.
+  ## :param int height: Required unless it can be read from the tensors.
+  ## :param stream: A CUDA stream to synchronize with before reading the
+  ##     tensors.
+  ## :param int device_id: The expected CUDA device; inferred from the
+  ##     tensors if omitted.
+  ## :param cuda_context: A :class:`CudaContext` to use, built from
+  ##     `device_id`, `primary_ctx` and `current_ctx` if omitted.
   var planes = planes
   var device_id = device_id
   var width = width

@@ -52,15 +52,23 @@ proc `=repr`(self: FilterContext): PyStr =
   &"<av.FilterContext {name} of {parent!r} at 0x{builtins.id(self):x}>"
 
 proc name(self: FilterContext): OrNone[PyStr] {.def, property.} =
+  ## The name of this filter instance within its :class:`.Graph`, or ``None``.
   if self.raw.name != nil: self.raw.name else: nil
 
 proc inputs(self: FilterContext): PyTupleOf[FilterPad] {.def, property.} =
+  ## A ``tuple`` of this filter's input :class:`.FilterPad`.
   alloc_filter_pads(self.filter, self.raw.input_pads, true, self)
 
 proc outputs(self: FilterContext): PyTupleOf[FilterPad] {.def, property.} =
+  ## A ``tuple`` of this filter's output :class:`.FilterPad`.
   alloc_filter_pads(self.filter, self.raw.output_pads, false, self)
 
 proc init(self: FilterContext, args: PyObject = nil, kwargs: PyKwargs) {.def.} =
+  ## Initialize the filter with its options, given either as a single
+  ## command-line-style string or as keyword arguments, but not both.
+  ##
+  ## :raises ValueError: If already inited, if both `args` and keyword
+  ##     options are given, or if keyword options are left unused.
   if self.inited:
     raise ValueError("already inited")
 
@@ -96,6 +104,10 @@ proc link_to(self, `input _`: FilterContext, output_idx, input_idx: cint = 0) {.
   self.graph.configured = false
 
 proc push(self: FilterContext, frame: OrNone[Frame]) {.def.} =
+  ## Push a frame into this filter, or delegate to its single linked input
+  ## if this is not a source filter.
+  ##
+  ## :param frame: The frame to push, or ``None`` to signal EOF.
   var res: cint
   if self.kind == kindSource:
     # av_buffersrc_write_frame() dereferences graph internals that only
@@ -118,6 +130,12 @@ proc push(self: FilterContext, frame: OrNone[Frame]) {.def.} =
   inputs[0].linked.context.push(frame)
 
 proc pull(self: FilterContext): Frame {.def.} =
+  ## Pull a frame out of this filter, or delegate to its single linked
+  ## output if this is not a sink filter.
+  ##
+  ## :raises EOFError: When there are no more frames.
+  ## :raises BlockingIOError: When more input must be pushed before a
+  ##     frame is available.
   var res: cint
   if self.kind == kindVideoSink:
     result = alloc_video_frame()
@@ -142,6 +160,14 @@ proc pull(self: FilterContext): Frame {.def.} =
   result.time_base = from_avrational(self.raw.inputs[0].time_base)
 
 proc process_command(self: FilterContext, cmd: PyObject, arg: PyObject = nil, res_len: cint = 1024, flags: cint = 0): OrNone[PyStr] {.def.} =
+  ## Send a runtime command to this filter.
+  ##
+  ## Wraps :ffmpeg:`avfilter_process_command`.
+  ##
+  ## :param cmd: The command name.
+  ## :param arg: The command's argument, if any.
+  ## :param int res_len: Size of the buffer allocated for the response.
+  ## :return: The filter's response, or ``None``.
   if not cmd:
     raise ValueError("Invalid cmd")
   # Filters read their link state, which only exists after configuration.

@@ -141,6 +141,7 @@ proc transferHwframe*(self: VideoCodecContext, frame: Frame): Frame =
   result.copyInternalAttributes(frame, data_layout = false)
 
 proc format(self: VideoCodecContext): OrNone[VideoFormat] {.def, property.} =
+  ## The pixel :class:`.VideoFormat` of frames encoded/decoded by this context.
   get_video_format(cast[lib.AVPixelFormat](self.raw.pix_fmt), self.raw.width, self.raw.height)
 
 proc `format=`(self: VideoCodecContext, format: VideoFormat) {.def.} =
@@ -228,12 +229,18 @@ proc `gop_size=`(self: VideoCodecContext, value: cint) {.def.} =
   self.raw.gop_size = value
 
 proc sample_aspect_ratio(self: VideoCodecContext): AVRational {.def, property.} =
+  ## The width of a pixel divided by its height (SAR), or ``AVRational(0, 1)``
+  ## if unknown.
+  ##
+  ## Wraps :ffmpeg:`AVCodecContext.sample_aspect_ratio`.
   from_avrational(self.raw.sample_aspect_ratio)
 
 proc `sample_aspect_ratio=`(self: VideoCodecContext, value: PyObject) {.def.} =
   to_avrational(value, addr self.raw.sample_aspect_ratio)
 
 proc display_aspect_ratio(self: VideoCodecContext): AVRational {.def, property.} =
+  ## The display aspect ratio (DAR), computed from :attr:`width`,
+  ## :attr:`height` and :attr:`sample_aspect_ratio`.
   var dar: lib.AVRational
   discard lib.av_reduce(addr dar.num, addr dar.den, self.raw.width * self.raw.sample_aspect_ratio.num, self.raw.height * self.raw.sample_aspect_ratio.den, 1024 * 1024)
   from_avrational(dar)

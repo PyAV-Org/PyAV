@@ -80,9 +80,11 @@ proc output(self: ContainerFormat): OrNone[ContainerFormat] {.def, property.} =
     build_container_format(nil, self.optr)
 
 proc is_input(self: ContainerFormat): bool {.def, property.} =
+  ## Whether this format can be used for demuxing.
   self.iptr != nil
 
 proc is_output(self: ContainerFormat): bool {.def, property.} =
+  ## Whether this format can be used for muxing.
   self.optr != nil
 
 proc long_name(self: ContainerFormat): PyStr {.def, property.} =
@@ -91,6 +93,8 @@ proc long_name(self: ContainerFormat): PyStr {.def, property.} =
   if self.optr != nil: self.optr.long_name else: self.iptr.long_name
 
 proc extensions(self: ContainerFormat): PySetOf[PyStr] {.def, property.} =
+  ## A set of file extensions (without the leading dot) commonly used for
+  ## this format.
   if self.iptr != nil and self.iptr.extensions != nil:
     result.update(self.iptr.extensions.split(","))
   if self.optr != nil and self.optr.extensions != nil:
@@ -103,6 +107,8 @@ proc flags(self: ContainerFormat): cint {.def, property.} =
   (if self.iptr != nil: self.iptr.flags else: 0) or (if self.optr != nil: self.optr.flags else: 0)
 
 proc no_file(self: ContainerFormat): PyBool {.def, property.} =
+  ## Whether this format manages its own I/O, such as a capture device, and
+  ## so does not open a regular file.
   PyBool(self.flags and lib.AVFMT_NOFILE)
 
 proc fixed_framesize(self: ContainerFormat): PyBool {.def, property.} =

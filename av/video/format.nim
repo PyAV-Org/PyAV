@@ -51,12 +51,16 @@ proc name(self: VideoFormat): PyStr {.def, property.} =
   cast[PyStr](self.raw.name)
 
 proc components(self: VideoFormat): PyTuple {.def, property.} =
+  ## A ``tuple`` of :class:`VideoFormatComponent`, one for each color or
+  ## alpha component of this pixel format.
   PyTuple((for i in 0 ..< self.raw.nb_components: VideoFormatComponent(self, i)))
 
 proc bits_per_pixel(self: VideoFormat): cint {.def, property.} =
+  ## Number of bits actually used to store a pixel, not counting padding.
   lib.av_get_bits_per_pixel(self.raw)
 
 proc padded_bits_per_pixel(self: VideoFormat): cint {.def, property.} =
+  ## Number of bits used to store a pixel, including any padding.
   lib.av_get_padded_bits_per_pixel(self.raw)
 
 proc is_big_endian(self: VideoFormat): PyBool {.def, property.} =
@@ -149,7 +153,7 @@ proc height(self: VideoFormatComponent): cint {.def, property.} =
 let names = PySet()
 var desc: ptr Const[lib.AVPixFmtDescriptor] = nil
 while true:
-  let desc = lib.av_pix_fmt_desc_next(desc)
+  desc = lib.av_pix_fmt_desc_next(desc)
   if desc == nil:
     break
   names.add(desc.name)
