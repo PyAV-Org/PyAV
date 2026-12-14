@@ -1,6 +1,6 @@
 from av/packet import Packet
 from av/codec/context import CodecContext
-from av/stream import Stream, assertHasCodecContext, assertOpen, isOpen, warnPassthrough
+from av/stream import Stream, encodeFrame, assertHasCodecContext, assertOpen, isOpen, warnPassthrough
 from av/audio/frame import AudioFrame
 import libav as lib
 export Packet, Stream, AudioFrame
@@ -68,21 +68,7 @@ method encode(self: AudioStream, frame: OrNone[AudioFrame] = nil): PyListOf[Pack
   ## :rtype: list[Packet]
   ##
   ## .. seealso:: This is mostly a passthrough to :meth:`.CodecContext.encode`.
-  self.assertOpen()
-  self.assertHasCodecContext(lib.AVERROR_ENCODER_NOT_FOUND)
-  result = self.cctx.encode(frame)
-  for packet in result:
-    packet.itsStream = self
-    packet.raw.stream_index = self.raw.index
-
-proc drain(self: AudioStream): PyListOf[Packet] {.def.} =
-  ## Finish encoding and return the packets the encoder is still holding.
-  ##
-  ## Call it once, after the last frame, then mux what it returns. The same
-  ## as ``encode(None)``.
-  ##
-  ## :rtype: list[Packet]
-  self.encode(nil)
+  self.encodeFrame(frame)
 
 iterator encode_lazy(self: AudioStream, frame: OrNone[AudioFrame] = nil): Packet {.def.} =
   ## Encode an :class:`.AudioFrame` and yield each :class:`.Packet` as it is produced.
