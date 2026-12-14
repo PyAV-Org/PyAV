@@ -38,6 +38,7 @@ type FilterContext* {.final.} = ref object of RootObj
   filter* {.readonly.}: Filter
   inited: bool
   kind: cuchar
+  spare: Frame  # an unused frame from receiveFrame, kept for its next call
 
 proc `=cinit`(self: FilterContext, sentinel: PyObject) =
   if sentinel isnot cinitSentinel:
@@ -145,9 +146,14 @@ proc receiveFrame*(self: FilterContext): OrNone[Frame] =
   # The next frame from this sink, or nil when it needs more input
   # (EAGAIN) or has no more frames (EOF). Unlike pull(), it does not
   # raise for those, which is far cheaper in a loop.
-  let frame: Frame = (if self.kind == kindVideoSink: alloc_video_frame() else: alloc_audio_frame())
+  var frame = self.spare
+  self.spare = nil
+  if frame == nil:
+    frame = (if self.kind == kindVideoSink: alloc_video_frame() else: alloc_audio_frame())
   let res = self.getFrame(frame)
   if res == -EAGAIN or res == lib.AVERROR_EOF:
+    # A failed get leaves the frame empty, so it can be used next time.
+    self.spare = frame
     return nil
   err_check(res)
   frame
