@@ -78,7 +78,7 @@ proc hwdevices_available(): PyListOf[PyStr] {.cpdef.} =
     x = lib.av_hwdevice_iterate_types(x)
     if x == lib.AV_HWDEVICE_TYPE_NONE:
       break
-    result.append(lib.av_hwdevice_get_type_name(HWDeviceType(x)))
+    result.append(lib.av_hwdevice_get_type_name(x))
 
 type HWDevice* {.final.} = ref object of RootObj
   ## HWDevice(device_type, device=None, options=None, flags=None)
