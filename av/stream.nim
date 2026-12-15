@@ -241,14 +241,18 @@ proc `discard`(self: Stream): Discard {.def, property.} =
   self.assertOpen()
   Discard(self.raw.`discard`)
 
-proc name(self: Stream): OrNone[PyStr] {.def, property.} =
-  ## The name of the stream's codec context, or the codec descriptor's name
-  ## when the stream has no codec context.
+method streamName(self: Stream): OrNone[PyStr] =
   if self.cctx != nil:
     return self.cctx.name
   self.assertOpen()
   let desc: ptr Const[lib.AVCodecDescriptor] = lib.avcodec_descriptor_get(self.raw.codecpar.codec_id)
   if desc == nil: nil else: desc.name
+
+proc name(self: Stream): OrNone[PyStr] {.def, property.} =
+  ## The name of the stream's codec context, or the codec descriptor's name
+  ## when the stream has no codec context. For an :class:`AttachmentStream`,
+  ## the attachment's file name.
+  self.streamName()
 
 proc `type`(self: Stream): PyStr {.def, property.} =
   ## The type of the stream.
@@ -270,8 +274,7 @@ type AttachmentStream* {.final.} = ref object of Stream
   ## An :class:`AttachmentStream` represents a stream of attachment data within a media container.
   ## Typically used to attach font files that are referenced in ASS/SSA Subtitle Streams.
 
-proc name(self: AttachmentStream): OrNone[PyStr] {.def, property.} =
-  ## Returns the file name of the attachment.
+method streamName(self: AttachmentStream): OrNone[PyStr] =
   self.metadata.get("filename")
 
 proc mimetype(self: AttachmentStream): OrNone[PyStr] {.def, property.} =
