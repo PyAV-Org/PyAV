@@ -244,8 +244,9 @@ proc copy_bytes_to_plane(img_bytes: PyObject, plane: VideoPlane, bytes_per_pixel
     # One call copies every row, instead of a slice copy per row.
     if iStride == 0 or plane.height == 0:
       return
-    if csize_t(len(i_buf)) < iStride * plane.height:
-      raise ValueError(&"expected {iStride * plane.height} bytes for the plane, got {len(i_buf)}")
+    let iSize = iStride * csize_t(plane.height)
+    if csize_t(len(i_buf)) < iSize:
+      raise ValueError(&"expected {iSize} bytes for the plane, got {len(i_buf)}")
     var src: ptr Const[uint8] = addr i_buf[0]
     var srcStride = cint(iStride)
     if flip_vertical:
