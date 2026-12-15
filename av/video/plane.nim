@@ -95,10 +95,6 @@ method bufSize(self: VideoPlane): csize_t =
   self.refresh()
   self.size
 
-proc buffer_size(self: VideoPlane): csize_t {.def, property.} =
-  ## The size of this plane's buffer, in bytes.
-  self.bufSize()
-
 proc width(self: VideoPlane): cuint {.def, property.} =
   ## Width of this plane, in pixels.
   self.refresh()
