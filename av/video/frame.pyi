@@ -110,6 +110,18 @@ class VideoFrame(Frame):
         dst_color_primaries: int | ColorPrimaries | None = None,
         threads: int | None = None,
     ) -> VideoFrame: ...
+    def reformat_to(
+        self,
+        out: VideoFrame,
+        src_colorspace: str | int | None = None,
+        dst_colorspace: str | int | None = None,
+        interpolation: int | str | None = None,
+        src_color_range: int | str | None = None,
+        dst_color_range: int | str | None = None,
+        dst_color_trc: int | ColorTrc | None = None,
+        dst_color_primaries: int | ColorPrimaries | None = None,
+        threads: int | None = None,
+    ) -> None: ...
     def to_rgb(self, **kwargs: Unpack[_ReformatKwargs]) -> VideoFrame: ...
     def save(self, filepath: str | Path, **options: object) -> None: ...
     def set_image(self, img: Image) -> None: ...

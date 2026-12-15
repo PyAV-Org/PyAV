@@ -396,6 +396,7 @@ proc av_frame_get_buffer*(frame: ptr AVFrame, align: cint): cint
 proc av_frame_make_writable*(frame: ptr AVFrame): cint
 proc av_frame_is_writable*(frame: ptr AVFrame): cint
 proc av_frame_copy_props*(dst: ptr AVFrame, src: ptr Const[AVFrame]): cint
+proc av_frame_copy*(dst: ptr AVFrame, src: ptr Const[AVFrame]): cint
 proc av_frame_apply_cropping*(frame: ptr AVFrame, flags: cint): cint
 proc av_frame_get_plane_buffer*(frame: ptr Const[AVFrame], plane: cint): ptr AVBufferRef
 

@@ -1533,6 +1533,34 @@ def test_reformat_identity() -> None:
     assert frame1 is frame2
 
 
+def test_reformat_to() -> None:
+    rgb = numpy.random.randint(0, 256, size=(32, 96, 3), dtype=numpy.uint8)
+    frame = VideoFrame.from_ndarray(rgb, format="rgb24").reformat(format="yuv420p")
+    array = numpy.zeros((32, 96, 3), dtype=numpy.uint8)
+    out = VideoFrame.from_numpy_buffer(array, "bgr24")
+    frame.reformat_to(out)
+    assertNdarraysEqual(array, frame.reformat(format="bgr24").to_ndarray())
+
+
+def test_reformat_to_width_not_multiple_of_16() -> None:
+    frame = VideoFrame(100, 32, "yuv420p")
+    array = numpy.zeros((32, 100, 3), dtype=numpy.uint8)
+    out = VideoFrame.from_numpy_buffer(array, "bgr24")
+    with pytest.raises(ValueError, match="multiple of 16"):
+        frame.reformat_to(out)
+    with pytest.raises(ValueError, match="multiple of 16"):
+        frame.reformat_to(VideoFrame(2384, 32, "yuv422p10le"))  # chroma is 1192 wide
+
+
+def test_reformat_to_same_format() -> None:
+    rgb = numpy.random.randint(0, 256, size=(480, 640, 3), dtype=numpy.uint8)
+    frame = VideoFrame.from_ndarray(rgb, format="rgb24").reformat(format="yuv420p")
+    array = numpy.zeros((720, 640), dtype=numpy.uint8)
+    out = VideoFrame.from_numpy_buffer(array, "yuv420p")
+    frame.reformat_to(out, threads=7)
+    assertNdarraysEqual(array, frame.to_ndarray())
+
+
 def test_reformat_shares_one_context_per_thread() -> None:
     # An SwsContext retains megabytes of graph state, so frames must not each
     # hold their own. See #2320.

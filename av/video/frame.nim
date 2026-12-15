@@ -576,6 +576,18 @@ proc reformat(self: VideoFrame, args: varargs[PyObject], kwargs: PyKwargs): Vide
     `_ thread_local`.reformatter = reformatter
   reformatter.reformat(self, *args, **kwargs)
 
+proc reformat_to(self: VideoFrame, `out`: VideoFrame, kwargs: PyKwargs) {.def.} =
+  ## reformat_to(out, src_colorspace=None, dst_colorspace=None, interpolation=None, threads=None)
+  ##
+  ## Convert this frame into ``out``, using its format, width and height.
+  ##
+  ## .. seealso:: :meth:`.VideoReformatter.reformat_to` for arguments.
+  var reformatter: VideoReformatter = getattr(`_ thread_local`, "reformatter", nil)
+  if reformatter == nil:
+    reformatter = VideoReformatter()
+    `_ thread_local`.reformatter = reformatter
+  reformatter.reformat_to(self, `out`, **kwargs)
+
 proc to_rgb(self: VideoFrame, kwargs: PyKwargs): VideoFrame {.def.} =
   ## Get an RGB version of this frame.
   ##

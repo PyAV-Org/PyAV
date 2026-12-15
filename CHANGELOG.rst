@@ -37,7 +37,7 @@ Major:
 
 Features:
 
--
+- Add ``VideoFrame.reformat_to()`` and ``VideoReformatter.reformat_to()`` to convert into an existing frame, e.g. one from ``VideoFrame.from_numpy_buffer()``.
 
 Performance:
 
