@@ -461,7 +461,7 @@ proc streams(self: Program): PyTuple {.def, property.} =
   ## :type: tuple[Stream, ...]
   let raw = self.programPtr()
   let by_index = {for stream in self.container.streams: {stream.index: stream}}
-  let resultValue = []
+  var resultValue = []
   for i in 0 ..< raw.nb_stream_indexes:
     var stream = by_index.get(raw.stream_index[i])
     if stream != nil:

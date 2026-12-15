@@ -154,7 +154,7 @@ proc getSupportedOptions(obj: pointer): PyTuple =
   var option_type: PyObject
   while raw != nil:
     if raw.`type` != lib.AV_OPT_TYPE_CONST:
-      let choices: PyListOf[CodecOptionChoice] = []
+      var choices: PyListOf[CodecOptionChoice] = []
       if raw.unit != nil:
         choicePtr = lib.av_opt_next(obj, nil)
         while choicePtr != nil:
@@ -217,7 +217,7 @@ proc supported_options(self: CodecContext): CodecOptionSet {.def, property.} =
   ## descriptors only; set options through :attr:`options`.
   var ctx: ptr lib.AVCodecContext = lib.avcodec_alloc_context3(self.raw.codec)
   var child: pointer
-  let private: PyListOf[CodecOption] = []
+  var private: PyListOf[CodecOption] = []
   if ctx == nil:
     raise MemoryError("Cannot allocate codec context")
 

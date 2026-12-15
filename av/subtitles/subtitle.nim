@@ -249,7 +249,7 @@ proc dialogue(self: AssSubtitle): PyBytes {.def, property.} =
   # A `{` opens an override block only when a `}` follows somewhere; knowing
   # the last one up front avoids searching ahead from every `{`.
   let lastClose: Py_ssize_t = assText.rfind(b"}")
-  let resultValue: bytearray = bytearray()
+  var resultValue: bytearray = bytearray()
   var
     i: Py_ssize_t = 0
     curChar: cchar

@@ -1406,7 +1406,7 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes, sw_fmt, format, wid
     if cast[cint](desc.comp[i].plane) + 1 > nbPlanes:
       nbPlanes = desc.comp[i].plane + 1
   var count: cint
-  let comp_of_plane = [0] * nbPlanes
+  var comp_of_plane: PyList = [0] * nbPlanes
   for p in 0 ..< nbPlanes:
     count = 0
     for i in 0 ..< desc.nb_components:

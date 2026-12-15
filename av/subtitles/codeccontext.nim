@@ -81,7 +81,7 @@ proc decodeSubtitlePacket*(self: SubtitleCodecContext, packet: OrNone[Packet]): 
   # Drain: send empty packets until the decoder stops returning subtitles,
   # as avcodec_decode_subtitle2() documents.
   let drain_packet = Packet()
-  let subtitles: PyList = []
+  var subtitles: PyList = []
   while (var subtitle = decodeOne(self.raw, drain_packet); subtitle != nil):
     subtitles.extend(subtitle)
   subtitles

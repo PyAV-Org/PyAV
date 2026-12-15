@@ -238,7 +238,7 @@ proc hardware_configs(self: Codec): PyTupleOf[HWConfig] {.def, property.} =
   ## configurations this codec supports.
   if self.itsHardwareConfigs:
     return self.itsHardwareConfigs
-  let ret: PyListOf[HWConfig] = []
+  var ret: PyListOf[HWConfig] = []
   var i: cint = 0
   var raw: ptr Const[lib.AVCodecHWConfig]
   while true:

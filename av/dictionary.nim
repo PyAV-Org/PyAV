@@ -84,7 +84,7 @@ proc len(self: Dictionary): cint =
 iterator items(self: Dictionary): PyObject =
   # Collect the keys up front: setting or deleting an item while a lazy
   # iterator holds an entry pointer would leave it dangling.
-  let keys: PyList = []
+  var keys: PyList = []
   var element: ptr lib.AVDictionaryEntry = nil
   while true:
     element = lib.av_dict_get(self.raw, "", element, lib.AV_DICT_IGNORE_SUFFIX)

@@ -81,7 +81,7 @@ method filter(self: BitStreamFilterContext, packet: OrNone[Packet] = nil): PyLis
         res = lib.av_bsf_send_packet(self.raw, tmp)
     lib.av_packet_free(addr tmp)   # unreferences it if the filter did not
   err_check(res)
-  let output: PyListOf[Packet] = []
+  var output: PyListOf[Packet] = []
   while true:
     new_packet = Packet()
     releaseGil:
