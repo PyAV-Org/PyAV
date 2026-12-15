@@ -242,6 +242,8 @@ proc reformat_to(self: VideoReformatter, frame, `out`: VideoFrame, src_colorspac
   ##     a multiple of 16 pixels wide.
   ##
   ## The other arguments are as in :meth:`reformat`.
+  if `out`.raw.hw_frames_ctx != nil or lib.av_frame_is_writable(`out`.raw) == 0:
+    raise ValueError("out must be writable and not a hardware frame")
   # swscale may convert rows in 16-pixel blocks, which can overrun shorter rows
   if `out`.raw.width mod 16 != 0 or `out`.format.chroma_width(`out`.raw.width) mod 16 != 0:
     raise ValueError("out's planes must be a multiple of 16 pixels wide")
@@ -281,6 +283,10 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
     frame_sw.initUserAttributes()
     frame = frame_sw
   result = (if dst != nil: dst else: alloc_video_frame())
+  if dst != nil:
+    # a reused out must not keep the previous frame's side data and metadata
+    lib.av_frame_side_data_free(addr result.raw.side_data, addr result.raw.nb_side_data)
+    lib.av_dict_free(addr result.raw.metadata)
   result.copyInternalAttributes(frame, data_layout = false)
   result.raw.format = dst_format
   result.raw.width = width

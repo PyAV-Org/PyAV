@@ -1552,6 +1552,23 @@ def test_reformat_to_width_not_multiple_of_16() -> None:
         frame.reformat_to(VideoFrame(2384, 32, "yuv422p10le"))  # chroma is 1192 wide
 
 
+def test_reformat_to_read_only() -> None:
+    frame = VideoFrame(64, 32, "yuv420p")
+    array = numpy.frombuffer(bytes(32 * 64 * 3), dtype=numpy.uint8).reshape(32, 64, 3)
+    out = VideoFrame.from_numpy_buffer(array, "bgr24")
+    with pytest.raises(ValueError, match="writable"):
+        frame.reformat_to(out)
+
+
+def test_reformat_to_reused_out() -> None:
+    array = numpy.zeros((360, 640, 3), dtype=numpy.uint8)
+    out = VideoFrame.from_numpy_buffer(array, "bgr24")
+    with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
+        for _, frame in zip(range(2), container.decode(video=0)):
+            frame.reformat_to(out)
+            assert list(out.side_data) == list(frame.side_data)
+
+
 def test_reformat_to_same_format() -> None:
     rgb = numpy.random.randint(0, 256, size=(480, 640, 3), dtype=numpy.uint8)
     frame = VideoFrame.from_ndarray(rgb, format="rgb24").reformat(format="yuv420p")
