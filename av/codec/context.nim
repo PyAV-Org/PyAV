@@ -188,7 +188,7 @@ type CodecContext* = ref object of RootObj
   itsStatsIn: PyBytes
   ctxFlags*: set[CtxFlag]
 
-proc create(_: typedesc[CodecContext], codec: PyObject, mode, hwaccel: PyObject = nil): CodecContext {.def, staticmethod.} =
+proc create(_: typedesc[CodecContext], codec: PyObject, mode, hwaccel: PyObject = nil): CodecContext {.def.} =
   ## Create a new codec context, choosing the appropriate subclass (e.g.
   ## :class:`~av.video.codeccontext.VideoCodecContext`) for the codec's media type.
   ##

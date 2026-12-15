@@ -763,12 +763,12 @@ proc set_image(self: VideoFrame, img: PyObject) {.def.} =
     img = img.convert("RGB")
   copy_bytes_to_plane(img.tobytes(), self.planes[0], 3, false, false)
 
-proc from_image(_: typedesc[VideoFrame], img: PyObject): VideoFrame {.def, staticmethod.} =
+proc from_image(_: typedesc[VideoFrame], img: PyObject): VideoFrame {.def.} =
   ## Construct a frame from a ``PIL.Image``.
   result = VideoFrame(img.size[0], img.size[1], "rgb24")
   result.set_image(img)
 
-proc from_numpy_buffer(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "rgb24", width: PyObject = 0): VideoFrame {.def, staticmethod.} =
+proc from_numpy_buffer(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "rgb24", width: PyObject = 0): VideoFrame {.def.} =
   ## Construct a frame from a numpy buffer.
   ##
   ## :param int width: optional width of actual image, if different from the array width.
@@ -971,7 +971,7 @@ proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height, line
 
   self.initUserAttributes()
 
-proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "rgb24", channel_last: PyObject = false): VideoFrame {.def, staticmethod, cdivision.} =
+proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "rgb24", channel_last: PyObject = false): VideoFrame {.def, cdivision.} =
   ## Construct a frame from a numpy array.
   ##
   ## :param bool channel_last: If False (default), the shape for the yuv444p and yuvj444p
@@ -1137,7 +1137,7 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
   result = VideoFrame(array.shape[1], array.shape[0], format)
   copy_array_to_plane(array, VideoPlane(result, 0), (if array.ndim == 2: 1 else: array.shape[2]))
 
-proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyInt, format: PyObject = "rgba", flip_horizontal, flip_vertical: PyObject = false): VideoFrame {.def, staticmethod.} =
+proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyInt, format: PyObject = "rgba", flip_horizontal, flip_vertical: PyObject = false): VideoFrame {.def.} =
   ## Create a frame from raw, tightly-packed pixel bytes.
   ##
   ## :param bytes img_bytes: The raw pixel data, with no stride padding.
@@ -1153,7 +1153,7 @@ proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyIn
   else:
     raise NotImplementedError(&"Format '{format}' is not supported.")
 
-proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: PyObject = "black", format: PyObject = "yuv420p"): VideoFrame {.def, staticmethod.} =
+proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: PyObject = "black", format: PyObject = "yuv420p"): VideoFrame {.def.} =
   ## Create a frame filled with a single color.
   ##
   ## :param color: A color FFmpeg can parse, like ``"red"``, ``"#ff8000"``, or
@@ -1198,7 +1198,7 @@ proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: PyObject = "bla
   result.raw.colorspace = `block`.raw.colorspace
   result.raw.color_range = `block`.raw.color_range
 
-proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv12", width, height: PyInt = 0, stream: PyObject = nil, device_id: OrNone[PyInt] = nil, primary_ctx: OrNone[PyBool] = nil, cuda_context: PyObject = nil, current_ctx: OrNone[PyBool] = nil): VideoFrame {.def, staticmethod.} =
+proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv12", width, height: PyInt = 0, stream: PyObject = nil, device_id: OrNone[PyInt] = nil, primary_ctx: OrNone[PyBool] = nil, cuda_context: PyObject = nil, current_ctx: OrNone[PyBool] = nil): VideoFrame {.def.} =
   ## Import one or more DLPack-capable tensors as the planes of a frame,
   ## without copying CPU data or GPU data already on the right CUDA device.
   ##
@@ -1387,7 +1387,7 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
       m1.deleter(m1)
     raise
 
-proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes, sw_fmt, format, width, height, stream, device_id: PyObject): VideoFrame {.def, staticmethod.} =
+proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes, sw_fmt, format, width, height, stream, device_id: PyObject): VideoFrame {.def.} =
   var width = width
   var height = height
   # CPU-only import for planar formats whose planes each hold a single

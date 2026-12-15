@@ -30,7 +30,7 @@ type PacketSideData* {.final.} = ref object of Buffer
   dtype: lib.AVPacketSideDataType
   exports: cint   ## number of live buffer views, which keep the data in use
 
-proc from_packet(_: typedesc[PacketSideData], packet: Packet, data_type: PktSideDataT): PacketSideData {.def, staticmethod.} =
+proc from_packet(_: typedesc[PacketSideData], packet: Packet, data_type: PktSideDataT): PacketSideData {.def.} =
   ## create new PacketSideData by copying an existing packet's side data
   ##
   ## :param packet: Source packet

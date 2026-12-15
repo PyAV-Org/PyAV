@@ -59,7 +59,7 @@ method initUserAttributes(self: AudioFrame) =
 proc `=repr`(self: AudioFrame): PyStr =
   &"<av.{self.className} pts={self.pts}, {self.samples} samples at {self.rate}Hz, {self.layout.name}, {self.format.name} at 0x{builtins.id(self):x}>"
 
-proc from_ndarray(_: typedesc[AudioFrame], array: PyObject, format: PyObject = "s16", layout: PyObject = "stereo"): AudioFrame {.def, staticmethod.} =
+proc from_ndarray(_: typedesc[AudioFrame], array: PyObject, format: PyObject = "s16", layout: PyObject = "stereo"): AudioFrame {.def.} =
   ## Construct a frame from a numpy array.
   var format = format
   import py/numpy as np
