@@ -31,7 +31,7 @@ proc buildDeviceList(device_list: ptr lib.AVDeviceInfoList): PyListOf[DeviceInfo
       s = lib.av_get_media_type_string(mt)
       if s != nil:
         media_types.append(s)
-    result.append(DeviceInfo(name = (if deviceInfo.device_name != nil: cast[PyBytes](deviceInfo.device_name).decode() else: ""), description = (if deviceInfo.device_description != nil: cast[PyBytes](deviceInfo.device_description).decode() else: ""), is_default = i == device_list.default_device, media_types = media_types))
+    result.append(DeviceInfo(name = deviceInfo.device_name or "", description = deviceInfo.device_description or "", is_default = i == device_list.default_device, media_types = media_types))
 
 proc `_ enumerate_via_log_fallback`(format_name: PyStr): PyListOf[DeviceInfo] {.def.} =
   ## Fallback for formats (e.g. avfoundation) that log devices instead of
