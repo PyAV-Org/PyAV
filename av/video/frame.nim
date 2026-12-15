@@ -630,7 +630,7 @@ proc to_image(self: VideoFrame, kwargs: PyKwargs): PyObject {.def.} =
   let lineSize: cint = plane.line_size
   Image.frombytes("RGB", (plane.width, plane.height), plane, "raw", "RGB", abs(lineSize), (if lineSize < 0: -1 else: 1))
 
-proc to_ndarray(self: VideoFrame, channel_last: PyObject = false, copy: PyObject = nil, kwargs: PyKwargs): PyObject {.def, cdivision.} =
+proc to_ndarray(self: VideoFrame, channel_last: PyObject = false, copy: PyObject = nil, kwargs: PyKwargs): PyObject {.def.} =
   ## Get a numpy array of this frame.
   ##
   ## Any ``**kwargs`` are passed to :meth:`.VideoReformatter.reformat`.
@@ -971,7 +971,7 @@ proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height, line
 
   self.initUserAttributes()
 
-proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "rgb24", channel_last: PyObject = false): VideoFrame {.def, cdivision.} =
+proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "rgb24", channel_last: PyObject = false): VideoFrame {.def.} =
   ## Construct a frame from a numpy array.
   ##
   ## :param bool channel_last: If False (default), the shape for the yuv444p and yuvj444p

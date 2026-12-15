@@ -812,7 +812,7 @@ proc `codec_tag=`(self: CodecContext, value: PyObject) {.def.} =
 
   self.raw.codec_tag = PyInt.from_bytes(tag, byteorder = "little", signed = false)
 
-proc global_quality(self: CodecContext): cint {.def, property, cdivision.} =
+proc global_quality(self: CodecContext): cint {.def, property.} =
   ## Global quality for codecs which cannot change it per frame.
   ##
   ## Stored internally in lambda units; this property converts to/from
