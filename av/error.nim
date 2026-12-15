@@ -1,6 +1,5 @@
 import py/`enum`
 import py/errno
-import py/os
 import py/sys
 import py/traceback
 from py/threading import local
@@ -325,6 +324,5 @@ proc err_check*(res: cint, filename: PyObject = nil): cint {.cpdef, exceptval: -
   if code == stashedErrorCode:
     message = stashedErrorMessage
   else:
-    # Fallback to OS error string if no message
-    message = lib.av_err2str(res) or os.strerror(code)
+    message = lib.av_err2str(res)
   raise classes.get(code, UndefinedError)(code, message, filename, log)
