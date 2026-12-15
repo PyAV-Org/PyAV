@@ -99,11 +99,12 @@ proc duration(self: Frame): int64 {.def, property.} =
 proc `duration=`(self: Frame, value: PyObject) {.def.} =
   self.raw.duration = value
 
-proc time(self: Frame): OrNone[PyFloat] {.def, property, cdivision.} =
+proc time(self: Frame): OrNone[PyFloat] {.def, property.} =
   ## The presentation time in seconds for this frame.
   ##
   ## This is the time at which the frame should be shown to the user.
   if self.raw.pts == lib.AV_NOPTS_VALUE: nil
+  elif self.itsTimeBase.den == 0: NaN   # no time base
   else: PyFloat(self.raw.pts) * self.itsTimeBase.num / self.itsTimeBase.den
 
 proc time_base(self: Frame): AVRational {.def, property.} =
