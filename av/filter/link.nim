@@ -129,7 +129,7 @@ proc linked(self: FilterContextPad): PyObject {.def, property.} =
 proc alloc_filter_pads*(filter: Filter, raw: ptr Const[lib.AVFilterPad], is_input: bool, context: OrNone[FilterContext] = nil): PyTupleOf[FilterPad] =
   if raw == nil:
     return ()
-  let pads: PyListOf[FilterPad] = []
+  var pads: PyListOf[FilterPad] = []
   # We need to be careful and check our bounds if we know what they are,
   # since the arrays on a AVFilterContext are not NULL terminated.
   var i: cint = 0

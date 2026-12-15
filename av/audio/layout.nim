@@ -61,7 +61,7 @@ proc channels(self: AudioLayout): PyTuple {.def, property.} =
   ## A ``tuple`` of :class:`AudioChannel`, one for each channel in the layout, in order.
   var buf: array[16, cchar]
   var buf2: array[128, cchar]
-  let results: PyListOf[AudioChannel] = []
+  var results: PyListOf[AudioChannel] = []
   for index in 0 ..< self.layout.nb_channels:
     let size = lib.av_channel_name(buf, sizeof(buf), lib.av_channel_layout_channel_from_index(addr self.layout, cuint(index)))
     let size2 = lib.av_channel_description(buf2, sizeof(buf2), lib.av_channel_layout_channel_from_index(addr self.layout, cuint(index)))

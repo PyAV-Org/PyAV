@@ -173,7 +173,7 @@ type Capture {.final, decorator: cython.auto_pickle(true).} = ref object of Root
   ##     for log in logs:
   ##         print(log.message)
   logs {.readonly.}: PyList
-  captures: PyList
+  captures: PyObject   ## the stack of lists the log callback appends to (shared)
 
 proc `=init`(self: Capture, local: bool = true) =
   self.logs = []
@@ -182,7 +182,7 @@ proc `=init`(self: Capture, local: bool = true) =
   else:
     self.captures = global_captures
 
-proc `=enter`(self: Capture): PyList {.def.} =
+proc `=enter`(self: Capture): lent PyList {.def.} =
   self.captures.append(self.logs)
   self.logs
 

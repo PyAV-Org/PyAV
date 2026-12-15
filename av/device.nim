@@ -25,7 +25,7 @@ proc buildDeviceList(device_list: ptr lib.AVDeviceInfoList): PyListOf[DeviceInfo
   var s: ptr Const[cchar]
   for i in 0 ..< device_list.nb_devices:
     deviceInfo = device_list.devices[i]
-    let media_types: PyListOf[PyStr] = []
+    var media_types: PyListOf[PyStr] = []
     for j in 0 ..< deviceInfo.nb_media_types:
       mt = deviceInfo.media_types[j]
       s = lib.av_get_media_type_string(mt)

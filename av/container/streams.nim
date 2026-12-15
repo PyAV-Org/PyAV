@@ -123,7 +123,7 @@ proc get(self: StreamContainer, args: varargs[PyObject], kwargs: PyKwargs): PyLi
   ## :class:`.Stream` objects are passed through untouched.
   ##
   ## If nothing is selected, then all streams are returned.
-  let selection = PyList(self.`_ get_streams`(args))
+  var selection: PyList = PyList(self.`_ get_streams`(args))
   if kwargs:
     selection.extend(self.`_ get_streams`(kwargs))
   selection or self.streams[0..^1]
