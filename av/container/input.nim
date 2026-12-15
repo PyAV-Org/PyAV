@@ -219,7 +219,7 @@ proc duration_estimation_method(self: InputContainer): OrNone[PyStr] {.def, prop
   if `method` == lib.AVFMT_DURATION_FROM_STREAM: "stream"
   else: "bitrate"
 
-proc close(self: InputContainer) {.def.} =
+method close(self: InputContainer) {.cpdef.} =
   ## Close the input, releasing the underlying resources.
   ##
   ## :raises RuntimeError: If called while a blocking read is in progress

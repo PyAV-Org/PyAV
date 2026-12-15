@@ -344,7 +344,7 @@ proc `=enter`(self: Container): Container {.def.} =
 proc `=exit`(self: Container, exc_type, exc_val, exc_tb: PyObject) {.def.} =
   self.close()
 
-proc close(self: Container) {.def.} =
+method close(self: Container) {.cpdef.} =
   ## Close the container and release the underlying resources.
   ##
   ## Implemented by :class:`.InputContainer` and :class:`.OutputContainer`.

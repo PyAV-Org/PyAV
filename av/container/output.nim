@@ -606,7 +606,7 @@ proc default_subtitle_codec(self: OutputContainer): PyStr {.def, property.} =
   ## Returns the default subtitle codec this container recommends.
   lib.avcodec_get_name(self.format.optr.subtitle_codec)
 
-proc close(self: OutputContainer) {.def.} =
+method close(self: OutputContainer) {.cpdef.} =
   ## Write the trailer (if encoding was started) and close the output,
   ## releasing the underlying resources.
   ##
