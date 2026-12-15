@@ -29,7 +29,7 @@ proc `=cinit`(self: SubtitleSet, proxy_or_sentinel: PyObject = nil) =
   else:
     raise TypeError("SubtitleSet requires a SubtitleProxy or use SubtitleSet.create()")
 
-proc create(_: typedesc[SubtitleSet], text: PyBytes, start, `end`: PyInt, pts: PyInt = 0, subtitle_format: PyInt = 1): SubtitleSet {.def, staticmethod.} =
+proc create(_: typedesc[SubtitleSet], text: PyBytes, start, `end`: PyInt, pts: PyInt = 0, subtitle_format: PyInt = 1): SubtitleSet {.def.} =
   ## Create a SubtitleSet for encoding.
   ##
   ## :param text: The subtitle text in ASS dialogue format
