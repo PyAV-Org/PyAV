@@ -111,3 +111,16 @@ class VideoReformatter:
         dst_color_primaries: int | ColorPrimaries | None = None,
         threads: int | None = None,
     ) -> VideoFrame: ...
+    def reformat_to(
+        self,
+        frame: VideoFrame,
+        out: VideoFrame,
+        src_colorspace: str | int | None = None,
+        dst_colorspace: str | int | None = None,
+        interpolation: Interpolation | int | str | None = None,
+        src_color_range: int | str | None = None,
+        dst_color_range: int | str | None = None,
+        dst_color_trc: int | ColorTrc | None = None,
+        dst_color_primaries: int | ColorPrimaries | None = None,
+        threads: int | None = None,
+    ) -> None: ...

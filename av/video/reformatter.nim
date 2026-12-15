@@ -230,6 +230,26 @@ proc reformat(self: VideoReformatter, frame: VideoFrame, width, height, format, 
   ##     thread for frames under about half a megapixel, where starting threads
   ##     costs more than it saves, and automatic for larger ones.
   let c_dst_format = resolveFormat(format, frame.format.pix_fmt)
+  let cWidth: cint = (if width != nil: width else: frame.raw.width)
+  let cHeight: cint = (if height != nil: height else: frame.raw.height)
+  self.resolveAndReformat(frame, cWidth, cHeight, c_dst_format, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads)
+
+proc reformat_to(self: VideoReformatter, frame, `out`: VideoFrame, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: PyObject = nil) {.def.} =
+  ## Convert ``frame`` into ``out``, using its format, width and height.
+  ##
+  ## :param VideoFrame out: Frame to write into, e.g. from
+  ##     :meth:`.VideoFrame.from_numpy_buffer`. Each of its planes must be
+  ##     a multiple of 16 pixels wide.
+  ##
+  ## The other arguments are as in :meth:`reformat`.
+  if `out`.raw.hw_frames_ctx != nil or lib.av_frame_is_writable(`out`.raw) == 0:
+    raise ValueError("out must be writable and not a hardware frame")
+  # swscale may convert rows in 16-pixel blocks, which can overrun shorter rows
+  if `out`.raw.width mod 16 != 0 or `out`.format.chroma_width(`out`.raw.width) mod 16 != 0:
+    raise ValueError("out's planes must be a multiple of 16 pixels wide")
+  discard self.resolveAndReformat(frame, `out`.raw.width, `out`.raw.height, `out`.format.pix_fmt, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads, `out`)
+
+proc resolveAndReformat(self: VideoReformatter, frame: VideoFrame, cWidth, cHeight: cint, c_dst_format: lib.AVPixelFormat, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: PyObject, dst: OrNone[VideoFrame] = nil): VideoFrame =
   # -1 keeps the frame's colorspace as is. The frame holds an AVColorSpace,
   # which must not be read as a SWS_CS_* value (AVCOL_SPC_BT470BG is 5, the
   # same as SWS_CS_ITU601, so it would come back as SMPTE170M).
@@ -243,16 +263,14 @@ proc reformat(self: VideoReformatter, frame: VideoFrame, width, height, format, 
   # _reformat for why.
   let c_dst_color_trc = resolveEnumValue(dst_color_trc, ColorTrc, lib.AVCOL_TRC_UNSPECIFIED)
   let c_dst_color_primaries = resolveEnumValue(dst_color_primaries, ColorPrimaries, lib.AVCOL_PRI_UNSPECIFIED)
-  let cWidth: cint = (if width != nil: width else: frame.raw.width)
-  let cHeight: cint = (if height != nil: height else: frame.raw.height)
   var cThreads: cint = 0
   if threads != nil:
     cThreads = threads
   elif builtins.max(int64(frame.raw.width) * frame.raw.height, int64(cWidth) * cHeight) < 500_000:
     cThreads = 1
-  self.reformatFrame(frame, cWidth, cHeight, c_dst_format, c_src_colorspace, c_dst_colorspace, c_interpolation, c_src_color_range, c_dst_color_range, c_dst_color_trc, c_dst_color_primaries, cThreads)
+  self.reformatFrame(frame, cWidth, cHeight, c_dst_format, c_src_colorspace, c_dst_colorspace, c_interpolation, c_src_color_range, c_dst_color_range, c_dst_color_trc, c_dst_color_primaries, cThreads, dst)
 
-proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cint, dst_format: lib.AVPixelFormat, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: cint): VideoFrame =
+proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cint, dst_format: lib.AVPixelFormat, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: cint, dst: OrNone[VideoFrame] = nil): VideoFrame =
   var frame = frame
   var res: cint
   if frame.raw.hw_frames_ctx != nil:
@@ -264,7 +282,11 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
     frame_sw.copyInternalAttributes(frame, data_layout = false)
     frame_sw.initUserAttributes()
     frame = frame_sw
-  result = alloc_video_frame()
+  result = (if dst != nil: dst else: alloc_video_frame())
+  if dst != nil:
+    # a reused out must not keep the previous frame's side data and metadata
+    lib.av_frame_side_data_free(addr result.raw.side_data, addr result.raw.nb_side_data)
+    lib.av_dict_free(addr result.raw.metadata)
   result.copyInternalAttributes(frame, data_layout = false)
   result.raw.format = dst_format
   result.raw.width = width
@@ -310,7 +332,8 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
     setFrameColorspace(frame.raw, src_colorspace, src_color_range)
     setFrameColorspace(result.raw, dst_colorspace, dst_color_range)
     # Shortcut if sws_scale_frame would be a no-op
-    if sws_is_noop(result.raw, frame.raw) != 0:
+    let noop = sws_is_noop(result.raw, frame.raw) != 0
+    if noop and dst == nil:
       return frame
     if self.raw == nil:
       self.raw = sws_alloc_context()
@@ -323,9 +346,11 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
     # the alignment: swscale's SIMD output can write past the row width,
     # and with only 16-byte alignment that spills into the next row, which
     # races with another slice thread (#2431).
-    result.setup(dst_format, cuint(width), cuint(height), 0)
+    if dst == nil:
+      result.setup(dst_format, cuint(width), cuint(height), 0)
     releaseGil:
-      ret = sws_scale_frame(self.raw, result.raw, frame.raw)
+      # copy explicitly: swscale's copy can drop chroma rows
+      ret = (if noop: lib.av_frame_copy(result.raw, frame.raw) else: sws_scale_frame(self.raw, result.raw, frame.raw))
   finally:
     frame.raw.colorspace = frameSrcColorspace
     frame.raw.color_range = frameSrcColorRange
