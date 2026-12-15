@@ -201,7 +201,9 @@ proc frame_rates(self: Codec): OrNone[PyList] {.def, property.} =
   if `out` == nil:
     return
   let rates = cast[ptr lib.AVRational](`out`)
-  [for i in 0 ..< num: from_avrational(rates[i])]
+  result = PyList()
+  for i in 0 ..< num:
+    result.add from_avrational(rates[i])
 
 proc audio_rates(self: Codec): OrNone[PyList] {.def, property.} =
   ## A list of supported audio sample rates (``int``), or ``None``.
@@ -211,7 +213,9 @@ proc audio_rates(self: Codec): OrNone[PyList] {.def, property.} =
   if `out` == nil:
     return
   let rates = cast[ptr cint](`out`)
-  [for i in 0 ..< num: rates[i]]
+  result = PyList()
+  for i in 0 ..< num:
+    result.add rates[i]
 
 proc video_formats(self: Codec): OrNone[PyList] {.def, property.} =
   ## A list of supported :class:`.VideoFormat`, or ``None``.
@@ -221,7 +225,9 @@ proc video_formats(self: Codec): OrNone[PyList] {.def, property.} =
   if `out` == nil:
     return
   let fmts = cast[ptr lib.AVPixelFormat](`out`)
-  [for i in 0 ..< num: get_video_format(fmts[i], 0, 0)]
+  result = PyList()
+  for i in 0 ..< num:
+    result.add get_video_format(fmts[i], 0, 0)
 
 proc audio_formats(self: Codec): OrNone[PyList] {.def, property.} =
   ## A list of supported :class:`.AudioFormat`, or ``None``.
@@ -231,7 +237,9 @@ proc audio_formats(self: Codec): OrNone[PyList] {.def, property.} =
   if `out` == nil:
     return
   let fmts = cast[ptr lib.AVSampleFormat](`out`)
-  [for i in 0 ..< num: get_audio_format(fmts[i])]
+  result = PyList()
+  for i in 0 ..< num:
+    result.add get_audio_format(fmts[i])
 
 proc hardware_configs(self: Codec): PyTupleOf[HWConfig] {.def, property.} =
   ## A ``tuple`` of :class:`.HWConfig` listing the hardware acceleration

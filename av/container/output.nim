@@ -570,8 +570,16 @@ method start_encoding(self: OutputContainer) {.cpdef.} =
     if k notin options:
       used_options.add(k)
   # ... and warn if any weren't used.
-  warn_unused_options("No encoder or the muxer", {for k, v in self.options: (if k notin used_options: {k: v})})
-  warn_unused_options("The muxer", {for k, v in self.container_options: (if k in options: {k: v})})
+  let unused = PyDict()
+  for k, v in self.options:
+    if k notin used_options:
+      unused[k] = v
+  warn_unused_options("No encoder or the muxer", unused)
+  let unusedByMuxer = PyDict()
+  for k, v in self.container_options:
+    if k in options:
+      unusedByMuxer[k] = v
+  warn_unused_options("The muxer", unusedByMuxer)
   self.containerFlags.incl cfStarted
 
 proc supported_codecs(self: OutputContainer): PySetOf[PyStr] {.def, property.} =

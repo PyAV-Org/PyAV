@@ -27,7 +27,11 @@ proc warn_unused_options(user: PyStr, unused: PyDict) {.def.} =
   ## Warn that `user` (e.g. "The muxer") left the `unused` options.
   if unused:
     var message = &"{user} did not use these options: {unused}"
-    let hints = [for key in unused: (if (let hint = `_ option_hint`(key); hint != nil): hint)]
+    var hints = PyList()
+    for key in unused:
+      let hint = `_ option_hint`(key)
+      if hint != nil:
+        hints.add hint
     if hints:
       message &= ". " & ". ".join(hints)
     # Cython adds no frames of its own, so this points at the caller's line.

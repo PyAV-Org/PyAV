@@ -388,7 +388,11 @@ proc planes(self: VideoFrame): PyTuple {.def, property.} =
   while planeCount < maxPlaneCount and self.raw.extended_data[planeCount] != nil:
     planeCount += 1
   if planeCount == 1: (VideoPlane(self, 0),)
-  else: PyTuple([for i in 0 ..< planeCount: VideoPlane(self, i)])
+  else:
+    var planes = PyList()
+    for i in 0 ..< planeCount:
+      planes.add VideoPlane(self, i)
+    PyTuple(planes)
 
 proc width(self: VideoFrame): cint {.def, property.} =
   ## Width of the image, in pixels.
@@ -675,9 +679,16 @@ proc to_ndarray(self: VideoFrame, channel_last: PyObject = false, copy: PyObject
   let isTuple: bool = array of PyTuple  # pal8's (image, palette)
   var arrays = (if isTuple: array else: (array,))
   if copy:
-    arrays = [for a in arrays: (if views_frame(a, self): a.copy() else: a)]
-  elif not all([for a in arrays: views_frame(a, self)]):
-    raise ValueError(&"Cannot view this {self.format.name} frame as an array without converting it; pass copy=None or copy=True")
+    var copies = PyList()
+    for a in arrays:
+      copies.add(if views_frame(a, self): a.copy() else: a)
+    arrays = copies
+  else:
+    var views = PyList()
+    for a in arrays:
+      views.add views_frame(a, self)
+    if not all(views):
+      raise ValueError(&"Cannot view this {self.format.name} frame as an array without converting it; pass copy=None or copy=True")
 
   if isTuple: PyTuple(arrays) else: arrays[0]
 
@@ -1186,7 +1197,13 @@ proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: PyObject = "bla
     var values = PyTuple(color)
     if len(values) == 3:
       values += (255,)
-    if len(values) != 4 or not all((for v in values: 0 <= v <= 255)):
+    var valid = len(values) == 4
+    if valid:
+      var inRange = PyList()
+      for v in values:
+        inRange.add(0 <= v <= 255)
+      valid = all(inRange)
+    if not valid:
       raise ValueError(&"Expected an (r, g, b) or (r, g, b, a) tuple of 0-255, got {color!r}")
 
     for i in 0 ..< 4:

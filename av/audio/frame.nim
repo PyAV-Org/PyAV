@@ -100,7 +100,10 @@ proc planes(self: AudioFrame): PyTuple {.def, property.} =
   var planeCount: cint = 0
   while planeCount < nbPlanes and self.raw.extended_data[planeCount] != nil:
     planeCount += 1
-  PyTuple([for i in 0 ..< planeCount: AudioPlane(self, i)])
+  var planes = PyList()
+  for i in 0 ..< planeCount:
+    planes.add AudioPlane(self, i)
+  PyTuple(planes)
 
 proc samples(self: AudioFrame): cint {.def, property.} =
   ## Number of audio samples (per channel).
@@ -145,4 +148,7 @@ proc to_ndarray(self: AudioFrame, copy: PyObject = nil): PyObject {.def.} =
 
     np.frombuffer(planes[0], dtype = dtype, count = count).reshape(1, -1)
   else:
-    np.vstack([for x in planes: np.frombuffer(x, dtype = dtype, count = count)])
+    var arrays = PyList()
+    for x in planes:
+      arrays.add np.frombuffer(x, dtype = dtype, count = count)
+    np.vstack(arrays)

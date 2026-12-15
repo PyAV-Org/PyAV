@@ -58,25 +58,32 @@ proc `[]`(self: StreamContainer, index: PyObject): PyObject =
   else:
     self.get(index)
 
+proc ofType(self: StreamContainer, kind: PyStr): PyTuple =
+  var streams = PyList()
+  for s in self.streams:
+    if s.`type` == kind:
+      streams.add s
+  PyTuple(streams)
+
 proc video(self: StreamContainer): PyTuple {.def, property.} =
   ## A ``tuple`` of this container's video :class:`.Stream`.
-  PyTuple((for s in self.streams: (if s.`type` == "video": s)))
+  self.ofType("video")
 
 proc audio(self: StreamContainer): PyTuple {.def, property.} =
   ## A ``tuple`` of this container's audio :class:`.Stream`.
-  PyTuple((for s in self.streams: (if s.`type` == "audio": s)))
+  self.ofType("audio")
 
 proc subtitles(self: StreamContainer): PyTuple {.def, property.} =
   ## A ``tuple`` of this container's subtitle :class:`.Stream`.
-  PyTuple((for s in self.streams: (if s.`type` == "subtitle": s)))
+  self.ofType("subtitle")
 
 proc data(self: StreamContainer): PyTuple {.def, property.} =
   ## A ``tuple`` of this container's data :class:`.Stream`.
-  PyTuple((for s in self.streams: (if s.`type` == "data": s)))
+  self.ofType("data")
 
 proc attachments(self: StreamContainer): PyTuple {.def, property.} =
   ## A ``tuple`` of this container's attachment :class:`.Stream`.
-  PyTuple((for s in self.streams: (if s.`type` == "attachment": s)))
+  self.ofType("attachment")
 
 iterator `_ get_streams`(self: StreamContainer, x: PyObject): Iterator[Stream] {.def.} =
   if x == nil:

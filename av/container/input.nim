@@ -184,8 +184,10 @@ proc programs(self: InputContainer): PyTuple {.def, property.} =
   ##
   ## :type: tuple[Program, ...]
   self.assertOpen()
-  var i: cuint
-  PyTuple((for i in 0 ..< self.raw.nb_programs: wrap_program(self, cint(i))))
+  var programs = PyList()
+  for i in 0 ..< self.raw.nb_programs:
+    programs.add wrap_program(self, cint(i))
+  PyTuple(programs)
 
 proc probe_score(self: InputContainer): cint {.def, property.} =
   ## How confident FFmpeg was when it detected the input format, from 0 to 100.
@@ -460,7 +462,9 @@ proc streams(self: Program): PyTuple {.def, property.} =
   ##
   ## :type: tuple[Stream, ...]
   let raw = self.programPtr()
-  let by_index = {for stream in self.container.streams: {stream.index: stream}}
+  let by_index = PyDict()
+  for stream in self.container.streams:
+    by_index[stream.index] = stream
   var resultValue = []
   for i in 0 ..< raw.nb_stream_indexes:
     var stream = by_index.get(raw.stream_index[i])

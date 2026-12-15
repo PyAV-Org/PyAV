@@ -45,7 +45,9 @@ proc delta_qp(self: VideoEncParams): PyList {.def, property.} =
   ## Quantisation parameter offset from the base (per-frame) qp for a given
   ## plane (first index) and AC/DC coefficients (second index).
   let p = cast[ptr lib.AVVideoEncParams](self.raw.data)
-  [for i in 0 ..< 4: [for j in 0 ..< 2: p.delta_qp[i][j]]]
+  result = PyList()
+  for i in 0 ..< 4:
+    result.add [p.delta_qp[i][0], p.delta_qp[i][1]]
 
 proc block_params(self: VideoEncParams, idx: PyObject): VideoBlockParams {.def.} =
   ## Get the encoding parameters for a given block

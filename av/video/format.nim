@@ -53,7 +53,10 @@ proc name(self: VideoFormat): PyStr {.def, property.} =
 proc components(self: VideoFormat): PyTuple {.def, property.} =
   ## A ``tuple`` of :class:`VideoFormatComponent`, one for each color or
   ## alpha component of this pixel format.
-  PyTuple((for i in 0 ..< self.raw.nb_components: VideoFormatComponent(self, i)))
+  var comps = PyList()
+  for i in 0 ..< self.raw.nb_components:
+    comps.add VideoFormatComponent(self, i)
+  PyTuple(comps)
 
 proc bits_per_pixel(self: VideoFormat): cint {.def, property.} =
   ## Number of bits actually used to store a pixel, not counting padding.
