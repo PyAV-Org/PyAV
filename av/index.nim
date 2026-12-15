@@ -112,7 +112,10 @@ proc `[]`(self: IndexEntries, index: PyObject): PyObject =
     wrap_index_entry(entry)
   elif isinstance(index, slice):
     let (start, stop, step) = index.indices(len(self))
-    [for i in range(start, stop, step): self[i]]
+    var entries = PyList()
+    for i in range(start, stop, step):
+      entries.add self[i]
+    entries
   else:
     raise TypeError("Index must be an integer or a slice")
 

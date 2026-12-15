@@ -221,7 +221,10 @@ let ffmpegSpecs = (
   ("PYAV_CALLBACK", stashedErrorCode, PyAVCallbackError),
 )
 
-let ErrorType = `enum`.IntEnum("ErrorType", [for spec in ffmpegSpecs: (spec[0], spec[1])], module = `=name`)
+var errorTypeMembers = PyList()
+for spec in ffmpegSpecs:
+  errorTypeMembers.add((spec[0], spec[1]))
+let ErrorType = `enum`.IntEnum("ErrorType", errorTypeMembers, module = `=name`)
 ErrorType.`=doc` = "An enumeration of FFmpeg's error types."
 
 proc `_ error_type_tag`(self: PyObject): PyBytes {.def.} =

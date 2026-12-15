@@ -239,8 +239,14 @@ proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, contain
   else:
     url = PyStr(getattr(`file _`, "name", "<none>"))
     self.name = url
-  self.options = {for k, v in PyDict(options or ()): {k: value_to_str(v)}}
-  self.container_options = {for k, v in PyDict(container_options or ()): {k: value_to_str(v)}}
+  let strOptions = PyDict()
+  for k, v in PyDict(options or ()):
+    strOptions[k] = value_to_str(v)
+  self.options = strOptions
+  let strContainerOptions = PyDict()
+  for k, v in PyDict(container_options or ()):
+    strContainerOptions[k] = value_to_str(v)
+  self.container_options = strContainerOptions
   self.hwaccel = hwaccel
   self.open_timeout = open_timeout
   self.read_timeout = read_timeout
@@ -311,7 +317,11 @@ proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, contain
     self.containerFlags.incl cfInputWasOpened
     # `options` also go to the streams' decoders, so only these can be
     # known to be unused now.
-    warn_unused_options("The demuxer", {for k, v in self.container_options: (if k in c_options: {k: v})})
+    let unused = PyDict()
+    for k, v in self.container_options:
+      if k in c_options:
+        unused[k] = v
+    warn_unused_options("The demuxer", unused)
   if format_name == nil:
     self.format = build_container_format(self.raw.iformat, self.raw.oformat)
 
@@ -363,7 +373,10 @@ proc dumps_format(self: Container): PyStr {.def.} =
   self.assertOpen()
   with LogCapture() as logs:
     lib.av_dump_format(self.raw, 0, "", cint(self of OutputContainer))
-  "".join((for log in logs: log[2]))
+  var lines = PyList()
+  for log in logs:
+    lines.add log[2]
+  "".join(lines)
 
 proc set_timeout*(self: Container, timeout: PyObject) =
   # interrupt_callback_info holds its times in seconds.

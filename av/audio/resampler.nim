@@ -40,7 +40,11 @@ proc `=cinit`(self: AudioResampler, format, layout, rate, frame_size, options, t
     self.layout = AudioLayout(layout)
   self.rate = (if rate: PyInt(rate) else: 0)
   self.frame_size = (if frame_size: PyInt(frame_size) else: 0)
-  self.options = (if options: {for k, v in options.items(): {PyStr(k): PyStr(v)}} else: {:})
+  let strOptions = PyDict()
+  if options:
+    for k, v in options.items():
+      strOptions[PyStr(k)] = PyStr(v)
+  self.options = strOptions
   self.threads = (if threads: PyInt(threads) else: 0)
   self.graph = nil
 

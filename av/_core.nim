@@ -30,4 +30,6 @@ proc decode_version(v: cuint): PyTuple =
 # should never be parsed by code.
 let ffmpeg_version_info = lib.av_version_info()
 let library_meta = {"libavutil": PyDict(version = decode_version(lib.avutil_version()), configuration = lib.avutil_configuration(), license = lib.avutil_license()), "libavcodec": PyDict(version = decode_version(lib.avcodec_version()), configuration = lib.avcodec_configuration(), license = lib.avcodec_license()), "libavformat": PyDict(version = decode_version(lib.avformat_version()), configuration = lib.avformat_configuration(), license = lib.avformat_license()), "libavdevice": PyDict(version = decode_version(lib.avdevice_version()), configuration = lib.avdevice_configuration(), license = lib.avdevice_license()), "libavfilter": PyDict(version = decode_version(lib.avfilter_version()), configuration = lib.avfilter_configuration(), license = lib.avfilter_license()), "libswscale": PyDict(version = decode_version(swscale_version()), configuration = swscale_configuration(), license = swscale_license()), "libswresample": PyDict(version = decode_version(swresample_version()), configuration = swresample_configuration(), license = swresample_license())}
-let library_versions = {for name, meta in library_meta: {name: meta["version"]}}
+let library_versions = PyDict()
+for name, meta in library_meta:
+  library_versions[name] = meta["version"]

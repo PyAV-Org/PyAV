@@ -25,7 +25,10 @@ proc `=cinit`(self: SubtitleSet, proxy_or_sentinel: PyObject = nil) =
   elif proxy_or_sentinel of SubtitleProxy:
     # Creating from decoded subtitle
     self.proxy = proxy_or_sentinel
-    self.rects = PyTuple((for i in 0 ..< self.proxy.struct.num_rects: build_subtitle(self, cint(i))))
+    var rects = PyList()
+    for i in 0 ..< self.proxy.struct.num_rects:
+      rects.add build_subtitle(self, cint(i))
+    self.rects = PyTuple(rects)
   else:
     raise TypeError("SubtitleSet requires a SubtitleProxy or use SubtitleSet.create()")
 
@@ -172,7 +175,11 @@ type BitmapSubtitle* {.final.} = ref object of Subtitle
   planes* {.readonly.}: PyObject
 
 proc `=cinit`(self: BitmapSubtitle, subtitle: SubtitleSet, index: cint) =
-  self.planes = PyTuple((for i in 0 ..< 4: (if self.raw.linesize[i]: BitmapSubtitlePlane(self, i))))
+  var planes = PyList()
+  for i in 0 ..< 4:
+    if self.raw.linesize[i]:
+      planes.add BitmapSubtitlePlane(self, i)
+  self.planes = PyTuple(planes)
 
 proc `=repr`(self: BitmapSubtitle): PyStr =
   &"<{self.classModule}.{self.className} {self.width}x{self.height} at {self.x},{self.y}; at 0x{builtins.id(self):x}>"

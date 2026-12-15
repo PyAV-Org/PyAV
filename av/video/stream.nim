@@ -134,7 +134,9 @@ proc set_display_matrix(self: VideoStream, matrix: PyObject) {.def.} =
   if matrix == nil:
     self.hasDisplayMatrix = false
     return
-  let vals = [for v in matrix: PyInt(v)]
+  var vals = PyList()
+  for v in matrix:
+    vals.add PyInt(v)
   if len(vals) != 9:
     raise ValueError("display matrix must have exactly 9 elements")
 

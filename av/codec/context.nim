@@ -381,7 +381,11 @@ method open(self: CodecContext, strict: bool = true) {.cpdef.} =
   # Options an output container copied in from its own: it reports
   # those itself, across all their users.
   let shared = self.sharedOptions or ()
-  warn_unused_options(&"The {codec.name} {(if self.is_encoder: \"encoder\" else: \"decoder\")}", {for k, v in (self.options or {:}).items(): (if k in options and k notin shared: {k: v})})
+  let unused = PyDict()
+  for k, v in (self.options or {:}).items():
+    if k in options and k notin shared:
+      unused[k] = v
+  warn_unused_options(&"The {codec.name} {(if self.is_encoder: \"encoder\" else: \"decoder\")}", unused)
   self.options = PyDict(options)
 
 proc `=destroy`(self: CodecContext) =
