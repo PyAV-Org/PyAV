@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=78.0", "cython>=3.3.0,<4"]
+requires = ["setuptools>=78.0", "cython>=3.3.0,<4; python_version < \"3.15\""]
 
 [project]
 name = "av"
