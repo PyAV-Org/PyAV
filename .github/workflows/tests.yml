@@ -98,13 +98,16 @@ jobs:
           CIBW_ENVIRONMENT_MACOS: PKG_CONFIG_PATH=/tmp/vendor/lib/pkgconfig LDFLAGS=-headerpad_max_install_names
           CIBW_ENVIRONMENT_WINDOWS: INCLUDE=C:\\cibw\\vendor\\include LIB=C:\\cibw\\vendor\\lib PYAV_SKIP_TESTS=unicode_filename
           CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: delvewheel repair --add-path C:\cibw\vendor\bin -w {dest_dir} {wheel}
-          CIBW_BUILD: "cp312* cp314t*"
+          # cp312 builds the abi3 wheel for 3.12+ with the GIL. cp315t builds the
+          # abi3t wheel (PEP 803) for 3.15+, with or without the GIL.
+          CIBW_BUILD: "cp312* cp314t* cp315t*"
           CIBW_BUILD_FRONTEND: uv
           CIBW_TEST_COMMAND: mv {project}/av {project}/av.disabled && python -m pytest {package}/tests && mv {project}/av.disabled {project}/av
           # cibuildwheel passes this straight to `pip install`. Never build numpy
           # or Pillow from source for the tests, as `make test` does.
           CIBW_TEST_REQUIRES: pytest numpy pillow --only-binary numpy,pillow
-          CIBW_TEST_SKIP: "*-musllinux_riscv64"
+          # Neither PyPI nor RISE has cp315 riscv64 wheels of numpy or Pillow yet.
+          CIBW_TEST_SKIP: "*-musllinux_riscv64 cp315t-*_riscv64"
         run: |
           uv pip install cibuildwheel delvewheel
           cibuildwheel --output-dir dist
