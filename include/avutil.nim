@@ -375,7 +375,7 @@ proc av_pix_fmt_desc_next*(prev: ptr Const[AVPixFmtDescriptor]): ptr Const[AVPix
 proc av_get_pix_fmt*(name: ptr Const[cchar]): AVPixelFormat
 proc av_get_bits_per_pixel*(pixdesc: ptr Const[AVPixFmtDescriptor]): cint
 proc av_get_padded_bits_per_pixel*(pixdesc: ptr Const[AVPixFmtDescriptor]): cint
-proc av_read_image_line2*(dst: pointer, data: array[4, ptr Const[uint8]], linesize: array[4, Const[cint]], desc: ptr Const[AVPixFmtDescriptor], x, y, c, w, read_pal_component, dst_element_size: cint)
+proc av_read_image_line2*(dst: pointer, data: ptr ptr Const[uint8], linesize: ptr Const[cint], desc: ptr Const[AVPixFmtDescriptor], x, y, c, w, read_pal_component, dst_element_size: cint)
 
 {.pop.}
 {.push header: "libavutil/rational.h", importc, nogil.}
