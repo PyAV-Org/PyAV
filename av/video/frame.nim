@@ -1223,7 +1223,7 @@ proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: PyObject = "bla
   fillColor(`block`, color32)
   `block` = `block`.reformat(format = format)
   for i in 0 ..< desc.nb_components:
-    lib.av_read_image_line2(addr color32[i], `block`.raw.data, `block`.raw.linesize, desc, 0, 0, cint(i), 1, 0, 4)
+    lib.av_read_image_line2(addr color32[i], cast[ptr ptr Const[uint8]](addr `block`.raw.data[0]), cast[ptr Const[cint]](addr `block`.raw.linesize[0]), desc, 0, 0, cint(i), 1, 0, 4)
   fillColor(result, color32)
   result.raw.colorspace = `block`.raw.colorspace
   result.raw.color_range = `block`.raw.color_range
