@@ -730,12 +730,12 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
       let h = csize_t(frame.raw.height)
       let w = csize_t(frame.raw.width)
       array = np.empty((if channelFirst: (numPlanes, h, w) else: (h, w, numPlanes)), dtype = dtype)
-      var plane_indices: PyObject
+      var plane_indices: PyTuple
       if format_name.startswith("gbr"):
         plane_indices = (2, 0, 1, *range(3, numPlanes))
       else:
-        plane_indices = range(numPlanes)
-      for i, p_idx in enumerate(plane_indices):
+        plane_indices = PyTuple(range(numPlanes))
+      for i, p_idx in plane_indices:
         let plane_array = useful_array(planes[p_idx], itemsize, dtype)
         if channelFirst:
           array[i] = plane_array
@@ -811,7 +811,7 @@ proc from_numpy_buffer(_: typedesc[VideoFrame], array: PyObject, format: PyObjec
   var height = array.shape[0]
   if not width:
     width = array.shape[1]
-  var linesizes: PyObject
+  var linesizes: PyTuple
   if format in {"rgb24", "bgr24"}:
     check_ndarray(array, "uint8", 3)
     check_ndarray_shape(array, array.shape[2] == 3)
@@ -950,7 +950,7 @@ proc from_numpy_buffer(_: typedesc[VideoFrame], array: PyObject, format: PyObjec
   result = VideoFrame(cinitBypassSentinel)
   result.`_ image_fill_pointers_numpy`(array, width, height, linesizes, format)
 
-proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height, linesizes, format: PyObject) {.def.} =
+proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height: PyObject, linesizes: PyTuple, format: PyObject) {.def.} =
   # If you want to use the numpy notation, then you need to include the following lines at the top of the file:
   #      cimport numpy as cnp
   #      cnp.import_array()
@@ -971,7 +971,7 @@ proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height, line
   # reads past the end of the buffer.
   var minLinesizes: array[4, cint]
   err_check(lib.av_image_fill_linesizes(minLinesizes, cFormat, width))
-  for i, linesize in enumerate(linesizes):
+  for i, linesize in linesizes:
     if minLinesizes[i] > linesize:
       raise ValueError(&"width {width} needs {minLinesizes[i]} bytes per row in plane {i}, but the array's rows are {linesize} bytes")
 
@@ -980,7 +980,7 @@ proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height, line
   self.raw.format = cFormat
   self.raw.width = width
   self.raw.height = height
-  for i, linesize in enumerate(linesizes):
+  for i, linesize in linesizes:
     self.raw.linesize[i] = linesize
   let required = err_check(lib.av_image_fill_pointers(self.raw.data, cast[lib.AVPixelFormat](self.raw.format), self.raw.height, cPtr, self.raw.linesize))
   let py_buf = cast[PyObject](buffer)
