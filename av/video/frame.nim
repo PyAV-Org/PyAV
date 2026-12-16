@@ -1161,7 +1161,7 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
   result = VideoFrame(array.shape[1], array.shape[0], format)
   copy_array_to_plane(array, VideoPlane(result, 0), (if array.ndim == 2: 1 else: array.shape[2]))
 
-proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyInt, format: PyObject = "rgba", flip_horizontal, flip_vertical: PyObject = false): VideoFrame {.def.} =
+proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyInt, format: PyObject = "rgba", flip_horizontal, flip_vertical: bool = false): VideoFrame {.def.} =
   ## Create a frame from raw, tightly-packed pixel bytes.
   ##
   ## :param bytes img_bytes: The raw pixel data, with no stride padding.
@@ -1173,7 +1173,7 @@ proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyIn
   if format == "rgba":
     copy_bytes_to_plane(img_bytes, VideoPlane(result, 0), 4, flip_horizontal, flip_vertical)
   elif format in {"bayer_bggr8", "bayer_rggb8", "bayer_gbrg8", "bayer_grbg8", "bayer_bggr16le", "bayer_rggb16le", "bayer_gbrg16le", "bayer_grbg16le", "bayer_bggr16be", "bayer_rggb16be", "bayer_gbrg16be", "bayer_grbg16be"}:
-    copy_bytes_to_plane(img_bytes, VideoPlane(result, 0), (if format.endswith("8"): 1 else: 2), flip_horizontal, flip_vertical)
+    copy_bytes_to_plane(img_bytes, VideoPlane(result, 0), csize_t(if format.endswith("8"): 1 else: 2), flip_horizontal, flip_vertical)
   else:
     raise NotImplementedError(&"Format '{format}' is not supported.")
 
@@ -1201,7 +1201,7 @@ proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: PyObject = "bla
     if valid:
       var inRange = PyList()
       for v in values:
-        inRange.add(0 <= v <= 255)
+        inRange.add(0 <= v and v <= 255)
       valid = all(inRange)
     if not valid:
       raise ValueError(&"Expected an (r, g, b) or (r, g, b, a) tuple of 0-255, got {color!r}")
@@ -1223,7 +1223,7 @@ proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: PyObject = "bla
   fillColor(`block`, color32)
   `block` = `block`.reformat(format = format)
   for i in 0 ..< desc.nb_components:
-    lib.av_read_image_line2(addr color32[i], cast[ptr ptr Const[uint8]](`block`.raw.data), `block`.raw.linesize, desc, 0, 0, i, 1, 0, 4)
+    lib.av_read_image_line2(addr color32[i], `block`.raw.data, `block`.raw.linesize, desc, 0, 0, cint(i), 1, 0, 4)
   fillColor(result, color32)
   result.raw.colorspace = `block`.raw.colorspace
   result.raw.color_range = `block`.raw.color_range
@@ -1417,7 +1417,7 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
       m1.deleter(m1)
     raise
 
-proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes, sw_fmt, format, width, height, stream, device_id: PyObject): VideoFrame {.def.} =
+proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: lib.AVPixelFormat, format, width, height, stream, device_id: PyObject): VideoFrame {.def.} =
   var width = width
   var height = height
   # CPU-only import for planar formats whose planes each hold a single
@@ -1428,7 +1428,7 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes, sw_fmt, format, wid
   if desc == nil:
     raise NotImplementedError(&"unknown pixel format {format!r}")
 
-  if desc.flags and (lib.AV_PIX_FMT_FLAG_BITSTREAM or lib.AV_PIX_FMT_FLAG_PAL or lib.AV_PIX_FMT_FLAG_BAYER):
+  if (desc.flags and (lib.AV_PIX_FMT_FLAG_BITSTREAM or lib.AV_PIX_FMT_FLAG_PAL or lib.AV_PIX_FMT_FLAG_BAYER)) != 0:
     raise NotImplementedError(&"from_dlpack does not support bitstream, palette, or Bayer formats ({format!r})")
 
   var nbPlanes: cint = 0
@@ -1453,15 +1453,15 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes, sw_fmt, format, wid
   if itemsize != 1 and itemsize != 2:
     raise NotImplementedError("only 8- and 16-bit components are supported for DLPack import")
 
-  if itemsize == 2 and (desc.flags and lib.AV_PIX_FMT_FLAG_BE):
+  if itemsize == 2 and (desc.flags and lib.AV_PIX_FMT_FLAG_BE) != 0:
     raise NotImplementedError("big-endian formats are not supported for DLPack import")
 
   let expectedBits = itemsize * 8
   if device_id != nil and device_id != 0:
     raise ValueError("device_id must be 0 for CPU tensors")
 
-  let log2W: cint = desc.log2_chroma_w
-  let log2H: cint = desc.log2_chroma_h
+  let log2W: cint = cint(desc.log2_chroma_w)
+  let log2H: cint = cint(desc.log2_chroma_h)
   var frame: VideoFrame = nil
   var m: ptr DLManagedTensor = nil
   try:
@@ -1498,7 +1498,7 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes, sw_fmt, format, wid
         frame.raw.width = width
         frame.raw.height = height
       let comp_idx = comp_of_plane[p]
-      let is_chroma = (comp_idx == 1 or comp_idx == 2) and pyOr(log2W, log2H)
+      let is_chroma = (comp_idx == 1 or comp_idx == 2) and (log2W != 0 or log2H != 0)
       let exp_w = (if is_chroma: -(-width shr log2W) else: width)
       let exp_h = (if is_chroma: -(-height shr log2H) else: height)
       if pw != exp_w or ph != exp_h:

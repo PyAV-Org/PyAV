@@ -73,11 +73,11 @@ proc create(_: typedesc[SubtitleSet], text: PyBytes, start, `end`: PyInt, pts: P
   rect.text = nil
   rect.flags = 0
   let textLen = len(text)
-  rect.ass = cast[ptr cchar](lib.av_malloc(textLen + 1))
+  rect.ass = cast[ptr cchar](lib.av_malloc(csize_t(textLen + 1)))
   if rect.ass == nil:
     raise MemoryError("Failed to allocate subtitle text")
 
-  memcpy(rect.ass, cast[ptr cchar](text), textLen)
+  memcpy(rect.ass, cast[ptr cchar](text), csize_t(textLen))
   rect.ass[textLen] = 0
   result.rects = (AssSubtitle(result, 0),)
 
