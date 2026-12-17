@@ -10,7 +10,7 @@ from av/dictionary import Dictionary
 from av/error import err_check
 from av/sidedata/sidedata import get_display_rotation
 from av/utils import check_ndarray
-from av/video/plane import DLManagedTensor, VideoPlane, kCPU, kCuda
+from av/video/plane import DLManagedTensor, VideoPlane, kCPU, kCuda, kUInt
 from cpython/exc import PyErr_Clear
 from cpython/pycapsule import PyCapsule_GetPointer, PyCapsule_IsValid, PyCapsule_SetName
 from cpython/`ref` import Py_DECREF, Py_INCREF
@@ -1292,10 +1292,10 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
     if dev_type0 == kCPU and (dev0 != 0 or dev1 != 0):
       raise ValueError("CPU DLPack tensors must have device_id == 0")
 
-    if m0.dl_tensor.dtype.code != 1 or m0.dl_tensor.dtype.bits != expected_bits or m0.dl_tensor.dtype.lanes != 1:
+    if m0.dl_tensor.dtype.code != kUInt or m0.dl_tensor.dtype.bits != expected_bits or m0.dl_tensor.dtype.lanes != 1:
       raise TypeError("unexpected dtype for plane 0")
 
-    if m1.dl_tensor.dtype.code != 1 or m1.dl_tensor.dtype.bits != expected_bits or m1.dl_tensor.dtype.lanes != 1:
+    if m1.dl_tensor.dtype.code != kUInt or m1.dl_tensor.dtype.bits != expected_bits or m1.dl_tensor.dtype.lanes != 1:
       raise TypeError("unexpected dtype for plane 1")
 
     if m0.dl_tensor.ndim != 2:
@@ -1475,7 +1475,7 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: l
       if m.dl_tensor.device_id != 0:
         raise ValueError("CPU DLPack tensors must have device_id == 0")
 
-      if m.dl_tensor.dtype.code != 1 or m.dl_tensor.dtype.bits != expectedBits or m.dl_tensor.dtype.lanes != 1:
+      if m.dl_tensor.dtype.code != kUInt or m.dl_tensor.dtype.bits != expectedBits or m.dl_tensor.dtype.lanes != 1:
         raise TypeError(&"unexpected dtype for plane {p}")
 
       if m.dl_tensor.ndim != 2:

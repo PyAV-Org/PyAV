@@ -12,13 +12,17 @@ export Plane, VideoFormatComponent
 type DeviceType* = enum
   kCPU = 1
   kCuda = 2
+type DataTypeCode* {.size: sizeof(uint8).} = enum
+  kInt = 0
+  kUInt = 1
+  kFloat = 2
 type DLDataType* = object
-  code*: uint8
+  code*: DataTypeCode
   bits*: uint8
   lanes*: uint16
 type DLTensor* = object
   data*: pointer
-  device_type*: cint
+  device_type*: DeviceType
   device_id*: cint
   ndim*: cint
   dtype*: DLDataType
@@ -146,7 +150,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
     raise TypeError("DLPack export requires a refcounted AVFrame (frame.buf[0] is NULL)")
 
   var swFmt: lib.AVPixelFormat
-  var deviceType: cint
+  var deviceType: DeviceType
   var deviceId: cint
   if self.frame.raw.hw_frames_ctx != nil:
     if cast[lib.AVPixelFormat](self.frame.raw.format) != get_pix_fmt(b"cuda"):
@@ -323,7 +327,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
   managed.dl_tensor.device_type = deviceType
   managed.dl_tensor.device_id = deviceId
   managed.dl_tensor.ndim = ndim
-  managed.dl_tensor.dtype = DLDataType(code = 1, bits = uint8(bits), lanes = 1)
+  managed.dl_tensor.dtype = DLDataType(code = kUInt, bits = uint8(bits), lanes = 1)
   managed.dl_tensor.shape = shape
   managed.dl_tensor.strides = strides
   managed.dl_tensor.byte_offset = 0
