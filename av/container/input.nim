@@ -310,8 +310,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
         yield packet
   finally:
     self.set_timeout(nil)
-    if readPacket != nil:
-      lib.av_packet_free(addr readPacket)
+    lib.av_packet_free(addr readPacket)
 
 iterator decode(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs): PyObject {.def.} =
   ## decode(streams=None, video=None, audio=None, subtitles=None, data=None)

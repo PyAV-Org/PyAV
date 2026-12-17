@@ -139,8 +139,7 @@ proc device_type(self: HWDevice): HWDeviceType {.def, property.} =
   HWDeviceType(self.itsDeviceType)
 
 proc `=destroy`(self: HWDevice) =
-  if self.raw != nil:
-    lib.av_buffer_unref(addr self.raw)
+  lib.av_buffer_unref(addr self.raw)
 
 type HWAccel* {.final.} = ref object of RootObj
   ## HWAccel(device_type, device=None, allow_software_fallback=True, options=None, flags=None, is_hw_owned=False)
@@ -240,5 +239,4 @@ proc create(self: HWAccel, codec: Codec, for_encoding: PyBool = false): HWAccel 
   result.`_ initialize_hw_context`(codec, for_encoding = for_encoding)
 
 proc `=destroy`(self: HWAccel) =
-  if self.raw != nil:
-    lib.av_buffer_unref(addr self.raw)
+  lib.av_buffer_unref(addr self.raw)

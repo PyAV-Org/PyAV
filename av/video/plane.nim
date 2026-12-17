@@ -347,8 +347,7 @@ proc dlpackManagedTensorDeleter(managed: ptr DLManagedTensor) {.cdecl, nogil, ra
     let frame_ref = cast[ptr lib.AVFrame](ctx[0])
     let shape = cast[ptr int64](ctx[1])
     let strides = cast[ptr int64](ctx[2])
-    if frame_ref != nil:
-      lib.av_frame_free(addr frame_ref)
+    lib.av_frame_free(addr frame_ref)
     if shape != nil:
       free(shape)
     if strides != nil:
