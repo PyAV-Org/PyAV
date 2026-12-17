@@ -55,8 +55,7 @@ proc `=cinit`(self: BitStreamFilterContext, filter_description: PyObject, in_str
       discard lib.avcodec_parameters_to_context(out_stream.cctx.raw, out_stream.raw.codecpar)
 
 proc `=destroy`(self: BitStreamFilterContext) =
-  if self.raw != nil:
-    lib.av_bsf_free(addr self.raw)
+  lib.av_bsf_free(addr self.raw)
 
 method filter(self: BitStreamFilterContext, packet: OrNone[Packet] = nil): PyListOf[Packet] {.cpdef.} =
   ## Processes a packet based on the filter_description set during initialization.

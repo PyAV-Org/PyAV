@@ -19,8 +19,7 @@ proc `=repr`(self: AudioFifo): PyStr =
     result = &"<av.{self.className} uninitialized, use fifo.write(frame), at 0x{builtins.id(self):x}>"
 
 proc `=destroy`(self: AudioFifo) =
-  if self.raw != nil:
-    lib.av_audio_fifo_free(self.raw)
+  lib.av_audio_fifo_free(self.raw)
 
 method write(self: AudioFifo, frame: OrNone[AudioFrame]) {.cpdef.} =
   ## write(frame)

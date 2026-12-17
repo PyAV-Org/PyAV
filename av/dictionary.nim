@@ -64,8 +64,7 @@ proc `=cinit`(self: Dictionary, args: varargs[PyObject], kwargs: PyKwargs) =
     self.update(kwargs)
 
 proc `=destroy`(self: Dictionary) =
-  if self.raw != nil:
-    lib.av_dict_free(addr self.raw)
+  lib.av_dict_free(addr self.raw)
 
 proc `[]`(self: Dictionary, key: PyStr): PyStr =
   let element: ptr lib.AVDictionaryEntry = lib.av_dict_get(self.raw, key, nil, 0)

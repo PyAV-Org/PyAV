@@ -459,8 +459,7 @@ proc add_data_stream(self: OutputContainer, codec_name: PyObject = nil, options:
   # Create new stream in the AVFormatContext
   var stream: ptr lib.AVStream = lib.avformat_new_stream(self.raw, codec)
   if stream == nil:
-    if ctx != nil:
-      lib.avcodec_free_context(addr ctx)
+    lib.avcodec_free_context(addr ctx)
     raise MemoryError("Could not allocate stream")
 
   if codec != nil:
