@@ -82,7 +82,7 @@ method resample(self: AudioResampler, frame: OrNone[AudioFrame]): PyListOf[Audio
     let timeBase = frame.time_base
     if timeBase.num != 0 and timeBase.den != 0:
       extra_args["time_base"] = &"{timeBase}"
-    let abuffer = self.graph.add("abuffer", sample_rate = &"{frame.sample_rate}", sample_fmt = AudioFormat(frame.format).name, channel_layout = frame.layout.name, **extra_args)
+    let abuffer = self.graph.add("abuffer", sample_rate = &"{frame.sample_rate}", sample_fmt = frame.format.name, channel_layout = frame.layout.name, **extra_args)
     let aformat = self.graph.add("aformat", sample_rates = &"{self.rate}", sample_fmts = self.format.name, channel_layouts = self.layout.name)
     let abuffersink = self.graph.add("abuffersink")
     # When libswresample options are given, do the conversion with an
