@@ -215,7 +215,7 @@ proc framerate(self: VideoCodecContext): AVRational {.def, property.} =
 
 proc `framerate=`(self: VideoCodecContext, value: PyObject) {.def.} =
   self.assertNotOpen("framerate")
-  to_avrational(value, addr self.raw.framerate)
+  to_avrational(value, self.raw.framerate)
 
 proc rate(self: VideoCodecContext): PyObject {.def, property.} =
   ## Another name for :attr:`framerate`.
@@ -245,7 +245,7 @@ proc sample_aspect_ratio(self: VideoCodecContext): AVRational {.def, property.} 
   from_avrational(self.raw.sample_aspect_ratio)
 
 proc `sample_aspect_ratio=`(self: VideoCodecContext, value: PyObject) {.def.} =
-  to_avrational(value, addr self.raw.sample_aspect_ratio)
+  to_avrational(value, self.raw.sample_aspect_ratio)
 
 proc display_aspect_ratio(self: VideoCodecContext): AVRational {.def, property.} =
   ## The display aspect ratio (DAR), computed from :attr:`width`,

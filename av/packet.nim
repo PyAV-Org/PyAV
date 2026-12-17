@@ -260,7 +260,7 @@ proc rescale_ts(self: Packet, time_base: PyObject) {.def.} =
     raise TypeError("time_base must be an AVRational")
 
   var dst: lib.AVRational
-  to_avrational(time_base, addr dst)
+  to_avrational(time_base, dst)
   self.rebaseTime(dst)
 
 proc decode(self: Packet): PyList {.def.} =
@@ -286,7 +286,7 @@ proc time_base(self: Packet): AVRational {.def, property.} =
   from_avrational(self.raw.time_base)
 
 proc `time_base=`(self: Packet, value: PyObject) {.def.} =
-  to_avrational(value, addr self.raw.time_base)
+  to_avrational(value, self.raw.time_base)
 
 proc pts(self: Packet): OrNone[PyInt] {.def, property.} =
   ## The presentation timestamp in :attr:`time_base` units for this packet.

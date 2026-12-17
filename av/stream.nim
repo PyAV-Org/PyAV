@@ -150,7 +150,7 @@ proc `=setattr`(self: Stream, name, value: PyObject) {.def.} =
     self.raw.`discard` = lib.AVDiscard(cint(Discard(value)))
     return
   if name == "time_base":
-    to_avrational(value, addr self.raw.time_base)
+    to_avrational(value, self.raw.time_base)
     return
   if name in ("format", "layout", "thread_count", "thread_type"):
     let prop = getattr(builtins.type(self), name, nil)
