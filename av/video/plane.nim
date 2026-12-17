@@ -137,7 +137,7 @@ proc `=dlpack_device`(self: VideoPlane): PyTuple {.def.} =
     if cast[lib.AVPixelFormat](self.frame.raw.format) != get_pix_fmt(b"cuda"):
       raise NotImplementedError("DLPack export is only implemented for CUDA hw frames")
 
-    (kCuda, self.frame.itsDeviceId)
+    (kCuda, cast[VideoFrame](self.frame).itsDeviceId)
   else:
     (kCPU, 0)
 
@@ -158,7 +158,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
     let framesCtx = cast[ptr lib.AVHWFramesContext](self.frame.raw.hw_frames_ctx.data)
     swFmt = framesCtx.sw_format
     deviceType = kCuda
-    deviceId = self.frame.itsDeviceId
+    deviceId = cast[VideoFrame](self.frame).itsDeviceId
   else:
     swFmt = cast[lib.AVPixelFormat](self.frame.raw.format)
     deviceType = kCPU
