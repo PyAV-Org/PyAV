@@ -708,11 +708,9 @@ proc to_ndarray(self: VideoFrame, channel_last: PyObject = false, copy: PyObject
       copies.add(if views_frame(a, self): a.copy() else: a)
     arrays = copies
   else:
-    var views = PyList()
     for a in arrays:
-      views.add views_frame(a, self)
-    if not all(views):
-      raise ValueError(&"Cannot view this {self.format.name} frame as an array without converting it; pass copy=None or copy=True")
+      if not views_frame(a, self):
+        raise ValueError(&"Cannot view this {self.format.name} frame as an array without converting it; pass copy=None or copy=True")
 
   if isTuple: PyTuple(arrays) else: arrays[0]
 
@@ -1060,12 +1058,12 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
     return
   # other cases
   if format == "pal8":
-    (array, palette) = array
-    check_ndarray(array, "uint8", 2)
+    let (image, palette) = array
+    check_ndarray(image, "uint8", 2)
     check_ndarray(palette, "uint8", 2)
     check_ndarray_shape(palette, palette.shape == (256, 4))
-    result = VideoFrame(array.shape[1], array.shape[0], format)
-    copy_array_to_plane(array, VideoPlane(result, 0), 1)
+    result = VideoFrame(image.shape[1], image.shape[0], format)
+    copy_array_to_plane(image, VideoPlane(result, 0), 1)
     VideoPlane(result, 1).update(palette.view(">i4").astype("i4").tobytes())
     return
   elif format in {"yuv420p", "yuvj420p"}:
@@ -1201,10 +1199,10 @@ proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: PyObject = "bla
       values += (255,)
     var valid = len(values) == 4
     if valid:
-      var inRange = PyList()
       for v in values:
-        inRange.add(0 <= v and v <= 255)
-      valid = all(inRange)
+        if not (0 <= v and v <= 255):
+          valid = false
+          break
     if not valid:
       raise ValueError(&"Expected an (r, g, b) or (r, g, b, a) tuple of 0-255, got {color!r}")
 

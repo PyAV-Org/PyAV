@@ -8,7 +8,6 @@ from av/container/streams import StreamContainer, add_stream
 from av/dictionary import Dictionary
 from av/packet import Packet
 from av/utils import avdict_to_dict
-from libc/stdlib import free, malloc
 from py/av/stream import Discard
 export Container, Stream
 
@@ -71,28 +70,23 @@ proc `=cinit`(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs) =
   # Hand `options` to every stream that is already known. Only allocate
   # c_options when they are: some formats (e.g. MPEG) do not expose their
   # streams until avformat_find_stream_info has run.
-  var cOptions: ptr ptr lib.AVDictionary = nil
+  var cOptions: seq[ptr lib.AVDictionary]
   var base_dict: Dictionary
   let nbStreamsBefore = self.raw.nb_streams
   if self.options and nbStreamsBefore > 0:
     base_dict = Dictionary(self.options)
-    cOptions = cast[ptr ptr lib.AVDictionary](malloc(nbStreamsBefore * sizeof(pointer)))
-    if cOptions == nil:
-      raise MemoryError()
-
+    cOptions = newSeq[ptr lib.AVDictionary](nbStreamsBefore)
     for i in 0 ..< nbStreamsBefore:
-      cOptions[i] = nil
       discard lib.av_dict_copy(addr cOptions[i], base_dict.raw, 0)
+  let cOptionsPtr = (if cOptions.len > 0: addr cOptions[0] else: nil)
   self.set_timeout(self.open_timeout)
   self.start_timeout()
   releaseGil:
-    ret = lib.avformat_find_stream_info(self.raw, cOptions)
+    ret = lib.avformat_find_stream_info(self.raw, cOptionsPtr)
 
   self.set_timeout(nil)
-  if cOptions != nil:
-    for i in 0 ..< nbStreamsBefore:
-      lib.av_dict_free(addr cOptions[i])
-    free(cOptions)
+  for i in 0 ..< cOptions.len:
+    lib.av_dict_free(addr cOptions[i])
   self.checkError(ret)
   var at_least_one_accelerated_context = false
   self.streams = StreamContainer()
@@ -252,24 +246,19 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
   let nbStreams = self.raw.nb_streams
   if nbStreams == 0:
     return
-  let includeStream = cast[ptr uint8](malloc(nbStreams * sizeof(uint8)))
-  if includeStream == nil:
-    raise MemoryError()
-
+  var includeStream = newSeq[bool](nbStreams)
   var i: cuint
   var packet: Packet
   var readPacket: ptr lib.AVPacket
   var ret: cint
   self.set_timeout(self.read_timeout)
   try:
-    for i in 0 ..< nbStreams:
-      includeStream[i] = 0
     for stream in streams:
       i = cuint(stream.index)
       if i >= nbStreams:
         raise ValueError(&"stream index {i} out of range")
 
-      includeStream[i] = 1
+      includeStream[i] = true
     # Pre-allocate a AVPacket that is reused as the read buffer.
     releaseGil:
       readPacket = lib.av_packet_alloc()
@@ -300,7 +289,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
       # may also appear in av_read_frame(). They are past the end of
       # include_stream, and nothing selected them anyway.
       # http://ffmpeg.org/doxygen/trunk/structAVFormatContext.html
-      if cuint(readPacket.stream_index) < nbStreams and includeStream[readPacket.stream_index] != 0:
+      if cuint(readPacket.stream_index) < nbStreams and includeStream[readPacket.stream_index]:
         if readPacket.stream_index < len(self.streams.streams):
           # Move the encoded data out of the read buffer into a
           # fresh Packet for the caller.
@@ -321,7 +310,6 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
         yield packet
   finally:
     self.set_timeout(nil)
-    free(includeStream)
     if readPacket != nil:
       lib.av_packet_free(addr readPacket)
 
