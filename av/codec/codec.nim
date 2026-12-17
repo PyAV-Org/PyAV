@@ -376,7 +376,7 @@ proc dump_codecs() {.def.} =
     " ------"
   for name, (long_name, media_type, props, can_decode, can_encode) in sorted(get_codec_summaries().items()):
     echo(
-      &" {\".D\"[can_decode]}{\".E\"[can_encode]}{typeChar(media_type)}{\".I\"[PyBool(props and lib.AV_CODEC_PROP_INTRA_ONLY)]}{\".L\"[PyBool(props and lib.AV_CODEC_PROP_LOSSY)]}{\".S\"[PyBool(props and lib.AV_CODEC_PROP_LOSSLESS)]} {name:<18} {long_name}"
+      &" {\".D\"[can_decode]}{\".E\"[can_encode]}{typeChar(media_type)}{\".I\"[PyBool(cint(props) and cint(lib.AV_CODEC_PROP_INTRA_ONLY))]}{\".L\"[PyBool(cint(props) and cint(lib.AV_CODEC_PROP_LOSSY))]}{\".S\"[PyBool(cint(props) and cint(lib.AV_CODEC_PROP_LOSSLESS))]} {name:<18} {long_name}"
     )
 
 proc dump_hwconfigs() {.def.} =
