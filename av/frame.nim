@@ -115,7 +115,7 @@ proc time_base(self: Frame): AVRational {.def, property.} =
   else: from_avrational(self.itsTimeBase)
 
 proc `time_base=`(self: Frame, value: PyObject) {.def.} =
-  to_avrational(value, addr self.itsTimeBase)
+  to_avrational(value, self.itsTimeBase)
 
 proc is_corrupt(self: Frame): bool {.def, property.} =
   ## Is this frame corrupt?

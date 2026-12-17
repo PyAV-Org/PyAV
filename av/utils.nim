@@ -18,7 +18,7 @@ proc dict_to_avdict*(dst: ptr ptr lib.AVDictionary, src: PyDict) =
   for key, value in src:
     err_check(lib.av_dict_set(dst, key.encode("utf-8", "surrogateescape"), value.encode("utf-8", "surrogateescape"), 0))
 
-proc to_avrational*(frac: PyObject, input: ptr lib.AVRational) =
+proc to_avrational*(frac: PyObject, input: var lib.AVRational) =
   input.num = frac.numerator
   input.den = frac.denominator
 

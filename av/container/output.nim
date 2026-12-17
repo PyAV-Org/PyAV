@@ -166,13 +166,13 @@ proc add_stream(self: OutputContainer, codec_name: PyObject, rate: PyObject = ni
   var cFramerate: lib.AVRational
   let hasTimeBase = "time_base" in kwargs
   if hasTimeBase:
-    to_avrational(kwargs.pop("time_base"), addr cTimeBase)
+    to_avrational(kwargs.pop("time_base"), cTimeBase)
   var cWidth: cint = 0
   var cHeight: cint = 0
   var cBitRate: int64 = 0
   var cBitRateTolerance: cint = 0
   if codec.`type` == lib.AVMEDIA_TYPE_VIDEO:
-    to_avrational(pyOr(rate, 24), addr cFramerate)
+    to_avrational(pyOr(rate, 24), cFramerate)
     cWidth = kwargs.pop("width", 640)
     cHeight = kwargs.pop("height", 480)
     cBitRate = kwargs.pop("bit_rate", 0)
@@ -279,7 +279,7 @@ proc add_mux_stream(self: OutputContainer, codec_name: PyStr, rate: PyObject = n
   var cHeight: cint = 0
   if codecType == lib.AVMEDIA_TYPE_VIDEO:
     if rate != nil:
-      to_avrational(rate, addr cRate)
+      to_avrational(rate, cRate)
     cWidth = kwargs.pop("width", 0)
     cHeight = kwargs.pop("height", 0)
   elif codecType == lib.AVMEDIA_TYPE_AUDIO:

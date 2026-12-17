@@ -464,7 +464,7 @@ proc set_chapters(self: Container, chapters: PyObject) {.def.} =
       ch.id = entry["id"]
       ch.start = cast[int64](entry["start"])
       ch.`end` = cast[int64](entry["end"])
-      to_avrational(entry["time_base"], addr ch.time_base)
+      to_avrational(entry["time_base"], ch.time_base)
       if "metadata" in entry:
         dict_to_avdict(addr ch.metadata, entry["metadata"])
   except BaseException:

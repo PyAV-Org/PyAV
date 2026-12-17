@@ -787,7 +787,7 @@ proc `time_base=`(self: CodecContext, value: PyObject) {.def.} =
   if self.is_decoder:
     raise RuntimeError("Cannot access 'time_base' as a decoder")
 
-  to_avrational(value, addr self.raw.time_base)
+  to_avrational(value, self.raw.time_base)
 
 proc codec_tag(self: CodecContext): PyStr {.def, property.} =
   ## The four-byte codec tag (FourCC), e.g. ``"avc1"``.
@@ -985,7 +985,7 @@ proc pkt_timebase(self: CodecContext): AVRational {.def, property.} =
   from_avrational(self.raw.pkt_timebase)
 
 proc `pkt_timebase=`(self: CodecContext, value: PyObject) {.def.} =
-  to_avrational(value, addr self.raw.pkt_timebase)
+  to_avrational(value, self.raw.pkt_timebase)
 
 proc frame_num(self: CodecContext): int64 {.def, property.} =
   ## Number of frames passed to/from this context so far.
