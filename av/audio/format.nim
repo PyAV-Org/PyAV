@@ -1,7 +1,6 @@
 import libav as lib
-import py/sys
 
-var container_format_postfix: PyStr = (if sys.byteorder == "little": "le" else: "be")
+var container_format_postfix: PyStr = (if cpuEndian == littleEndian: "le" else: "be")
 var cinitBypassSentinel: PyObject = PyObject()
 proc get_audio_format*(c_format: lib.AVSampleFormat): AudioFormat =
   ## Get an AudioFormat without going through a string.
