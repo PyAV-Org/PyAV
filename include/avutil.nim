@@ -242,6 +242,10 @@ proc av_hwframe_ctx_init*(`ref`: ptr AVBufferRef): cint
 proc av_image_copy_plane*(dst: ptr uint8, dst_linesize: cint, src: ptr Const[uint8], src_linesize: cint, bytewidth, height: cint)
 proc av_image_fill_linesizes*(linesizes: array[4, cint], pix_fmt: AVPixelFormat, width: cint): cint
 proc av_image_fill_pointers*(pointers: array[4, ptr uint8], pix_fmt: AVPixelFormat, height: cint, `ptr`: ptr uint8, linesizes: array[4, Const[cint]]): cint
+proc av_image_fill_arrays*(dst_data: ptr ptr uint8, dst_linesize: ptr cint, src: ptr Const[uint8], pix_fmt: AVPixelFormat, width, height, align: cint): cint
+proc av_image_copy*(dst_data: ptr ptr uint8, dst_linesizes: ptr Const[cint], src_data: ptr ptr Const[uint8], src_linesizes: ptr Const[cint], pix_fmt: AVPixelFormat, width, height: cint)
+proc av_image_get_buffer_size*(pix_fmt: AVPixelFormat, width, height, align: cint): cint
+proc av_image_copy_to_buffer*(dst: ptr uint8, dst_size: cint, src_data: ptr ptr Const[uint8], src_linesize: ptr Const[cint], pix_fmt: AVPixelFormat, width, height, align: cint): cint
 proc av_image_fill_color*(dst_data: array[4, Const[ptr uint8]], dst_linesize: array[4, Const[ptrdiff_t]], pix_fmt: AVPixelFormat, color: array[4, Const[uint32]], width, height, flags: cint): cint
 
 {.pop.}
@@ -403,6 +407,11 @@ proc av_sample_fmt_is_planar*(sample_fmt: AVSampleFormat): cint
 proc av_get_packed_sample_fmt*(sample_fmt: AVSampleFormat): AVSampleFormat
 proc av_get_planar_sample_fmt*(sample_fmt: AVSampleFormat): AVSampleFormat
 proc av_samples_get_buffer_size*(linesize: ptr cint, nb_channels, nb_samples: cint, sample_fmt: AVSampleFormat, align: cint): cint
+
+{.pop.}
+{.push header: "libavutil/time.h", importc, nogil.}
+
+proc av_gettime_relative*(): int64
 
 {.pop.}
 {.push header: "libavutil/video_enc_params.h", importc.}

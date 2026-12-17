@@ -11,6 +11,7 @@ from av/error import err_check
 from av/sidedata/sidedata import get_display_rotation
 from av/utils import check_ndarray
 from av/video/plane import DLManagedTensor, VideoPlane, kCPU, kCuda, kUInt
+from cpython/buffer import Py_buffer, PyBUF_SIMPLE, PyBUF_WRITABLE, PyBuffer_Release, PyObject_GetBuffer
 from cpython/exc import PyErr_Clear
 from cpython/pycapsule import PyCapsule_GetPointer, PyCapsule_IsValid, PyCapsule_SetName
 from cpython/`ref` import Py_DECREF, Py_INCREF
@@ -278,6 +279,29 @@ proc copy_array_to_plane(array: PyObject, plane: VideoPlane, bytes_per_pixel: cs
   if not array.flags.c_contiguous:
     array = array.copy()
   copy_bytes_to_plane(memoryview(array).`cast`("B"), plane, bytes_per_pixel, false, false)
+
+proc copy_array_to_frame(array: PyObject, frame: VideoFrame) =
+  ## Copy an array holding the frame's planes one after another, without
+  ## padding, into the frame with one call.
+  if frame.raw.width == 0 or frame.raw.height == 0:
+    return
+  var array = array
+  if not array.flags.c_contiguous:
+    array = array.copy()
+  let fmt = cast[lib.AVPixelFormat](frame.raw.format)
+  var view: Py_buffer
+  discard PyObject_GetBuffer(array, addr view, PyBUF_SIMPLE)
+  var srcData: array[4, ptr uint8]
+  var srcLinesize: array[4, cint]
+  let size = lib.av_image_fill_arrays(addr srcData[0], addr srcLinesize[0], cast[ptr Const[uint8]](view.buf), fmt, frame.raw.width, frame.raw.height, 1)
+  if size >= 0 and size <= view.len:
+    releaseGil:
+      lib.av_image_copy(addr frame.raw.data[0], cast[ptr Const[cint]](addr frame.raw.linesize[0]), cast[ptr ptr Const[uint8]](addr srcData[0]), cast[ptr Const[cint]](addr srcLinesize[0]), fmt, frame.raw.width, frame.raw.height)
+  let length = view.len
+  PyBuffer_Release(addr view)
+  err_check(size)
+  if size > length:
+    raise ValueError(&"expected {size} bytes for the frame, got {length}")
 
 proc views_frame(array: PyObject, frame: VideoFrame): bool =
   ## Whether `array` is a view of one of `frame`'s planes.
@@ -709,9 +733,30 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
   let packed = `_ packed_rgb`.get(format_name)
   if packed != nil:
     return frame.reformat(format = packed).to_ndarray()
+  # Planes FFmpeg packs one after another, as the array holds them.
+  if format_name in {"yuv420p", "yuvj420p", "yuv422p", "yuv420p10le"}:
+    assert frame.raw.width mod 2 == 0, "width has to be even for this format"
+    assert frame.raw.height mod 2 == 0, "height has to be even for this format"
+    let is10bit = format_name == "yuv420p10le"
+    let itemsize: cint = (if is10bit: 2 else: 1)
+    let dtype: PyStr = (if is10bit: "uint16" else: "uint8")
+    if frame.raw.width == 0 or frame.raw.height == 0:
+      return np.empty((0, frame.raw.width), dtype = dtype)
+    let fmt = cast[lib.AVPixelFormat](frame.raw.format)
+    let size = err_check(lib.av_image_get_buffer_size(fmt, frame.raw.width, frame.raw.height, 1))
+    let joined = np.empty(size div itemsize, dtype = dtype)
+    var view: Py_buffer
+    discard PyObject_GetBuffer(joined, addr view, PyBUF_WRITABLE)
+    var res: cint
+    releaseGil:
+      res = lib.av_image_copy_to_buffer(cast[ptr uint8](view.buf), size, cast[ptr ptr Const[uint8]](addr frame.raw.data[0]), cast[ptr Const[cint]](addr frame.raw.linesize[0]), fmt, frame.raw.width, frame.raw.height, 1)
+    PyBuffer_Release(addr view)
+    err_check(res)
+    return joined.reshape(-1, frame.raw.width)
   let planes: PyTupleOf[VideoPlane] = frame.planes
   # cases planes are simply concatenated in shape (height, width, channels)
   var itemsize: cuint
+  var dtype: PyObject
   if format_name in npPixFmtDtypes:
     if format_name == "yuyv422":
       assert frame.raw.width mod 2 == 0, "width has to be even for yuyv422"
@@ -743,22 +788,6 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
           array[0..^1, 0..^1, i] = plane_array
     return byteswap_array(array, format_name.endswith("be"))
   # special cases
-  if format_name in {"yuv420p", "yuvj420p", "yuv422p", "yuv420p10le"}:
-    assert frame.raw.width mod 2 == 0, "width has to be even for this format"
-    assert frame.raw.height mod 2 == 0, "height has to be even for this format"
-    let is10bit = format_name == "yuv420p10le"
-    itemsize = (if is10bit: 2 else: 1)
-    dtype = (if is10bit: "uint16" else: "uint8")
-    if frame.raw.width == 0 or frame.raw.height == 0:
-      return np.empty((0, frame.raw.width), dtype = dtype)
-    # Copy each plane once, straight into its place in the output.
-    let views = [useful_array(planes[0], itemsize, dtype), useful_array(planes[1], itemsize, dtype), useful_array(planes[2], itemsize, dtype)]
-    let joined = np.empty(views[0].size + views[1].size + views[2].size, dtype = dtype)
-    var start = 0
-    for view in views:
-      np.copyto(joined[start ..< start + view.size].reshape(view.shape), view)
-      start += view.size
-    return joined.reshape(-1, frame.raw.width)
   if format_name == "yuv422p10le":
     assert frame.raw.width mod 2 == 0, "width has to be even for this format"
     assert frame.raw.height mod 2 == 0, "height has to be even for this format"
@@ -1030,9 +1059,6 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
       copy_array_to_plane(array[0..^1, 0..^1, i], VideoPlane(result, i), itemsize)
     return
   # other cases
-  var u_start: PyObject
-  var v_start: PyObject
-  var flat: PyObject
   if format == "pal8":
     (array, palette) = array
     check_ndarray(array, "uint8", 2)
@@ -1047,42 +1073,21 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
     check_ndarray_shape(array, array.shape[0] mod 3 == 0)
     check_ndarray_shape(array, array.shape[1] mod 2 == 0)
     result = VideoFrame(array.shape[1], array.shape[0] * 2 div 3, format)
-    if result.width == 0 or result.height == 0:
-      return
-    u_start = result.width * result.height
-    v_start = 5 * u_start div 4
-    flat = array.reshape(-1)
-    copy_array_to_plane(flat[0..<u_start], VideoPlane(result, 0), 1)
-    copy_array_to_plane(flat[u_start..<v_start], VideoPlane(result, 1), 1)
-    copy_array_to_plane(flat[v_start..^1], VideoPlane(result, 2), 1)
+    copy_array_to_frame(array, result)
     return
   elif format == "yuv420p10le":
     check_ndarray(array, "uint16", 2)
     check_ndarray_shape(array, array.shape[0] mod 3 == 0)
     check_ndarray_shape(array, array.shape[1] mod 2 == 0)
     result = VideoFrame(array.shape[1], array.shape[0] * 2 div 3, format)
-    if result.width == 0 or result.height == 0:
-      return
-    u_start = result.width * result.height
-    v_start = 5 * u_start div 4
-    flat = array.reshape(-1)
-    copy_array_to_plane(flat[0..<u_start], VideoPlane(result, 0), 2)
-    copy_array_to_plane(flat[u_start..<v_start], VideoPlane(result, 1), 2)
-    copy_array_to_plane(flat[v_start..^1], VideoPlane(result, 2), 2)
+    copy_array_to_frame(array, result)
     return
   elif format == "yuv422p":
     check_ndarray(array, "uint8", 2)
     check_ndarray_shape(array, array.shape[0] mod 4 == 0)
     check_ndarray_shape(array, array.shape[1] mod 2 == 0)
     result = VideoFrame(array.shape[1], array.shape[0] div 2, format)
-    if result.width == 0 or result.height == 0:
-      return
-    u_start = result.width * result.height
-    v_start = u_start + u_start div 2
-    flat = array.reshape(-1)
-    copy_array_to_plane(flat[0..<u_start], VideoPlane(result, 0), 1)
-    copy_array_to_plane(flat[u_start..<v_start], VideoPlane(result, 1), 1)
-    copy_array_to_plane(flat[v_start..^1], VideoPlane(result, 2), 1)
+    copy_array_to_frame(array, result)
     return
   elif format == "yuv422p10le":
     if not isinstance(array, np.ndarray) or array.dtype != np.uint16:
@@ -1150,16 +1155,13 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
     check_ndarray_shape(array, array.shape[0] mod 3 == 0)
     check_ndarray_shape(array, array.shape[1] mod 2 == 0)
     result = VideoFrame(array.shape[1], array.shape[0] * 2 div 3, format)
-    let uv_start = result.width * result.height
-    flat = array.reshape(-1)
-    copy_array_to_plane(flat[0..<uv_start], VideoPlane(result, 0), 1)
-    copy_array_to_plane(flat[uv_start..^1], VideoPlane(result, 1), 2)
+    copy_array_to_frame(array, result)
     return
   else:
     raise ValueError(&"Conversion from numpy array with format `{format}` is not yet supported")
 
   result = VideoFrame(array.shape[1], array.shape[0], format)
-  copy_array_to_plane(array, VideoPlane(result, 0), (if array.ndim == 2: 1 else: array.shape[2]))
+  copy_array_to_frame(array, result)
 
 proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyInt, format: PyObject = "rgba", flip_horizontal, flip_vertical: bool = false): VideoFrame {.def.} =
   ## Create a frame from raw, tightly-packed pixel bytes.
