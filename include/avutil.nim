@@ -32,7 +32,10 @@ type AVPictureType* {.importc: "enum AVPictureType".} = enum
 type AVPixelFormat* {.importc: "enum AVPixelFormat".} = enum
   AV_PIX_FMT_NONE
   AV_PIX_FMT_YUV420P
+  AV_PIX_FMT_YUV422P
   AV_PIX_FMT_PAL8
+  AV_PIX_FMT_YUVJ420P
+  AV_PIX_FMT_YUV420P10LE
 
 type AVColorSpace* {.importc: "enum AVColorSpace".} = enum
   AVCOL_SPC_BT709

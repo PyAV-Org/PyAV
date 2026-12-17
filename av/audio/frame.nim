@@ -5,6 +5,8 @@ from av/frame import Frame
 from av/audio/plane import AudioPlane
 from av/error import err_check
 from av/utils import check_ndarray
+from cpython/buffer import Py_buffer, PyBUF_SIMPLE, PyBUF_WRITABLE, PyBuffer_Release, PyObject_GetBuffer
+from libc/string import memcpy
 export AudioFormat, AudioLayout, Frame
 
 var cinitBypassSentinel: PyObject = PyObject()
@@ -88,20 +90,33 @@ proc from_ndarray(_: typedesc[AudioFrame], array: PyObject, format: PyObject = "
 
     samples = array.shape[1] div nb_channels
   result = AudioFrame(format = py_format, layout = py_layout, samples = samples)
+  # A contiguous array holds its rows one after another, as the frame's buffer
+  # holds its planes, so one copy fills them all.
+  if result.bufSize != 0 and array.flags.c_contiguous:
+    var view: Py_buffer
+    discard PyObject_GetBuffer(array, addr view, PyBUF_SIMPLE)
+    let fits = csize_t(view.len) == result.bufSize
+    if fits:
+      memcpy(result.buffer, view.buf, result.bufSize)
+    PyBuffer_Release(addr view)
+    if fits:
+      return
   for i, plane in result.planes:
     plane.update(array[i, 0..^1])
 
 proc countPlanes*(self: AudioFrame): cint =
   if self.format.is_planar: self.layout.nb_channels else: 1
 
+proc countFilledPlanes(self: AudioFrame): cint =
+  ## The planes that have data.
+  let nbPlanes = self.countPlanes()
+  while result < nbPlanes and self.raw.extended_data[result] != nil:
+    result += 1
+
 proc planes(self: AudioFrame): PyTuple {.def, property.} =
   ## A tuple of :class:`~av.audio.plane.AudioPlane`.
-  let nbPlanes = self.countPlanes()
-  var planeCount: cint = 0
-  while planeCount < nbPlanes and self.raw.extended_data[planeCount] != nil:
-    planeCount += 1
   var planes = PyList()
-  for i in 0 ..< planeCount:
+  for i in 0 ..< self.countFilledPlanes():
     planes.add AudioPlane(self, i)
   PyTuple(planes)
 
@@ -141,14 +156,26 @@ proc to_ndarray(self: AudioFrame, copy: PyObject = nil): PyObject {.def.} =
     raise ValueError(&"Conversion from {self.format.name!r} format to numpy array is not supported.")
 
   let count = (if self.format.is_planar: self.samples else: self.samples * self.layout.nb_channels)
-  let planes = self.planes
   if copy is false:
+    let planes = self.planes
     if len(planes) != 1:
       raise ValueError(&"Cannot view {len(planes)} planes of {self.format.name} audio as one array; pass copy=None or copy=True")
 
-    np.frombuffer(planes[0], dtype = dtype, count = count).reshape(1, -1)
-  else:
-    var arrays = PyList()
-    for x in planes:
-      arrays.add np.frombuffer(x, dtype = dtype, count = count)
-    np.vstack(arrays)
+    return np.frombuffer(planes[0], dtype = dtype, count = count).reshape(1, -1)
+  # Each plane is copied into its row of one array, instead of numpy stacking
+  # an array per plane.
+  let nbPlanes = self.countFilledPlanes()
+  if nbPlanes == 0:
+    raise ValueError("Cannot convert a frame without samples to a numpy array")
+
+  let rowSize = csize_t(count) * csize_t(lib.av_get_bytes_per_sample(self.format.sample_fmt))
+  if rowSize > csize_t(self.raw.linesize[0]):
+    raise ValueError(&"{count} samples need {rowSize} bytes per plane, but the frame's planes are {self.raw.linesize[0]} bytes")
+
+  result = np.empty((nbPlanes, count), dtype = dtype)
+  var view: Py_buffer
+  discard PyObject_GetBuffer(result, addr view, PyBUF_WRITABLE)
+  let dst = cast[ptr uint8](view.buf)
+  for i in 0 ..< nbPlanes:
+    memcpy(dst + csize_t(i) * rowSize, self.raw.extended_data[i], rowSize)
+  PyBuffer_Release(addr view)
