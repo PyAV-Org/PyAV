@@ -1,3 +1,4 @@
+import std/algorithm
 import libav as lib
 from av/filter/filter import Filter
 from av/filter/graph import Graph, readFrame, writeFrame

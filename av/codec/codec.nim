@@ -1,3 +1,4 @@
+import std/algorithm
 import libav as lib
 from av/codec/hwaccel import HWConfig, wrap_hwconfig
 from py/`enum` import Flag, IntEnum, IntFlag
