@@ -360,7 +360,7 @@ let codecs_available = get_codec_names()
 proc dump_codecs() {.def.} =
   ## Print information about available codecs.
   proc typeChar(media_type: PyStr): PyStr {.def.} =
-    if media_type == "attachment": "T" else: media_type[0].upper()
+    if media_type == "attachment": "T" else: $chr(ord(media_type[0]) - 32)
 
   echo "Codecs:\n",
     " D..... = Decoding supported\n",
