@@ -13,7 +13,7 @@ runs:
       env:
         # PyAV-Org/NimToCy master, pinned so a NimToCy change can't change a
         # build without a commit here.
-        NIMTOCY_REF: 98ca901080d0e9be62504cbe1546a9482980ba1d0cd47154e82816bea224e514
+        NIMTOCY_REF: 7c81823e465500804fc09caace454c46922d27d4c423eecdbea6c79fb4c46046
       run: |
         src="$RUNNER_TEMP/nimtocy"
         git clone --quiet https://github.com/PyAV-Org/NimToCy.git "$src"
