@@ -1,3 +1,5 @@
+from itertools import chain
+
 import av
 import av.datasets
 
@@ -16,7 +18,8 @@ graph.link_nodes(
     graph.add("abuffersink"),
 ).configure()
 
-for frame in input_file.decode(input_stream):
+# Signal EOF to atempo so it releases buffered audio before we drain the encoder.
+for frame in chain(input_file.decode(input_stream), (None,)):
     graph.push(frame)
     while True:
         try:
