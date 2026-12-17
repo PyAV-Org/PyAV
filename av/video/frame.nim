@@ -3,7 +3,6 @@ from libc/stdint import uintptr_t
 from av/frame import Frame
 from av/video/format import VideoFormat, get_pix_fmt, get_video_format
 from av/video/reformatter import VideoReformatter
-import py/sys
 import py/threading
 from py/`enum` import IntEnum
 from av/dictionary import Dictionary
@@ -227,7 +226,7 @@ type PictureType {.pyclass.} = ref object of IntEnum
   SP = lib.AV_PICTURE_TYPE_SP  # Switching predicted
   BI = lib.AV_PICTURE_TYPE_BI  # BI type
 
-var isBigEndian: bool = sys.byteorder == "big"
+let isBigEndian: bool = cpuEndian == bigEndian
 proc byteswap_array(array: PyObject, big_endian: bool): PyObject {.inline.} =
   if isBigEndian != big_endian: array.byteswap() else: array
 
