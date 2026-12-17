@@ -26,6 +26,7 @@
 /av/**/*.pyd
 /build
 /generated
+/.nimtocy
 /dist
 /docs/_build
 /ipch

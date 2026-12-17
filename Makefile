@@ -5,7 +5,8 @@ PYAV_PYTHON ?= python
 PYAV_PIP ?= uv pip
 PYTHON := $(PYAV_PYTHON)
 PIP := $(PYAV_PIP)
-NIMTOCY ?= nimtocy
+# Empty: scripts/nimtocy.sh builds the NimToCy that CI pins.
+NIMTOCY ?=
 
 
 .PHONY: default build nim clean fate-suite lint test
