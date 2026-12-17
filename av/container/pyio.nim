@@ -1,5 +1,6 @@
 import libav as lib
 from av/error import stash_exception
+from libc/stdio import SEEK_CUR, SEEK_SET
 from libc/string import memcpy
 from cpython/buffer import PyBUF_WRITE
 from cpython/memoryview import PyMemoryView_FromMemory
@@ -169,9 +170,9 @@ proc pyio_seek_gil(opaque: pointer, offset: int64, whence: cint): int64 {.raises
     self = cast[PyIOFile](opaque)
     var res: PyObject = self.fseek(offset, whence)
     # Track the position for the user.
-    if whence == 0:
+    if whence == SEEK_SET:
       self.pos = offset
-    elif whence == 1:
+    elif whence == SEEK_CUR:
       self.pos += offset
     else:
       self.pos_is_valid = false
