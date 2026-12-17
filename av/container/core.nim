@@ -6,7 +6,6 @@ from av/dictionary import Dictionary, value_to_str
 from av/format import ContainerFormat, build_container_format
 from av/stream import Stream
 import py/os
-import py/time
 from py/`enum` import Flag, IntEnum
 from py/pathlib import Path
 from av/container/core import timeout_info
@@ -27,21 +26,17 @@ type timeout_info* {.ctypedef.} = object
 
 var cinitSentinel: PyObject = PyObject()
 type AVChapterPtrPtr = ptr ptr lib.AVChapter
+# FFmpeg's monotonic clock, in seconds. Unlike time.monotonic(), it needs
+# no GIL, and FFmpeg calls interrupt_cb many times for each read.
+proc monotonic(): cdouble {.nogil, inline.} =
+  cdouble(lib.av_gettime_relative()) / 1_000_000.0
+
 proc interrupt_cb(p: pointer): cint {.nogil, raises: [].} =
   let info: timeout_info = dereference(cast[ptr timeout_info](p))
   if info.timeout < 0:
     # timeout < 0 means no timeout
     return 0
-  var currentTime: cdouble
-  acquireGil:
-    # Reading the clock and building an exception do not fail.
-    {.cast(raises: []).}:
-      currentTime = time.monotonic()
-      if currentTime < info.start_time:
-        # Raise this when we get back to Python.
-        stash_exception((RuntimeError, RuntimeError("Clock has been changed to before timeout start"), nil))
-        return 1
-  if currentTime > info.start_time + info.timeout: 1 else: 0
+  if monotonic() > info.start_time + info.timeout: 1 else: 0
 
 proc pyav_io_open(s: ptr lib.AVFormatContext, pb: ptr ptr lib.AVIOContext, url: ptr Const[cchar], flags: cint, options: ptr ptr lib.AVDictionary): cint {.nogil, raises: [].} =
   acquireGil:
@@ -387,7 +382,7 @@ proc set_timeout*(self: Container, timeout: PyObject) =
 
 proc start_timeout*(self: Container) =
   if self.interrupt_callback_info.timeout >= 0:
-    self.interrupt_callback_info.start_time = time.monotonic()
+    self.interrupt_callback_info.start_time = monotonic()
 
 proc assertOpen*(self: Container) =
   if self.raw == nil:
