@@ -196,6 +196,11 @@ let supported_np_pix_fmts = {"abgr", "argb", "bayer_bggr16be", "bayer_bggr16le",
 # Mapping from format name to (itemsize, dtype) for formats where planes
 # are simply concatenated into shape (height, width, channels).
 var npPixFmtDtypes: PyDictOf[PyStr, (cuint, PyStr)] = {"abgr": (4, "uint8"), "argb": (4, "uint8"), "bayer_bggr8": (1, "uint8"), "bayer_gbrg8": (1, "uint8"), "bayer_grbg8": (1, "uint8"), "bayer_rggb8": (1, "uint8"), "bayer_bggr16le": (2, "uint16"), "bayer_bggr16be": (2, "uint16"), "bayer_gbrg16le": (2, "uint16"), "bayer_gbrg16be": (2, "uint16"), "bayer_grbg16le": (2, "uint16"), "bayer_grbg16be": (2, "uint16"), "bayer_rggb16le": (2, "uint16"), "bayer_rggb16be": (2, "uint16"), "bgr24": (3, "uint8"), "bgr48be": (6, "uint16"), "bgr48le": (6, "uint16"), "bgr8": (1, "uint8"), "bgra": (4, "uint8"), "bgra64be": (8, "uint16"), "bgra64le": (8, "uint16"), "gbrap": (1, "uint8"), "gbrap10be": (2, "uint16"), "gbrap10le": (2, "uint16"), "gbrap12be": (2, "uint16"), "gbrap12le": (2, "uint16"), "gbrap14be": (2, "uint16"), "gbrap14le": (2, "uint16"), "gbrap16be": (2, "uint16"), "gbrap16le": (2, "uint16"), "gbrapf32be": (4, "float32"), "gbrapf32le": (4, "float32"), "gbrp": (1, "uint8"), "gbrp10be": (2, "uint16"), "gbrp10le": (2, "uint16"), "gbrp12be": (2, "uint16"), "gbrp12le": (2, "uint16"), "gbrp14be": (2, "uint16"), "gbrp14le": (2, "uint16"), "gbrp16be": (2, "uint16"), "gbrp16le": (2, "uint16"), "gbrp9be": (2, "uint16"), "gbrp9le": (2, "uint16"), "gbrpf32be": (4, "float32"), "gbrpf32le": (4, "float32"), "gray": (1, "uint8"), "gray10be": (2, "uint16"), "gray10le": (2, "uint16"), "gray12be": (2, "uint16"), "gray12le": (2, "uint16"), "gray14be": (2, "uint16"), "gray14le": (2, "uint16"), "gray16be": (2, "uint16"), "gray16le": (2, "uint16"), "gray8": (1, "uint8"), "gray9be": (2, "uint16"), "gray9le": (2, "uint16"), "grayf32be": (4, "float32"), "grayf32le": (4, "float32"), "rgb24": (3, "uint8"), "rgb48be": (6, "uint16"), "rgb48le": (6, "uint16"), "rgb8": (1, "uint8"), "rgba": (4, "uint8"), "rgba64be": (8, "uint16"), "rgba64le": (8, "uint16"), "rgbaf16be": (8, "float16"), "rgbaf16le": (8, "float16"), "rgbaf32be": (16, "float32"), "rgbaf32le": (16, "float32"), "rgbf32be": (12, "float32"), "rgbf32le": (12, "float32"), "yuv444p": (1, "uint8"), "yuv444p16be": (2, "uint16"), "yuv444p16le": (2, "uint16"), "yuva444p16be": (2, "uint16"), "yuva444p16le": (2, "uint16"), "yuvj444p": (1, "uint8"), "yuyv422": (2, "uint8")}
+# Mapping from format name to (channels, itemsize, dtype) for the formats
+# from_ndarray() builds a plane per channel for.
+let `_ plane_per_channel_fmts` = {"bayer_bggr16be": (1, 2, "uint16"), "bayer_bggr16le": (1, 2, "uint16"), "bayer_bggr8": (1, 1, "uint8"), "bayer_gbrg16be": (1, 2, "uint16"), "bayer_gbrg16le": (1, 2, "uint16"), "bayer_gbrg8": (1, 1, "uint8"), "bayer_grbg16be": (1, 2, "uint16"), "bayer_grbg16le": (1, 2, "uint16"), "bayer_grbg8": (1, 1, "uint8"), "bayer_rggb16be": (1, 2, "uint16"), "bayer_rggb16le": (1, 2, "uint16"), "bayer_rggb8": (1, 1, "uint8"), "bgr8": (1, 1, "uint8"), "gbrap": (4, 1, "uint8"), "gbrap10be": (4, 2, "uint16"), "gbrap10le": (4, 2, "uint16"), "gbrap12be": (4, 2, "uint16"), "gbrap12le": (4, 2, "uint16"), "gbrap14be": (4, 2, "uint16"), "gbrap14le": (4, 2, "uint16"), "gbrap16be": (4, 2, "uint16"), "gbrap16le": (4, 2, "uint16"), "gbrapf32be": (4, 4, "float32"), "gbrapf32le": (4, 4, "float32"), "gbrp": (3, 1, "uint8"), "gbrp10be": (3, 2, "uint16"), "gbrp10le": (3, 2, "uint16"), "gbrp12be": (3, 2, "uint16"), "gbrp12le": (3, 2, "uint16"), "gbrp14be": (3, 2, "uint16"), "gbrp14le": (3, 2, "uint16"), "gbrp16be": (3, 2, "uint16"), "gbrp16le": (3, 2, "uint16"), "gbrp9be": (3, 2, "uint16"), "gbrp9le": (3, 2, "uint16"), "gbrpf32be": (3, 4, "float32"), "gbrpf32le": (3, 4, "float32"), "gray": (1, 1, "uint8"), "gray10be": (1, 2, "uint16"), "gray10le": (1, 2, "uint16"), "gray12be": (1, 2, "uint16"), "gray12le": (1, 2, "uint16"), "gray14be": (1, 2, "uint16"), "gray14le": (1, 2, "uint16"), "gray16be": (1, 2, "uint16"), "gray16le": (1, 2, "uint16"), "gray8": (1, 1, "uint8"), "gray9be": (1, 2, "uint16"), "gray9le": (1, 2, "uint16"), "grayf32be": (1, 4, "float32"), "grayf32le": (1, 4, "float32"), "rgb8": (1, 1, "uint8"), "yuv444p": (3, 1, "uint8"), "yuv444p16be": (3, 2, "uint16"), "yuv444p16le": (3, 2, "uint16"), "yuva444p16be": (4, 2, "uint16"), "yuva444p16le": (4, 2, "uint16"), "yuvj444p": (3, 1, "uint8")}
+# The bytes in an item of each numpy dtype named above.
+var npDtypeSizes: PyDictOf[PyStr, cuint] = {"uint8": 1, "uint16": 2, "float16": 2, "float32": 4}
 proc alloc_video_frame*(): VideoFrame =
   ## Get a mostly uninitialized VideoFrame.
   ##
@@ -317,10 +322,9 @@ proc useful_array(plane: VideoPlane, bytes_per_pixel: cuint = 1, dtype: PyStr = 
   ## We are simply creating a view that discards any padding which was added for
   ## alignment.
   import py/numpy as np
-  let dtype_obj = np.dtype(dtype)
   let line_size = plane.frame.raw.linesize[plane.index]
   let total_line_size = abs(line_size)
-  let itemsize = dtype_obj.itemsize
+  let itemsize = npDtypeSizes[dtype]
   let channels = bytes_per_pixel div itemsize
   var shape: PyObject
   var strides: PyObject
@@ -333,9 +337,9 @@ proc useful_array(plane: VideoPlane, bytes_per_pixel: cuint = 1, dtype: PyStr = 
   if line_size < 0:
     let offset = (plane.height - 1) * total_line_size
     strides = (-total_line_size, *strides[1..^1])
-    np.ndarray(shape, dtype = dtype_obj, buffer = plane, offset = offset, strides = strides)
+    np.ndarray(shape, dtype = dtype, buffer = plane, offset = offset, strides = strides)
   else:
-    np.ndarray(shape, dtype = dtype_obj, buffer = plane, strides = strides)
+    np.ndarray(shape, dtype = dtype, buffer = plane, strides = strides)
 
 proc fillColor(frame: VideoFrame, color: ptr uint32) =
   var linesize: array[4, ptrdiff_t]
@@ -731,15 +735,15 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
   if packed != nil:
     return frame.reformat(format = packed).to_ndarray()
   # Planes FFmpeg packs one after another, as the array holds them.
-  if format_name in {"yuv420p", "yuvj420p", "yuv422p", "yuv420p10le"}:
+  let fmt = cast[lib.AVPixelFormat](frame.raw.format)
+  if fmt in {lib.AV_PIX_FMT_YUV420P, lib.AV_PIX_FMT_YUVJ420P, lib.AV_PIX_FMT_YUV422P, lib.AV_PIX_FMT_YUV420P10LE}:
     assert frame.raw.width mod 2 == 0, "width has to be even for this format"
     assert frame.raw.height mod 2 == 0, "height has to be even for this format"
-    let is10bit = format_name == "yuv420p10le"
+    let is10bit = fmt == lib.AV_PIX_FMT_YUV420P10LE
     let itemsize: cint = (if is10bit: 2 else: 1)
     let dtype: PyStr = (if is10bit: "uint16" else: "uint8")
     if frame.raw.width == 0 or frame.raw.height == 0:
       return np.empty((0, frame.raw.width), dtype = dtype)
-    let fmt = cast[lib.AVPixelFormat](frame.raw.format)
     let size = err_check(lib.av_image_get_buffer_size(fmt, frame.raw.width, frame.raw.height, 1))
     let joined = np.empty(size div itemsize, dtype = dtype)
     var view: Py_buffer
@@ -1037,7 +1041,7 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
   var array = array
   import py/numpy as np
   # case layers are concatenated
-  let (channels, itemsize, dtype) = {"bayer_bggr16be": (1, 2, "uint16"), "bayer_bggr16le": (1, 2, "uint16"), "bayer_bggr8": (1, 1, "uint8"), "bayer_gbrg16be": (1, 2, "uint16"), "bayer_gbrg16le": (1, 2, "uint16"), "bayer_gbrg8": (1, 1, "uint8"), "bayer_grbg16be": (1, 2, "uint16"), "bayer_grbg16le": (1, 2, "uint16"), "bayer_grbg8": (1, 1, "uint8"), "bayer_rggb16be": (1, 2, "uint16"), "bayer_rggb16le": (1, 2, "uint16"), "bayer_rggb8": (1, 1, "uint8"), "bgr8": (1, 1, "uint8"), "gbrap": (4, 1, "uint8"), "gbrap10be": (4, 2, "uint16"), "gbrap10le": (4, 2, "uint16"), "gbrap12be": (4, 2, "uint16"), "gbrap12le": (4, 2, "uint16"), "gbrap14be": (4, 2, "uint16"), "gbrap14le": (4, 2, "uint16"), "gbrap16be": (4, 2, "uint16"), "gbrap16le": (4, 2, "uint16"), "gbrapf32be": (4, 4, "float32"), "gbrapf32le": (4, 4, "float32"), "gbrp": (3, 1, "uint8"), "gbrp10be": (3, 2, "uint16"), "gbrp10le": (3, 2, "uint16"), "gbrp12be": (3, 2, "uint16"), "gbrp12le": (3, 2, "uint16"), "gbrp14be": (3, 2, "uint16"), "gbrp14le": (3, 2, "uint16"), "gbrp16be": (3, 2, "uint16"), "gbrp16le": (3, 2, "uint16"), "gbrp9be": (3, 2, "uint16"), "gbrp9le": (3, 2, "uint16"), "gbrpf32be": (3, 4, "float32"), "gbrpf32le": (3, 4, "float32"), "gray": (1, 1, "uint8"), "gray10be": (1, 2, "uint16"), "gray10le": (1, 2, "uint16"), "gray12be": (1, 2, "uint16"), "gray12le": (1, 2, "uint16"), "gray14be": (1, 2, "uint16"), "gray14le": (1, 2, "uint16"), "gray16be": (1, 2, "uint16"), "gray16le": (1, 2, "uint16"), "gray8": (1, 1, "uint8"), "gray9be": (1, 2, "uint16"), "gray9le": (1, 2, "uint16"), "grayf32be": (1, 4, "float32"), "grayf32le": (1, 4, "float32"), "rgb8": (1, 1, "uint8"), "yuv444p": (3, 1, "uint8"), "yuv444p16be": (3, 2, "uint16"), "yuv444p16le": (3, 2, "uint16"), "yuva444p16be": (4, 2, "uint16"), "yuva444p16le": (4, 2, "uint16"), "yuvj444p": (3, 1, "uint8")}.get(format, (nil, nil, nil))
+  let (channels, itemsize, dtype) = `_ plane_per_channel_fmts`.get(format, (nil, nil, nil))
   if channels != nil:
     if array.ndim == 2:
       # (height, width) -> (height, width, 1)
