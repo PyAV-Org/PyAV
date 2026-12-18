@@ -18,10 +18,6 @@ python -m pytest -k "substring"
 
 make lint
 
-# Gotchas
-
-- The Nim sources become C (scripts/nimtocy.sh), so look out for UB
-
 # Naming in the Nim sources
 
 - A private field is `itsName` (`itsTimeBase`, `itsHWDevice`), not a backticked
