@@ -4,7 +4,7 @@ from av/sidedata/sidedata import SideData
 from libc/stdint import uintptr_t
 export Frame, SideData
 
-var cinitBypassSentinel: PyObject = PyObject()
+var bypassSentinel: PyObject = PyObject()
 type MotionVectors* {.final.} = ref object of SideData
   itsLen: Py_ssize_t
 
@@ -25,7 +25,7 @@ proc `[]`(self: MotionVectors, index: Py_ssize_t): MotionVector =
   if index < 0 or index >= self.itsLen:
     raise IndexError(index)
 
-  MotionVector(cinitBypassSentinel, self, index)
+  MotionVector(bypassSentinel, self, index)
 
 iterator items(self: MotionVectors): PyObject =
   ## Iterate over all motion vectors.
@@ -47,7 +47,7 @@ type MotionVector* {.final.} = ref object of RootObj
   raw {.exportc: "ptr".}: ptr lib.AVMotionVector
 
 proc `=cinit`(self: MotionVector, sentinel: PyObject, parent: MotionVectors, index: cint) =
-  if sentinel isnot cinitBypassSentinel:
+  if sentinel isnot bypassSentinel:
     raise RuntimeError("cannot manually instantiate MotionVector")
 
   self.parent = parent

@@ -9,9 +9,9 @@ from cpython/buffer import Py_buffer, PyBUF_SIMPLE, PyBUF_WRITABLE, PyBuffer_Rel
 from libc/string import memcpy
 export AudioFormat, AudioLayout, Frame
 
-var cinitBypassSentinel: PyObject = PyObject()
+var bypassSentinel: PyObject = PyObject()
 proc alloc_audio_frame*(): AudioFrame =
-  AudioFrame(cinitBypassSentinel)
+  AudioFrame(bypassSentinel)
 
 let format_dtypes = {"dbl": "f8", "dblp": "f8", "flt": "f4", "fltp": "f4", "s16": "i2", "s16p": "i2", "s32": "i4", "s32p": "i4", "u8": "u1", "u8p": "u1"}
 type AudioFrame* {.final.} = ref object of Frame
@@ -28,7 +28,7 @@ type AudioFrame* {.final.} = ref object of Frame
     ## :type: AudioFormat
 
 proc `=cinit`(self: AudioFrame, format: PyObject = "s16", layout: PyObject = "stereo", samples: PyObject = 0, align: PyObject = 1) =
-  if format is cinitBypassSentinel:
+  if format is bypassSentinel:
     return
   self.setup(AudioFormat(format).sample_fmt, AudioLayout(layout).layout, samples, align)
 

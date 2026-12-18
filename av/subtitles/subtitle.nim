@@ -9,7 +9,7 @@ type SubtitleProxy* {.final.} = ref object of RootObj
 proc `=destroy`(self: SubtitleProxy) =
   lib.avsubtitle_free(addr self.struct)
 
-var cinitBypassSentinel: PyObject = PyObject()
+var bypassSentinel: PyObject = PyObject()
 type SubtitleSet* {.final.} = ref object of RootObj
   ## A :class:`SubtitleSet` can contain many :class:`Subtitle` objects.
   ##
@@ -18,7 +18,7 @@ type SubtitleSet* {.final.} = ref object of RootObj
   rects* {.readonly.}: PyTuple
 
 proc `=cinit`(self: SubtitleSet, proxy_or_sentinel: PyObject = nil) =
-  if proxy_or_sentinel is cinitBypassSentinel:
+  if proxy_or_sentinel is bypassSentinel:
     # Creating empty SubtitleSet for encoding
     self.proxy = SubtitleProxy()
     self.rects = ()
@@ -47,7 +47,7 @@ proc create(_: typedesc[SubtitleSet], text: PyBytes, start, `end`: PyInt, pts: P
   ##     All timing values should be in stream time_base units.
   ##     For MKV (time_base=1/1000), units are milliseconds.
   ##     For MP4 (time_base=1/1000000), units are microseconds.
-  result = SubtitleSet(cinitBypassSentinel)
+  result = SubtitleSet(bypassSentinel)
   result.proxy.struct.format = subtitle_format
   result.proxy.struct.start_display_time = start
   result.proxy.struct.end_display_time = `end`

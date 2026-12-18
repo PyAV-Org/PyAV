@@ -31,14 +31,14 @@ type HWConfigMethod {.pyclass.} = ref object of IntFlag
   internal = lib.AV_CODEC_HW_CONFIG_METHOD_INTERNAL
   ad_hoc = lib.AV_CODEC_HW_CONFIG_METHOD_AD_HOC
 
-var cinitSentinel: PyObject = PyObject()
+var bypassSentinel: PyObject = PyObject()
 var singletons: PyObject = weakref.WeakValueDictionary()
 proc wrap_hwconfig*(raw: ptr Const[lib.AVCodecHWConfig]): HWConfig =
   try:
     return singletons[cast[Py_ssize_t](raw)]
   except KeyError:
     discard
-  result = HWConfig(cinitSentinel)
+  result = HWConfig(bypassSentinel)
   result.raw = raw
   singletons[cast[Py_ssize_t](raw)] = result
 
@@ -47,7 +47,7 @@ type HWConfig* {.final.} = ref object of RootObj
   raw* {.exportc: "ptr".}: ptr Const[lib.AVCodecHWConfig]
 
 proc `=cinit`(self: HWConfig, sentinel: PyObject) =
-  if sentinel isnot cinitSentinel:
+  if sentinel isnot bypassSentinel:
     raise RuntimeError("Cannot instantiate CodecContext")
 
 proc `=repr`(self: HWConfig): PyStr =

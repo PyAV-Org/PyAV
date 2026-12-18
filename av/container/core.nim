@@ -24,7 +24,7 @@ type timeout_info* {.ctypedef.} = object
   start_time*: cdouble
   timeout*: cdouble
 
-var cinitSentinel: PyObject = PyObject()
+var bypassSentinel: PyObject = PyObject()
 type AVChapterPtrPtr = ptr ptr lib.AVChapter
 # FFmpeg's monotonic clock, in seconds. Unlike time.monotonic(), it needs
 # no GIL, and FFmpeg calls interrupt_cb many times for each read.
@@ -213,7 +213,7 @@ type Container* {.noGcClear.} = ref object of RootObj
 proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, container_options: PyObject, hwaccel: OrNone[HWAccel], buffer_size, open_timeout, read_timeout, io_open: PyObject) =
   var `file _` = `file _`
   var format_name = format_name
-  if sentinel isnot cinitSentinel:
+  if sentinel isnot bypassSentinel:
     raise RuntimeError("cannot construct base Container")
 
   let writeable: bool = self of OutputContainer
@@ -554,6 +554,6 @@ proc open(file: PyObject, mode, format, options, container_options: PyObject = n
     open_timeout = timeout
     read_timeout = timeout
   if mode.startswith("r"):
-    InputContainer(cinitSentinel, file, format, options, container_options, hwaccel, buffer_size, open_timeout, read_timeout, io_open)
+    InputContainer(bypassSentinel, file, format, options, container_options, hwaccel, buffer_size, open_timeout, read_timeout, io_open)
   else:
-    OutputContainer(cinitSentinel, file, format, options, container_options, nil, buffer_size, open_timeout, read_timeout, io_open)
+    OutputContainer(bypassSentinel, file, format, options, container_options, nil, buffer_size, open_timeout, read_timeout, io_open)
