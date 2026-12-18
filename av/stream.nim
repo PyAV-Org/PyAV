@@ -125,7 +125,7 @@ proc drain(self: Stream): PyListOf[Packet] {.def.} =
   self.encodeFrame(nil)
 
 proc warnPassthrough*(self: Stream, name: PyObject) =
-  # Cython functions have no frames, so 1 is the caller.
+  # Compiled functions have no frames, so 1 is the caller.
   let cls = builtins.type(self).`=name`
   if name in ("index", "id", "codecpar", "time_base", "start_time", "duration", "nb_frames", "disposition", "discard", "sample_aspect_ratio", "metadata", "avg_frame_rate", "attached_pic", "event_flags", "r_frame_rate", "pts_wrap_bits"):
     # AVStream has a field of this name, which the stream will come to mean.

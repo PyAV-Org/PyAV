@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 jobs:
   generate:
-    name: Generate Cython sources
+    name: Generate C sources
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -30,7 +30,7 @@ jobs:
           python-version: "3.14"
       - name: Build source package
         run: |
-          uv pip install -U cython setuptools
+          uv pip install -U setuptools
           python scripts/fetch-vendor.py --config-file scripts/ffmpeg-latest.json /tmp/vendor
           PKG_CONFIG_PATH=/tmp/vendor/lib/pkgconfig python setup.py sdist
       - name: Upload source package
@@ -136,8 +136,8 @@ jobs:
         run: |
           uv venv --seed --python 3.12 .venv-3.12
           uv venv --seed --python 3.14t .venv-3.14t
-          uv pip install --python .venv-3.12/bin/python -U "cython>=3.1.0,<4" "setuptools>=77.0" wheel
-          uv pip install --python .venv-3.14t/bin/python -U "cython>=3.1.0,<4" "setuptools>=77.0" wheel
+          uv pip install --python .venv-3.12/bin/python -U "setuptools>=77.0" wheel
+          uv pip install --python .venv-3.14t/bin/python -U "setuptools>=77.0" wheel
           # patchelf 0.18 (ubuntu-24.04's system version) corrupts ELF files
           # with large p_align; pin <0.18 for auditwheel to use.
           uv pip install --python .venv-3.12/bin/python -U ziglang auditwheel 'patchelf<0.18'

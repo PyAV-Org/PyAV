@@ -63,7 +63,7 @@ The Windows build uses FFmpeg development files maintained by the PyAV project. 
 
 .. code-block:: powershell
 
-    conda create --name pyav-dev --channel conda-forge python=3.12 cython setuptools numpy pillow pytest
+    conda create --name pyav-dev --channel conda-forge python=3.12 setuptools numpy pillow pytest
     conda activate pyav-dev
     $ffmpegDir = Join-Path $env:CONDA_PREFIX "Library"
     python scripts\fetch-vendor.py --config-file scripts\ffmpeg-latest.json $ffmpegDir
@@ -77,7 +77,7 @@ This is the same approach used by PyAV's Windows continuous-integration build.
 Building from the latest source on Linux or macOS
 -------------------------------------------------
 
-The Cython sources are generated from PyAV's Nim sources by `NimToCy <https://github.com/PyAV-Org/NimToCy>`_, which a Git checkout needs. With Nim 2.2 or later installed::
+The C sources are generated from PyAV's Nim sources by `NimToCy <https://github.com/PyAV-Org/NimToCy>`_, which a Git checkout needs. With Nim 2.2 or later installed::
 
     git clone https://github.com/PyAV-Org/NimToCy.git
     (cd NimToCy && nimble build -y)

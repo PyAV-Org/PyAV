@@ -23,7 +23,7 @@ on:
       - '.github/workflows/tests.yml'
 jobs:
   generate:
-    name: Generate Cython sources
+    name: Generate C sources
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -46,13 +46,10 @@ jobs:
         import json, os, random
 
         configs = [
-            {"os": "ubuntu-24.04", "ffmpeg": "9.0.3", "extras": True},
+            {"os": "ubuntu-24.04-arm", "ffmpeg": "9.1", "extras": True},
             {"os": "ubuntu-24.04", "ffmpeg": "8.1.4"},
             {"os": "ubuntu-24.04", "ffmpeg": "9.0.3"},
             {"os": "ubuntu-24.04", "ffmpeg": "9.1"},
-            # From 3.15 on, setup.py builds NimToCy's C for abi3t instead of
-            # running Cython; this job always tests it without the GIL.
-            {"os": "ubuntu-24.04", "ffmpeg": "9.1", "pythons": ["3.15t"]},
             # riscv64 wheels (e.g. Pillow) are often missing on PyPI; RISE
             # mirrors prebuilt wheels for it so uv doesn't have to build them
             # from source. It also uses a pyav-ffmpeg prebuilt to speed up
@@ -65,7 +62,7 @@ jobs:
                 "pythons": ["3.12", "3.13", "3.14"],
             },
         ]
-        pythons = ["3.12", "3.13", "3.14", "3.15"]
+        pythons = ["3.12", "3.13", "3.14", "3.15", "3.15t"]
         # Don't give two jobs with the same OS and FFmpeg the same Python.
         taken = set()
         for config in configs:
@@ -206,8 +203,7 @@ jobs:
           pillow \
           pytest \
           python=${{ matrix.config.python }} \
-          setuptools \
-          cython
+          setuptools
 
     - name: Build
       shell: bash
@@ -240,8 +236,8 @@ jobs:
         run: |
           uv venv --seed --python 3.12 .venv-3.12
           uv venv --seed --python 3.14t .venv-3.14t
-          uv pip install --python .venv-3.12/bin/python -U "cython>=3.1.0,<4" "setuptools>=77.0" wheel
-          uv pip install --python .venv-3.14t/bin/python -U "cython>=3.1.0,<4" "setuptools>=77.0" wheel
+          uv pip install --python .venv-3.12/bin/python -U "setuptools>=77.0" wheel
+          uv pip install --python .venv-3.14t/bin/python -U "setuptools>=77.0" wheel
           # patchelf 0.18 (ubuntu-24.04's system version) corrupts ELF files
           # with large p_align; pin <0.18 for auditwheel to use.
           uv pip install --python .venv-3.12/bin/python -U ziglang auditwheel 'patchelf<0.18'

@@ -9,7 +9,7 @@ from cpython/pycapsule import PyCapsule_GetPointer, PyCapsule_IsValid, PyCapsule
 from libc/stdlib import free, malloc
 export Plane, VideoFormatComponent
 
-type DeviceType* = enum
+type DeviceType* {.size: sizeof(int32).} = enum
   kCPU = 1
   kCuda = 2
 type DataTypeCode* {.size: sizeof(uint8).} = enum

@@ -96,7 +96,7 @@ method read(self: AudioFifo, samples: cint = 0, partial: bool = false): AudioFra
       return
   result = alloc_audio_frame()
   result.copyInternalAttributes(self.`template`)
-  result.setup(cast[lib.AVSampleFormat](self.`template`.raw.format), cast[lib.AVChannelLayout](self.`template`.raw.ch_layout), cuint(samples), 1)
+  result.setup(cast[lib.AVSampleFormat](self.`template`.raw.format), self.`template`.raw.ch_layout, cuint(samples), 1)
   # Align?
   err_check(lib.av_audio_fifo_read(self.raw, cast[ptr pointer](result.raw.extended_data), samples))
   if self.pts_per_sample:

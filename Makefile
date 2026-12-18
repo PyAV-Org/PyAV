@@ -13,13 +13,13 @@ NIMTOCY ?=
 
 default: build
 
-# The Cython sources are generated from the .nim files (av/**/*.nim,
+# The C sources are generated from the .nim files (av/**/*.nim,
 # include/*.nim) into generated/, which setup.py compiles.
 nim:
 	NIMTOCY=$(NIMTOCY) scripts/nimtocy.sh
 
 build: nim
-	$(PIP) install -U --pre cython setuptools
+	$(PIP) install -U setuptools
 	CFLAGS=$(CFLAGS) LDFLAGS=$(LDFLAGS) $(PYTHON) setup.py build_ext --inplace --debug
 
 clean:

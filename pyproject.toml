@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=78.0", "cython>=3.3.0,<4; python_version < \"3.15\""]
+requires = ["setuptools>=78.0"]
 
 [project]
 name = "av"
@@ -21,7 +21,6 @@ classifiers = [
     "Operating System :: POSIX",
     "Operating System :: Unix",
     "Operating System :: Microsoft :: Windows",
-    "Programming Language :: Cython",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
@@ -40,10 +39,9 @@ zip-safe = false
 [tool.setuptools.packages.find]
 include = ["av*"]
 
-# MANIFEST.in puts the Nim sources and the .pxd files in the sdist; a wheel has
-# no use for them, as cimporting av from another project is not supported.
+# MANIFEST.in puts the Nim sources in the sdist; a wheel has no use for them.
 [tool.setuptools.exclude-package-data]
-"*" = ["*.nim", "*.pxd"]
+"*" = ["*.nim"]
 
 [tool.setuptools.dynamic]
 version = {attr = "av.about.__version__"}
@@ -68,5 +66,5 @@ strict = true
 prerelease = "allow"
 
 [dependency-groups]
-test = ["cython>=3.3.0,<4", "numpy", "pillow", "pytest"]
+test = ["numpy", "pillow", "pytest"]
 lint = ["ruff", "isort", "mypy==2.4.0", {include-group = "test"}]
