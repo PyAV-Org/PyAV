@@ -5,13 +5,13 @@ from av/filter/graph import Graph, contextFor
 from libc/stdint import uintptr_t
 export FilterContext, Filter, Graph
 
-var cinitSentinel: PyObject = PyObject()
+var bypassSentinel: PyObject = PyObject()
 type FilterLink* {.final.} = ref object of RootObj
   graph* {.readonly.}: Graph
   raw {.exportc: "ptr".}: ptr lib.AVFilterLink
 
 proc `=cinit`(self: FilterLink, sentinel: PyObject) =
-  if sentinel isnot cinitSentinel:
+  if sentinel isnot bypassSentinel:
     raise RuntimeError("cannot instantiate FilterLink")
 
 proc input(self: FilterLink): PyObject {.def, property.} =
@@ -47,7 +47,7 @@ proc output(self: FilterLink): PyObject {.def, property.} =
   self.graph.contextFor(cctx).inputs[index]
 
 proc wrap_filter_link*(graph: Graph, raw: ptr lib.AVFilterLink): FilterLink =
-  result = FilterLink(cinitSentinel)
+  result = FilterLink(bypassSentinel)
   result.graph = graph
   result.raw = raw
 
@@ -59,7 +59,7 @@ type FilterPad* = ref object of RootObj
   index* {.readonly.}: cint
 
 proc `=cinit`(self: FilterPad, sentinel: PyObject) =
-  if sentinel isnot cinitSentinel:
+  if sentinel isnot bypassSentinel:
     raise RuntimeError("cannot construct FilterPad")
 
 proc `=repr`(self: FilterPad): PyStr =
@@ -137,7 +137,7 @@ proc alloc_filter_pads*(filter: Filter, raw: ptr Const[lib.AVFilterPad], is_inpu
     elif is_input: context.raw.nb_inputs else: context.raw.nb_outputs)
   var pad: FilterPad
   while i < count:
-    pad = (if context == nil: FilterPad(cinitSentinel) else: FilterContextPad(cinitSentinel))
+    pad = (if context == nil: FilterPad(bypassSentinel) else: FilterContextPad(bypassSentinel))
     pads.append(pad)
     pad.filter = filter
     pad.context = context

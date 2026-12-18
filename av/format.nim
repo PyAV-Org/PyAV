@@ -1,12 +1,12 @@
 import libav as lib
 from py/`enum` import Flag
 
-var cinitBypassSentinel: PyObject = PyObject()
+var bypassSentinel: PyObject = PyObject()
 proc build_container_format*(iptr: ptr Const[lib.AVInputFormat], optr: ptr Const[lib.AVOutputFormat]): ContainerFormat =
   if iptr == nil and optr == nil:
     raise ValueError("needs input format or output format")
 
-  result = ContainerFormat.`=new`(ContainerFormat, cinitBypassSentinel)
+  result = ContainerFormat.`=new`(ContainerFormat, bypassSentinel)
   result.iptr = iptr
   result.optr = optr
   result.name = (if optr != nil: optr.name else: iptr.name)
@@ -45,7 +45,7 @@ type ContainerFormat* {.final.} = ref object of RootObj
   optr*: ptr Const[lib.AVOutputFormat]
 
 proc `=cinit`(self: ContainerFormat, name: PyObject, mode: PyObject = nil) =
-  if name is cinitBypassSentinel:
+  if name is bypassSentinel:
     return
   # We need to hold onto the original name because AVInputFormat.name is
   # actually comma-separated, and so we need to remember which one this was.

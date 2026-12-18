@@ -1,12 +1,12 @@
 import libav as lib
 
 var container_format_postfix: PyStr = (if cpuEndian == littleEndian: "le" else: "be")
-var cinitBypassSentinel: PyObject = PyObject()
+var bypassSentinel: PyObject = PyObject()
 proc get_audio_format*(c_format: lib.AVSampleFormat): AudioFormat =
   ## Get an AudioFormat without going through a string.
   if c_format < 0:
     return nil
-  result = AudioFormat(cinitBypassSentinel)
+  result = AudioFormat(bypassSentinel)
   result.sample_fmt = c_format
 
 type AudioFormat* {.final.} = ref object of RootObj
@@ -14,7 +14,7 @@ type AudioFormat* {.final.} = ref object of RootObj
   sample_fmt*: lib.AVSampleFormat
 
 proc `=cinit`(self: AudioFormat, name: PyObject) =
-  if name is cinitBypassSentinel:
+  if name is bypassSentinel:
     return
   var sampleFmt: lib.AVSampleFormat
   if name of AudioFormat:

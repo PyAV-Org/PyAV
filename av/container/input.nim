@@ -11,7 +11,7 @@ from av/utils import avdict_to_dict
 from py/av/stream import Discard
 export Container, Stream
 
-var cinitBypassSentinel: PyObject = PyObject()
+var bypassSentinel: PyObject = PyObject()
 proc supportsDeviceType(codec: ptr Const[lib.AVCodec], device_type: cint): bool {.raises: [].} =
   var config: ptr Const[lib.AVCodecHWConfig]
   var i: cint = 0
@@ -390,7 +390,7 @@ proc flush_buffers(self: InputContainer) =
       codec_context.flush_buffers()
 
 proc wrap_program*(container: InputContainer, index: cint): Program =
-  result = Program(cinitBypassSentinel)
+  result = Program(bypassSentinel)
   result.container = container
   result.index = index
 
@@ -405,7 +405,7 @@ type Program* {.final.} = ref object of RootObj
   index* {.readonly.}: cint
 
 proc `=cinit`(self: Program, sentinel: PyObject) =
-  if sentinel isnot cinitBypassSentinel:
+  if sentinel isnot bypassSentinel:
     raise RuntimeError("cannot manually instantiate Program")
 
 proc programPtr(self: Program): ptr lib.AVProgram =

@@ -8,7 +8,7 @@ from py/av/sidedata/encparams import VideoEncParams
 from py/av/sidedata/motionvectors import MotionVectors
 export Buffer, Frame
 
-var cinitBypassSentinel: PyObject = PyObject()
+var bypassSentinel: PyObject = PyObject()
 type Type {.pyclass.} = ref object of Enum
   ## Enum class representing different types of frame data in audio/video processing.
   ## Values are mapped to corresponding AV_FRAME_DATA constants from FFmpeg.
@@ -63,11 +63,11 @@ proc `_ missing _`(cls: typedesc[Type], value: PyObject): PyObject {.classmethod
 
 proc wrap_side_data*(frame: Frame, index: cint): SideData =
   if frame.raw.side_data[index].`type` == lib.AV_FRAME_DATA_MOTION_VECTORS:
-    MotionVectors(cinitBypassSentinel, frame, index)
+    MotionVectors(bypassSentinel, frame, index)
   elif frame.raw.side_data[index].`type` == lib.AV_FRAME_DATA_VIDEO_ENC_PARAMS:
-    VideoEncParams(cinitBypassSentinel, frame, index)
+    VideoEncParams(bypassSentinel, frame, index)
   else:
-    SideData(cinitBypassSentinel, frame, index)
+    SideData(bypassSentinel, frame, index)
 
 proc get_display_rotation*(frame: Frame): cint =
   for i in 0 ..< frame.raw.nb_side_data:
@@ -83,7 +83,7 @@ type SideData* = ref object of Buffer
     ## the frame frees its entries when it is unreferenced or made writable.
 
 proc `=cinit`(self: SideData, sentinel: PyObject, frame: Frame, index: cint) =
-  if sentinel isnot cinitBypassSentinel:
+  if sentinel isnot bypassSentinel:
     raise RuntimeError("cannot manually instantiate SideData")
 
   self.frame = frame

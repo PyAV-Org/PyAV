@@ -190,7 +190,7 @@ proc numpyAvbufferFree(opaque: pointer, data: ptr uint8) {.cdecl, nogil, raises:
     acquireGil:
       Py_DECREF(cast[PyObject](opaque))
 
-var cinitBypassSentinel: PyObject = PyObject()
+var bypassSentinel: PyObject = PyObject()
 # `pix_fmt`s supported by Frame.to_ndarray() and Frame.from_ndarray()
 let supported_np_pix_fmts = {"abgr", "argb", "bayer_bggr16be", "bayer_bggr16le", "bayer_bggr8", "bayer_gbrg16be", "bayer_gbrg16le", "bayer_gbrg8", "bayer_grbg16be", "bayer_grbg16le", "bayer_grbg8", "bayer_rggb16be", "bayer_rggb16le", "bayer_rggb8", "bgr24", "bgr48be", "bgr48le", "bgr8", "bgra", "bgra64be", "bgra64le", "gbrap", "gbrap10be", "gbrap10le", "gbrap12be", "gbrap12le", "gbrap14be", "gbrap14le", "gbrap16be", "gbrap16le", "gbrapf32be", "gbrapf32le", "gbrp", "gbrp10be", "gbrp10le", "gbrp12be", "gbrp12le", "gbrp14be", "gbrp14le", "gbrp16be", "gbrp16le", "gbrp9be", "gbrp9le", "gbrpf32be", "gbrpf32le", "gray", "gray10be", "gray10le", "gray12be", "gray12le", "gray14be", "gray14le", "gray16be", "gray16le", "gray8", "gray9be", "gray9le", "grayf32be", "grayf32le", "nv12", "pal8", "rgb24", "rgb48be", "rgb48le", "rgb8", "rgba", "rgba64be", "rgba64le", "rgbaf16be", "rgbaf16le", "rgbaf32be", "rgbaf32le", "rgbf32be", "rgbf32le", "yuv420p", "yuv420p10le", "yuv422p", "yuv422p10le", "yuv444p", "yuv444p16be", "yuv444p16le", "yuva444p16be", "yuva444p16le", "yuvj420p", "yuvj444p", "yuyv422"}
 # Mapping from format name to (itemsize, dtype) for formats where planes
@@ -206,7 +206,7 @@ proc alloc_video_frame*(): VideoFrame =
   ##
   ## You MUST call VideoFrame._init(...) or VideoFrame.initUserAttributes()
   ## before exposing to the user.
-  VideoFrame(cinitBypassSentinel)
+  VideoFrame(bypassSentinel)
 
 proc `_ check_crop`(value, other, size, names: PyObject): PyObject {.def.} =
   var value = value
@@ -424,7 +424,7 @@ type VideoFrame* {.final.} = ref object of Frame
   itsDeviceId*: cint
 
 proc `=cinit`(self: VideoFrame, width, height: PyObject = 0, format: PyObject = "yuv420p") =
-  if width is cinitBypassSentinel:
+  if width is bypassSentinel:
     return
   self.setup(get_pix_fmt(format), width, height)
 
@@ -1052,7 +1052,7 @@ proc from_numpy_buffer(_: typedesc[VideoFrame], array: PyObject, format: PyObjec
   if format.startswith("gbr"):
     # The planar copy drops any row padding the input had.
     linesizes = (array.strides[1],) * array.shape[0]
-  result = VideoFrame(cinitBypassSentinel)
+  result = VideoFrame(bypassSentinel)
   result.`_ image_fill_pointers_numpy`(array, width, height, linesizes, format)
 
 proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height: PyObject, linesizes: PyTuple, format: PyObject) {.def.} =
