@@ -12,6 +12,26 @@ If you just want to look at keyframes, you can set :attr:`.CodecContext.skip_fra
 .. literalinclude:: ../../examples/basics/save_keyframes.py
 
 
+Seeking by Presentation Time
+----------------------------
+
+To find the first video frame at or after an elapsed time, seek to a
+preceding keyframe, then decode forward and compare presentation timestamps.
+With ``stream=``, :meth:`.InputContainer.seek` takes an integer offset in the
+stream's :ref:`time base <time>`, not seconds. Include the stream's start
+timestamp when converting elapsed time to that offset.
+
+Compare each decoded frame's timestamp using its own time base, rather than
+converting seconds to a frame number with the average frame rate. This matters
+when frame intervals vary.
+
+.. code-block:: console
+
+    $ python examples/basics/seek_by_time.py input.mp4 1.25
+
+.. literalinclude:: ../../examples/basics/seek_by_time.py
+
+
 Remuxing
 --------
 
