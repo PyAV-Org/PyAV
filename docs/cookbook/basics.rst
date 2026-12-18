@@ -25,6 +25,9 @@ Compare each decoded frame's timestamp using its own time base, rather than
 converting seconds to a frame number with the average frame rate. This matters
 when frame intervals vary.
 
+Without arguments, the example seeks one second into a sample video. To try
+another video and time:
+
 .. code-block:: console
 
     $ python examples/basics/seek_by_time.py input.mp4 1.25

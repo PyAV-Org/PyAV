@@ -4,19 +4,30 @@ from argparse import ArgumentParser
 from fractions import Fraction
 
 import av
+import av.datasets
 
 
 def main() -> None:
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("video", help="Path to a seekable video file")
     parser.add_argument(
-        "seconds", type=Fraction, help="Elapsed seconds from stream start"
+        "video", nargs="?", help="Path to a seekable video file (default: sample video)"
+    )
+    parser.add_argument(
+        "seconds",
+        nargs="?",
+        type=Fraction,
+        default=Fraction(1),
+        help="Elapsed seconds from stream start (default: %(default)s)",
     )
     args = parser.parse_args()
     if args.seconds < 0:
         parser.error("seconds must be non-negative")
 
-    with av.open(args.video) as container:
+    video = args.video
+    if video is None:
+        video = av.datasets.curated("pexels/time-lapse-video-of-night-sky-857195.mp4")
+
+    with av.open(video) as container:
         if not container.streams.video:
             raise SystemExit("The input has no video stream.")
 
