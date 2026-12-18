@@ -52,7 +52,7 @@ iterator items(self: StreamContainer): Stream =
 
 proc `[]`(self: StreamContainer, index: PyObject): PyObject =
   if index of PyInt:
-    self.get(index)[0]
+    self.streams[index]
   elif isinstance(index, slice):
     cast[PyList](self.streams)[index]
   else:
