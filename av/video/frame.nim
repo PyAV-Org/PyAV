@@ -1125,6 +1125,13 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
     if not channel_last and format in {"yuv444p", "yuvj444p"}:
       array = np.moveaxis(array, 0, 2)  # (channels, h, w) -> (h, w, channels)
     check_ndarray_shape(array, array.shape[2] == channels)
+    var packed: PyStr = `_ packed_rgb`.get(format)
+    if packed != nil and array.shape[0] * array.shape[1] >= 500_000:
+      # From about half a megapixel swscale unpacks on several threads, which
+      # the copy below can't match. The array is in native byte order.
+      if itemsize == 2:
+        packed = packed.removesuffix("le").removesuffix("be") & (if isBigEndian: "be" else: "le")
+      return VideoFrame.from_ndarray(array, format = packed).reformat(format = format)
     array = byteswap_array(array, format.endswith("be"))
     result = VideoFrame(array.shape[1], array.shape[0], format)
     let isGbr: bool = format.startswith("gbr")
