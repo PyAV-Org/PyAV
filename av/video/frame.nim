@@ -309,6 +309,71 @@ proc copy_array_to_frame(array: PyObject, frame: VideoFrame) =
   if size > length:
     raise ValueError(&"expected {size} bytes for the frame, got {length}")
 
+# Copying a row between `n` (3 or 4) planes, a to d, and the packed pixels
+# at p. A loop per count and direction, of statements this plain, is one a
+# compiler turns into vector code, several times faster than numpy's copy of
+# a channel at a time.
+proc packedRow8(p, a, b, c, d: ptr uint8, n, width: cint, unpack: bool) {.nogil, raises: [].} =
+  if n == 3:
+    if unpack:
+      for x in 0 ..< width: a[x] = p[3 * x]; b[x] = p[3 * x + 1]; c[x] = p[3 * x + 2]
+    else:
+      for x in 0 ..< width: p[3 * x] = a[x]; p[3 * x + 1] = b[x]; p[3 * x + 2] = c[x]
+  elif unpack:
+    for x in 0 ..< width: a[x] = p[4 * x]; b[x] = p[4 * x + 1]; c[x] = p[4 * x + 2]; d[x] = p[4 * x + 3]
+  else:
+    for x in 0 ..< width: p[4 * x] = a[x]; p[4 * x + 1] = b[x]; p[4 * x + 2] = c[x]; p[4 * x + 3] = d[x]
+
+proc packedRow16(p8, a8, b8, c8, d8: ptr uint8, n, width: cint, unpack: bool) {.nogil, raises: [].} =
+  let p = cast[ptr uint16](p8)
+  let a = cast[ptr uint16](a8)
+  let b = cast[ptr uint16](b8)
+  let c = cast[ptr uint16](c8)
+  let d = cast[ptr uint16](d8)
+  if n == 3:
+    if unpack:
+      for x in 0 ..< width: a[x] = p[3 * x]; b[x] = p[3 * x + 1]; c[x] = p[3 * x + 2]
+    else:
+      for x in 0 ..< width: p[3 * x] = a[x]; p[3 * x + 1] = b[x]; p[3 * x + 2] = c[x]
+  elif unpack:
+    for x in 0 ..< width: a[x] = p[4 * x]; b[x] = p[4 * x + 1]; c[x] = p[4 * x + 2]; d[x] = p[4 * x + 3]
+  else:
+    for x in 0 ..< width: p[4 * x] = a[x]; p[4 * x + 1] = b[x]; p[4 * x + 2] = c[x]; p[4 * x + 3] = d[x]
+
+proc packedRow32(p8, a8, b8, c8, d8: ptr uint8, n, width: cint, unpack: bool) {.nogil, raises: [].} =
+  let p = cast[ptr uint32](p8)
+  let a = cast[ptr uint32](a8)
+  let b = cast[ptr uint32](b8)
+  let c = cast[ptr uint32](c8)
+  let d = cast[ptr uint32](d8)
+  if n == 3:
+    if unpack:
+      for x in 0 ..< width: a[x] = p[3 * x]; b[x] = p[3 * x + 1]; c[x] = p[3 * x + 2]
+    else:
+      for x in 0 ..< width: p[3 * x] = a[x]; p[3 * x + 1] = b[x]; p[3 * x + 2] = c[x]
+  elif unpack:
+    for x in 0 ..< width: a[x] = p[4 * x]; b[x] = p[4 * x + 1]; c[x] = p[4 * x + 2]; d[x] = p[4 * x + 3]
+  else:
+    for x in 0 ..< width: p[4 * x] = a[x]; p[4 * x + 1] = b[x]; p[4 * x + 2] = c[x]; p[4 * x + 3] = d[x]
+
+proc copyPacked(frame: ptr lib.AVFrame, packed: ptr uint8, n, itemsize: cint, gbr, unpack: bool) {.nogil, raises: [].} =
+  ## Copy every plane of `frame`, of one component each `itemsize` bytes wide,
+  ## to the pixels at `packed` of `n` components each, or back with `unpack`.
+  ## The planes of `gbr` hold the components in the order 1, 2, 0.
+  var plane: array[4, cint]
+  for i in cint(0) ..< 4:
+    plane[i] = (if gbr and i < 3: (i + 2) mod 3 elif i < n: i else: 0)
+  let rowSize = csize_t(frame.width) * csize_t(n) * csize_t(itemsize)
+  for y in 0 ..< frame.height:
+    let p = packed + csize_t(y) * rowSize
+    let a = frame.data[plane[0]] + ptrdiff_t(y) * frame.linesize[plane[0]]
+    let b = frame.data[plane[1]] + ptrdiff_t(y) * frame.linesize[plane[1]]
+    let c = frame.data[plane[2]] + ptrdiff_t(y) * frame.linesize[plane[2]]
+    let d = frame.data[plane[3]] + ptrdiff_t(y) * frame.linesize[plane[3]]
+    if itemsize == 1: packedRow8(p, a, b, c, d, n, frame.width, unpack)
+    elif itemsize == 2: packedRow16(p, a, b, c, d, n, frame.width, unpack)
+    else: packedRow32(p, a, b, c, d, n, frame.width, unpack)
+
 proc views_frame(array: PyObject, frame: VideoFrame): bool =
   ## Whether `array` is a view of one of `frame`'s planes.
   var base = array.base
@@ -735,8 +800,10 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
   import py/numpy as np
   # check size
   let format_name = frame.format.name
+  # Under about half a megapixel swscale runs on one thread, as the copy
+  # below does, without a reformatter to set up.
   let packed = `_ packed_rgb`.get(format_name)
-  if packed != nil:
+  if packed != nil and int64(frame.raw.width) * frame.raw.height >= 500_000:
     return frame.reformat(format = packed).to_ndarray()
   # Planes FFmpeg packs one after another, as the array holds them.
   let fmt = cast[lib.AVPixelFormat](frame.raw.format)
@@ -780,17 +847,21 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
       let h = csize_t(frame.raw.height)
       let w = csize_t(frame.raw.width)
       array = np.empty((if channelFirst: (numPlanes, h, w) else: (h, w, numPlanes)), dtype = dtype)
-      var plane_indices: PyTuple
-      if format_name.startswith("gbr"):
-        plane_indices = (2, 0, 1, *range(3, numPlanes))
+      let isGbr: bool = format_name.startswith("gbr")
+      if not channelFirst and numPlanes >= 3:
+        var view: Py_buffer
+        PyObject_GetBuffer(array, addr view, PyBUF_WRITABLE)
+        releaseGil:
+          copyPacked(frame.raw, cast[ptr uint8](view.buf), cint(numPlanes), cint(itemsize), isGbr, false)
+        PyBuffer_Release(addr view)
       else:
-        plane_indices = PyTuple(range(numPlanes))
-      for i, p_idx in plane_indices:
-        let plane_array = useful_array(planes[p_idx], itemsize, dtype)
-        if channelFirst:
-          array[i] = plane_array
-        else:
-          array[0..^1, 0..^1, i] = plane_array
+        for i in 0 ..< numPlanes:
+          # The planes of gbr hold channels 1, 2 and 0 of rgb.
+          let plane_array = useful_array(planes[(if isGbr and i < 3: (i + 2) mod 3 else: i)], itemsize, dtype)
+          if channelFirst:
+            array[i] = plane_array
+          else:
+            array[0..^1, 0..^1, i] = plane_array
     return byteswap_array(array, format_name.endswith("be"))
   # special cases
   if format_name == "yuv422p10le":
@@ -1054,22 +1125,23 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
     if not channel_last and format in {"yuv444p", "yuvj444p"}:
       array = np.moveaxis(array, 0, 2)  # (channels, h, w) -> (h, w, channels)
     check_ndarray_shape(array, array.shape[2] == channels)
-    var packed: PyStr = `_ packed_rgb`.get(format)
-    if packed != nil:
-      # swscale unpacks the array, which is in native byte order, many times
-      # faster than a copy per channel.
-      if itemsize == 2:
-        packed = packed.removesuffix("le").removesuffix("be") & (if isBigEndian: "be" else: "le")
-      return VideoFrame.from_ndarray(array, format = packed).reformat(format = format)
     array = byteswap_array(array, format.endswith("be"))
     result = VideoFrame(array.shape[1], array.shape[0], format)
     let isGbr: bool = format.startswith("gbr")
-    # not inplace to avoid bad surprises
     let nbChannels: cint = channels
+    let componentSize: cint = itemsize
+    if nbChannels >= 3 and result.raw.width > 0 and result.raw.height > 0 and array.flags.c_contiguous and array.flags.aligned:
+      var view: Py_buffer
+      PyObject_GetBuffer(array, addr view, PyBUF_SIMPLE)
+      releaseGil:
+        copyPacked(result.raw, cast[ptr uint8](view.buf), nbChannels, componentSize, isGbr, true)
+      PyBuffer_Release(addr view)
+      return
+    # not inplace to avoid bad surprises
     for i in 0 ..< nbChannels:
       # The planes of gbr hold channels 1, 2 and 0 of rgb.
       let channel: cint = (if isGbr and i < 3: (i + 1) mod 3 else: i)
-      copy_array_to_plane(array[0..^1, 0..^1, channel], VideoPlane(result, i), itemsize)
+      copy_array_to_plane(array[0..^1, 0..^1, channel], VideoPlane(result, i), csize_t(componentSize))
     return
   # other cases
   if format == "pal8":
