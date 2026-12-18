@@ -20,7 +20,7 @@ Our goal is to provide all of the features that make sense for the contexts that
 Sub-Interpreters
 ----------------
 
-PyAV can enable Cython's per-interpreter module state as experimental groundwork, but it still cannot be imported by CPython sub-interpreters with their own GIL. Cython extension types continue to share internal vtable state between interpreters; repeated or concurrent interpreter creation can crash the process (`Cython issue #6445 <https://github.com/cython/cython/issues/6445>`__). PyAV will not declare compatibility with own-GIL sub-interpreters until Cython supports extension types safely across interpreters.
+PyAV cannot be imported by CPython sub-interpreters with their own GIL: its modules declare that they do not support them, so ``import av`` there raises :exc:`ImportError`.
 
 .. _garbage_collection:
 

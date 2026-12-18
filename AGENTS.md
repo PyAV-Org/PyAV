@@ -20,7 +20,7 @@ make lint
 
 # Gotchas
 
-- Uses Cython so look out for UB
+- The Nim sources become C (scripts/nimtocy.sh), so look out for UB
 
 # Naming in the Nim sources
 
@@ -35,4 +35,4 @@ make lint
   module-level `let`) keeps its leading underscore with `` `_ name` ``
   (`` `_ check_crop` ``, `` `_ thread_local` ``), so it doesn't look public.
 - The wrapped C pointer of a class is `raw* {.exportc: "ptr".}`: Nim code writes
-  `self.raw`, and the generated `.pxd` keeps PyAV's `ptr` for code that cimports it.
+  `self.raw`.

@@ -1,5 +1,5 @@
-name: Generate Cython sources
-description: Build NimToCy and generate the Cython sources in generated/ from the .nim ones.
+name: Generate C sources
+description: Build NimToCy and generate the C sources in generated/ from the .nim ones.
 runs:
   using: composite
   steps:
@@ -13,7 +13,7 @@ runs:
       env:
         # PyAV-Org/NimToCy master, pinned so a NimToCy change can't change a
         # build without a commit here.
-        NIMTOCY_REF: 8c0b4e1b327e0822fdd834725b94670f12fa552cba0829508f778e568da83c87
+        NIMTOCY_REF: 3f06199266d1b70bef058c2e84feb4850d47ff82790d28d319a014912619a8dd
       run: |
         src="$RUNNER_TEMP/nimtocy"
         git clone --quiet https://github.com/PyAV-Org/NimToCy.git "$src"

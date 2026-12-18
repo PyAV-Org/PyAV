@@ -23,7 +23,7 @@ proc `=hash`(self: AudioChannel): PyObject =
 
 var bypassSentinel: PyObject = PyObject()
 proc get_audio_layout*(c_layout: lib.AVChannelLayout): AudioLayout =
-  ## Get an AudioLayout from Cython land.
+  ## Get an AudioLayout from C.
   result = AudioLayout(bypassSentinel)
   err_check(lib.av_channel_layout_copy(addr result.layout, addr c_layout))
 

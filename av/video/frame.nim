@@ -27,8 +27,7 @@ proc cudaDeviceCtxFree(device_ctx: ptr lib.AVHWDeviceContext) {.cdecl, nogil, ra
 
 type `_ CachedFrames` {.final.} = ref object of RootObj
   ## A frames context in CudaContext's cache, freed with this object: so
-  ## however the GC empties the cache, nothing leaks, without a `__del__`
-  ## (which Cython drops from limited-API builds before Python 3.15).
+  ## however the GC empties the cache, nothing leaks, without a `__del__`.
   raw: ptr lib.AVBufferRef
 
 proc `=destroy`(self: `_ CachedFrames`) =

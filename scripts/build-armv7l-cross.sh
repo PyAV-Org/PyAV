@@ -1,7 +1,7 @@
 #! /usr/bin/env bash
 #
 # Cross-compile PyAV's armv7l (32-bit ARM) wheels with zig on an x86_64 host,
-# without QEMU. Only PyAV's Cython->C extensions are compiled; FFmpeg is fetched
+# without QEMU. Only PyAV's C extensions are compiled; FFmpeg is fetched
 # prebuilt for armv7l. zig is the cross compiler, and CPython's cross-build env
 # vars (_PYTHON_HOST_PLATFORM / _PYTHON_SYSCONFIGDATA_NAME) make sysconfig report
 # armv7l without running any armv7l code. The target Python trees + system libs

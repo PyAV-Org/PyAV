@@ -34,7 +34,7 @@ proc warn_unused_options(user: PyStr, unused: PyDict) {.def.} =
         hints.add hint
     if hints:
       message &= ". " & ". ".join(hints)
-    # Cython adds no frames of its own, so this points at the caller's line.
+    # Compiled code adds no frames of its own, so this points at the caller's line.
     warnings.warn(message, UnusedOptionWarning)
 
 proc value_to_str*(value: PyObject): PyStr =

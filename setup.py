@@ -7,6 +7,7 @@ import re
 import shlex
 import subprocess
 import sys
+import sysconfig
 import tempfile
 
 from setuptools import Extension, find_packages, setup
@@ -23,17 +24,22 @@ FFMPEG_LIBRARIES = [
     "swresample",
 ]
 
-# From 3.15 on, the modules are not compiled by Cython but from the C that
-# NimToCy writes for the free-threaded stable ABI, abi3t (PEP 803), which
-# Cython does not target: one binary that every CPython from 3.15 on loads,
-# with the GIL or without.
+# The modules are compiled from the C that NimToCy writes, one file for every
+# target. From 3.15 on, it is for the free-threaded stable ABI, abi3t
+# (PEP 803): one binary that every CPython from 3.15 on loads, with the GIL or
+# without. Before 3.15, the builds with the GIL share the limited API of 3.12
+# (abi3).
 abi3t = sys.implementation.name == "cpython" and sys.version_info >= (3, 15)
 
 if abi3t:
     py_limited_api = True
     options = {"bdist_wheel": {"py_limited_api": "cp315"}}
     define_macros = [("Py_TARGET_ABI3T", "0x030F0000")]
-elif sys.implementation.name == "cpython" and (3, 14) > sys.version_info >= (3, 12):
+elif (
+    sys.implementation.name == "cpython"
+    and sys.version_info >= (3, 12)
+    and not sysconfig.get_config_var("Py_GIL_DISABLED")
+):
     py_limited_api = True
     options = {"bdist_wheel": {"py_limited_api": "cp312"}}
     define_macros = [("Py_LIMITED_API", 0x030C0000)]
@@ -41,6 +47,10 @@ else:
     py_limited_api = False
     options = {}
     define_macros = []
+    # Windows' prebuilt pyconfig.h links python3Xt.lib only when the build
+    # defines this.
+    if platform.system() == "Windows" and sysconfig.get_config_var("Py_GIL_DISABLED"):
+        define_macros.append(("Py_GIL_DISABLED", "1"))
 
 
 def get_config_from_directory(ffmpeg_dir):
@@ -130,33 +140,16 @@ else:
     }
 
 IMPORT_NAME = "av"
-# The sources, generated from the .nim ones by scripts/nimtocy.sh:
-# GENERATED_DIR/av/**/*.py + .pxd for Cython, the .c of each for abi3t, and
-# GENERATED_DIR/include/*.pxd.
+# The C sources, generated from the .nim ones by scripts/nimtocy.sh.
 GENERATED_DIR = "generated"
-SHARED_MODULE_NAME = f"{IMPORT_NAME}._cyutil"
 BUNDLE_NAME = f"{IMPORT_NAME}._bundle"
 
-compiler_directives = {
-    "c_string_type": "str",
-    "c_string_encoding": "utf8",
-    "embedsignature": True,
-    "binding": False,
-    "language_level": 3,
-    "freethreading_compatible": True,
-    "emit_code_comments": False,
-    # Otherwise every cdef class gets a __reduce_cython__ and a
-    # __setstate_cython__, which for all but a few only raise the TypeError
-    # that pickle raises without them. A class that pickles asks for them.
-    "auto_pickle": False,
-}
 
-
-def make_extension(name, sources, extra_include_dirs=()):
+def make_extension(name, sources):
     return Extension(
         name,
         sources=sources,
-        include_dirs=[*extra_include_dirs, *extension_extra["include_dirs"]],
+        include_dirs=extension_extra["include_dirs"],
         libraries=extension_extra["libraries"],
         library_dirs=extension_extra["library_dirs"],
         define_macros=define_macros,
@@ -164,8 +157,8 @@ def make_extension(name, sources, extra_include_dirs=()):
     )
 
 
-def generated_modules(suffix):
-    """(module name, path) of each generated file of the package with `suffix`."""
+def generated_modules():
+    """(module name, path) of each generated C file of the package."""
     if not os.path.isdir(os.path.join(GENERATED_DIR, IMPORT_NAME)):
         print(f"{GENERATED_DIR}/ is missing: run scripts/nimtocy.sh (or `make nim`)")
         exit(1)
@@ -175,7 +168,7 @@ def generated_modules(suffix):
     ):
         for filename in filenames:
             base, ext = os.path.splitext(filename)
-            if ext != suffix:
+            if ext != ".c":
                 continue
             path = os.path.join(dirname, filename)
             # Windows accepts / and \ alike, and os.sep is \ there.
@@ -183,67 +176,15 @@ def generated_modules(suffix):
             yield rel.replace("/", ".").replace(os.sep, "."), path
 
 
-def cython_modules():
-    """The modules, cythonized from the generated .py files."""
-    from Cython.Build import cythonize
-    from Cython.Compiler.AutoDocTransforms import EmbedSignature
-
-    # Monkey-patch Cython to not overwrite embedded signatures.
-    old_embed_signature = EmbedSignature._embed_signature
-
-    def new_embed_signature(self, sig, doc):
-        # Strip any `self` parameters from the front.
-        sig = re.sub(r"\(self(,\s+)?", "(", sig)
-
-        # If they both start with the same signature; skip it.
-        if sig and doc:
-            new_name = sig.split("(")[0].strip()
-            old_name = doc.split("(")[0].strip()
-            if new_name == old_name:
-                return doc
-            if new_name.endswith("." + old_name):
-                return doc
-
-        return old_embed_signature(self, sig, doc)
-
-    EmbedSignature._embed_signature = new_embed_signature
-
-    extensions = [
-        Extension(
-            SHARED_MODULE_NAME,
-            sources=[],
-            define_macros=define_macros,
-            py_limited_api=py_limited_api,
-        ),
-    ]
-    for mod_name, path in generated_modules(".py"):
-        extensions.append(make_extension(mod_name, [path]))
-
-    # Cythonize in one pass so that the shared module can be generated alongside
-    # the modules that import from it.
-    return cythonize(
-        extensions,
-        compiler_directives=compiler_directives,
-        build_dir="src",
-        include_path=[os.path.join(GENERATED_DIR, "include"), GENERATED_DIR],
-        shared_utility_qualified_name=SHARED_MODULE_NAME,
-    )
-
-
-def abi3t_modules():
-    """The modules, from the C that NimToCy wrote for abi3t."""
-    return [make_extension(name, [path]) for name, path in generated_modules(".c")]
-
-
-ext_modules = abi3t_modules() if abi3t else cython_modules()
+ext_modules = [make_extension(name, [path]) for name, path in generated_modules()]
 
 
 # Every compiled module is linked into one binary, av._bundle, instead of one
 # shared library each: a module costs tens of kilobytes of its own however
 # little it holds, so the single binary is about half the size. Each is still
 # its own Python module. av/__init__.py installs the finder that asks the
-# bundle for them by name, so imports, `__module__` and cimports are unchanged.
-# A module Cython wrote is found by its PyInit_ function; one for abi3t, by its
+# bundle for them by name, so imports and `__module__` are unchanged.
+# A module is found by its PyInit_ function; one for abi3t, by its
 # PyModExport_ function (PEP 793), which gives the slots to make it from.
 BUNDLE_SOURCE = """\
 /* Generated by setup.py; do not edit. */
@@ -394,7 +335,9 @@ def make_bundle(modules):
     # Only the bundle's own init function is exported: the modules' are called
     # from inside it.
     no_export = (
-        ("PyMODEXPORT_FUNC", "PySlot *") if abi3t else ("CYTHON_NO_PYINIT_EXPORT", None)
+        ("PyMODEXPORT_FUNC", "PySlot *")
+        if abi3t
+        else ("NIMTOCY_NO_PYINIT_EXPORT", None)
     )
     # Every module's init function is named after its last component alone
     # (`PyInit_frame` for av.frame, av.audio.frame and av.video.frame), so
