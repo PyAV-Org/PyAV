@@ -94,7 +94,7 @@ proc from_ndarray(_: typedesc[AudioFrame], array: PyObject, format: PyObject = "
   # holds its planes, so one copy fills them all.
   if result.bufSize != 0 and array.flags.c_contiguous:
     var view: Py_buffer
-    discard PyObject_GetBuffer(array, addr view, PyBUF_SIMPLE)
+    PyObject_GetBuffer(array, addr view, PyBUF_SIMPLE)
     let fits = csize_t(view.len) == result.bufSize
     if fits:
       memcpy(result.buffer, view.buf, result.bufSize)
@@ -174,7 +174,7 @@ proc to_ndarray(self: AudioFrame, copy: PyObject = nil): PyObject {.def.} =
 
   result = np.empty((nbPlanes, count), dtype = dtype)
   var view: Py_buffer
-  discard PyObject_GetBuffer(result, addr view, PyBUF_WRITABLE)
+  PyObject_GetBuffer(result, addr view, PyBUF_WRITABLE)
   let dst = cast[ptr uint8](view.buf)
   for i in 0 ..< nbPlanes:
     memcpy(dst + csize_t(i) * rowSize, self.raw.extended_data[i], rowSize)

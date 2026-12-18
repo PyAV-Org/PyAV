@@ -233,7 +233,9 @@ type PictureType {.pyclass.} = ref object of IntEnum
 
 let isBigEndian: bool = cpuEndian == bigEndian
 proc byteswap_array(array: PyObject, big_endian: bool): PyObject {.inline.} =
-  if isBigEndian != big_endian: array.byteswap() else: array
+  # A cast to the other byte order swaps as it copies, several times faster
+  # than byteswap().
+  if isBigEndian != big_endian: array.astype(array.dtype.newbyteorder()).view(array.dtype) else: array
 
 # Planar RGB that swscale packs without changing a value, several times faster
 # than numpy interleaves the planes. Not 9 to 14 bit, which it rescales to 16.
@@ -294,7 +296,7 @@ proc copy_array_to_frame(array: PyObject, frame: VideoFrame) =
     array = array.copy()
   let fmt = cast[lib.AVPixelFormat](frame.raw.format)
   var view: Py_buffer
-  discard PyObject_GetBuffer(array, addr view, PyBUF_SIMPLE)
+  PyObject_GetBuffer(array, addr view, PyBUF_SIMPLE)
   var srcData: array[4, ptr uint8]
   var srcLinesize: array[4, cint]
   let size = lib.av_image_fill_arrays(addr srcData[0], addr srcLinesize[0], cast[ptr Const[uint8]](view.buf), fmt, frame.raw.width, frame.raw.height, 1)
@@ -667,12 +669,14 @@ proc to_image(self: VideoFrame, kwargs: PyKwargs): PyObject {.def.} =
   ##
   ## .. note:: PIL or Pillow must be installed.
   from py/PIL import Image
-  let plane: VideoPlane = self.reformat(format = "rgb24", **kwargs).planes[0]
+  # Pillow stores RGB as four bytes a pixel, so it copies rgb0 rows as they
+  # are, where it would unpack rgb24 pixel by pixel.
+  let plane: VideoPlane = self.reformat(format = "rgb0", **kwargs).planes[0]
   # The raw decoder skips the row padding itself. For bottom-up frames
   # (negative line_size) the buffer protocol exposes rows from the lowest
   # address, which is orientation -1 to the decoder.
   let lineSize: cint = plane.line_size
-  Image.frombytes("RGB", (plane.width, plane.height), plane, "raw", "RGB", abs(lineSize), (if lineSize < 0: -1 else: 1))
+  Image.frombytes("RGB", (plane.width, plane.height), plane, "raw", "RGBX", abs(lineSize), (if lineSize < 0: -1 else: 1))
 
 proc to_ndarray(self: VideoFrame, channel_last: PyObject = false, copy: PyObject = nil, kwargs: PyKwargs): PyObject {.def.} =
   ## Get a numpy array of this frame.
@@ -747,7 +751,7 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
     let size = err_check(lib.av_image_get_buffer_size(fmt, frame.raw.width, frame.raw.height, 1))
     let joined = np.empty(size div itemsize, dtype = dtype)
     var view: Py_buffer
-    discard PyObject_GetBuffer(joined, addr view, PyBUF_WRITABLE)
+    PyObject_GetBuffer(joined, addr view, PyBUF_WRITABLE)
     var res: cint
     releaseGil:
       res = lib.av_image_copy_to_buffer(cast[ptr uint8](view.buf), size, cast[ptr ptr Const[uint8]](addr frame.raw.data[0]), cast[ptr Const[cint]](addr frame.raw.linesize[0]), fmt, frame.raw.width, frame.raw.height, 1)
@@ -1050,14 +1054,22 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
     if not channel_last and format in {"yuv444p", "yuvj444p"}:
       array = np.moveaxis(array, 0, 2)  # (channels, h, w) -> (h, w, channels)
     check_ndarray_shape(array, array.shape[2] == channels)
+    var packed: PyStr = `_ packed_rgb`.get(format)
+    if packed != nil:
+      # swscale unpacks the array, which is in native byte order, many times
+      # faster than a copy per channel.
+      if itemsize == 2:
+        packed = packed.removesuffix("le").removesuffix("be") & (if isBigEndian: "be" else: "le")
+      return VideoFrame.from_ndarray(array, format = packed).reformat(format = format)
     array = byteswap_array(array, format.endswith("be"))
     result = VideoFrame(array.shape[1], array.shape[0], format)
-    if result.format.name.startswith("gbr"):
-      # rgb -> gbr
-      array = np.concatenate([array[0..^1, 0..^1, 1..<3], array[0..^1, 0..^1, 0..<1], array[0..^1, 0..^1, 3..^1]], axis = 2)
+    let isGbr: bool = format.startswith("gbr")
     # not inplace to avoid bad surprises
-    for i in 0 ..< channels:
-      copy_array_to_plane(array[0..^1, 0..^1, i], VideoPlane(result, i), itemsize)
+    let nbChannels: cint = channels
+    for i in 0 ..< nbChannels:
+      # The planes of gbr hold channels 1, 2 and 0 of rgb.
+      let channel: cint = (if isGbr and i < 3: (i + 1) mod 3 else: i)
+      copy_array_to_plane(array[0..^1, 0..^1, channel], VideoPlane(result, i), itemsize)
     return
   # other cases
   if format == "pal8":
