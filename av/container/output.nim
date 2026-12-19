@@ -253,13 +253,13 @@ proc add_mux_stream(self: OutputContainer, codec_name: PyStr, rate: PyObject = n
   ## :rtype: The new :class:`~av.stream.Stream`.
   self.assertOpen()
   # Find the codec to get its id and type (try encoder first, then decoder).
-  let codec_name_bytes: PyBytes = codec_name.encode()
-  var codec: ptr Const[lib.AVCodec] = lib.avcodec_find_encoder_by_name(codec_name_bytes)
+  let cCodecName: ptr cchar = codec_name
+  var codec: ptr Const[lib.AVCodec] = lib.avcodec_find_encoder_by_name(cCodecName)
   var codecDescriptor: ptr Const[lib.AVCodecDescriptor] = nil
   if codec == nil:
-    codec = lib.avcodec_find_decoder_by_name(codec_name_bytes)
+    codec = lib.avcodec_find_decoder_by_name(cCodecName)
   if codec == nil:
-    codecDescriptor = lib.avcodec_descriptor_get_by_name(codec_name_bytes)
+    codecDescriptor = lib.avcodec_descriptor_get_by_name(cCodecName)
     if codecDescriptor == nil:
       raise ValueError(&"Unknown codec: {codec_name!r}")
 
@@ -417,9 +417,8 @@ proc add_attachment(self: OutputContainer, name, mimetype: PyStr, data: PyBytes)
     setCodecparExtradata(stream, cast[ptr uint8](cast[ptr cchar](data)), cast[cint](len(data)))
   # Wrap as user-land stream.
   let meta_ptr = addr stream.metadata
-  err_check(lib.av_dict_set(meta_ptr, b"filename", name.encode(), 0))
-  let mime_bytes = mimetype.encode()
-  err_check(lib.av_dict_set(meta_ptr, b"mimetype", mime_bytes, 0))
+  err_check(lib.av_dict_set(meta_ptr, b"filename", name, 0))
+  err_check(lib.av_dict_set(meta_ptr, b"mimetype", mimetype, 0))
   result = wrap_stream(self, stream, nil)
   self.streams.add_stream(result)
 
@@ -436,12 +435,12 @@ proc add_data_stream(self: OutputContainer, codec_name: PyObject = nil, options:
   var codec: ptr Const[lib.AVCodec] = nil
   var codecDescriptor: ptr Const[lib.AVCodecDescriptor] = nil
   if codec_name != nil:
-    let codec_name_bytes: PyBytes = codec_name.encode()
-    codec = lib.avcodec_find_encoder_by_name(codec_name_bytes)
+    let cCodecName: ptr cchar = codec_name
+    codec = lib.avcodec_find_encoder_by_name(cCodecName)
     if codec == nil:
-      codec = lib.avcodec_find_decoder_by_name(codec_name_bytes)
+      codec = lib.avcodec_find_decoder_by_name(cCodecName)
     if codec == nil:
-      codecDescriptor = lib.avcodec_descriptor_get_by_name(codec_name_bytes)
+      codecDescriptor = lib.avcodec_descriptor_get_by_name(cCodecName)
       if codecDescriptor == nil:
         raise ValueError(&"Unknown data codec: {codec_name}")
 
