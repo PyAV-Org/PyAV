@@ -239,6 +239,32 @@ proc byteswap_array(array: PyObject, big_endian: bool): PyObject {.inline.} =
 # Planar RGB that swscale packs without changing a value, several times faster
 # than numpy interleaves the planes. Not 9 to 14 bit, which it rescales to 16.
 let `_ packed_rgb` = {"gbrp": "rgb24", "gbrap": "rgba", "gbrp16le": "rgb48le", "gbrp16be": "rgb48be", "gbrap16le": "rgba64le", "gbrap16be": "rgba64be"}
+
+# What to_ndarray needs to know of each format in npPixFmtDtypes, by
+# AVPixelFormat, so that it doesn't look the format up by name.
+type NpInfo = object
+  known, gbr, bigEndian, packed: bool
+  itemsize, dtype: uint8  # dtype: an index into npDtypeNames
+
+let npDtypeNames: PyTuple = ("uint8", "uint16", "float16", "float32")
+var npInfo: array[lib.AV_PIX_FMT_NB, NpInfo]
+
+proc initNpInfo() =
+  for name, value in npPixFmtDtypes.pairs:
+    let fmt = cint(lib.av_get_pix_fmt(name))
+    if fmt < 0:
+      continue  # not in this FFmpeg
+    let (size, dtype) = value
+    npInfo[fmt].known = true
+    npInfo[fmt].itemsize = uint8(size)
+    for i, dtypeName in npDtypeNames:
+      if dtypeName == dtype:
+        npInfo[fmt].dtype = uint8(i)
+    npInfo[fmt].gbr = name.startswith("gbr")
+    npInfo[fmt].bigEndian = name.endswith("be")
+    npInfo[fmt].packed = name in `_ packed_rgb`
+
+initNpInfo()
 proc copy_bytes_to_plane(img_bytes: PyObject, plane: VideoPlane, bytes_per_pixel: csize_t, flip_horizontal, flip_vertical: bool) =
   let i_buf: MemoryView[Const[uint8]] = img_bytes
   var iPos: csize_t = 0
@@ -763,15 +789,15 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
     raise ValueError("Cannot convert a hardware frame to numpy directly.")
 
   import py/numpy as np
-  # check size
-  let format_name = frame.format.name
+  let fmt = cast[lib.AVPixelFormat](frame.raw.format)
+  var info: NpInfo
+  if cint(fmt) >= 0 and fmt < lib.AV_PIX_FMT_NB:
+    info = npInfo[cint(fmt)]
   # Under about half a megapixel swscale runs on one thread, as the copy
   # below does, without a reformatter to set up.
-  let packed = `_ packed_rgb`.get(format_name)
-  if packed != nil and int64(frame.raw.width) * frame.raw.height >= 500_000:
-    return frame.reformat(format = packed).to_ndarray()
+  if info.packed and int64(frame.raw.width) * frame.raw.height >= 500_000:
+    return frame.reformat(format = `_ packed_rgb`[frame.format.name]).to_ndarray()
   # Planes FFmpeg packs one after another, as the array holds them.
-  let fmt = cast[lib.AVPixelFormat](frame.raw.format)
   if fmt in {lib.AV_PIX_FMT_YUV420P, lib.AV_PIX_FMT_YUVJ420P, lib.AV_PIX_FMT_YUV422P, lib.AV_PIX_FMT_YUV420P10LE}:
     assert frame.raw.width mod 2 == 0, "width has to be even for this format"
     assert frame.raw.height mod 2 == 0, "height has to be even for this format"
@@ -792,13 +818,12 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
     return joined.reshape(-1, frame.raw.width)
   let planes: PyTupleOf[VideoPlane] = frame.planes
   # cases planes are simply concatenated in shape (height, width, channels)
-  var itemsize: cuint
-  var dtype: PyObject
-  if format_name in npPixFmtDtypes:
-    if format_name == "yuyv422":
+  if info.known:
+    if fmt == lib.AV_PIX_FMT_YUYV422:
       assert frame.raw.width mod 2 == 0, "width has to be even for yuyv422"
       assert frame.raw.height mod 2 == 0, "height has to be even for yuyv422"
-    (itemsize, dtype) = npPixFmtDtypes[format_name]
+    let itemsize = cuint(info.itemsize)
+    let dtype: PyStr = npDtypeNames[info.dtype]
     let numPlanes = csize_t(len(planes))
     var array: PyObject
     if numPlanes == 1:
@@ -808,11 +833,11 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
       # general case
       # Copying whole planes is far cheaper than interleaving them, so
       # channel-first output is built in that order.
-      let channelFirst = not channel_last and format_name in {"yuv444p", "yuvj444p"}
+      let channelFirst = not channel_last and fmt in {lib.AV_PIX_FMT_YUV444P, lib.AV_PIX_FMT_YUVJ444P}
       let h = csize_t(frame.raw.height)
       let w = csize_t(frame.raw.width)
       array = np.empty((if channelFirst: (numPlanes, h, w) else: (h, w, numPlanes)), dtype = dtype)
-      let isGbr: bool = format_name.startswith("gbr")
+      let isGbr = info.gbr
       if not channelFirst and numPlanes >= 3:
         var view: Py_buffer
         PyObject_GetBuffer(array, addr view, PyBUF_WRITABLE)
@@ -827,9 +852,9 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
             array[i] = plane_array
           else:
             array[0..^1, 0..^1, i] = plane_array
-    return byteswap_array(array, format_name.endswith("be"))
+    return byteswap_array(array, info.bigEndian)
   # special cases
-  if format_name == "yuv422p10le":
+  if fmt == lib.AV_PIX_FMT_YUV422P10LE:
     assert frame.raw.width mod 2 == 0, "width has to be even for this format"
     assert frame.raw.height mod 2 == 0, "height has to be even for this format"
     # Read planes as uint16 at their original width
@@ -842,13 +867,13 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
     if channel_last:
       return np.stack([y, u_full, v_full], axis = 2)
     return np.stack([y, u_full, v_full], axis = 0)
-  if format_name == "pal8":
+  if fmt == lib.AV_PIX_FMT_PAL8:
     let image = useful_array(planes[0])
     let palette = np.frombuffer(planes[1], "i4").astype(">i4").reshape(-1, 1).view(np.uint8)
     return (image, palette)
-  if format_name == "nv12":
+  if fmt == lib.AV_PIX_FMT_NV12:
     return np.hstack([useful_array(planes[0]).reshape(-1), useful_array(planes[1], 2).reshape(-1)]).reshape(-1, frame.raw.width)
-  raise ValueError(&"Conversion to numpy array with format `{format_name}` is not yet supported")
+  raise ValueError(&"Conversion to numpy array with format `{frame.format.name}` is not yet supported")
 
 proc set_image(self: VideoFrame, img: PyObject) {.def.} =
   ## Update content from a ``PIL.Image``.
