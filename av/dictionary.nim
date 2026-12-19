@@ -114,7 +114,7 @@ proc pop(self: Dictionary, key: PyStr): PyObject {.def.} =
   ##
   ## :raises KeyError: If `key` is not present.
   result = self[key]
-  del self[key]
+  err_check(lib.av_dict_set(addr self.raw, key, nil, 0))
 
 proc update(self: Dictionary, other: PyObject = (), _: PosOnly, kwds: PyKwargs) {.def.} =
   ## Update with key/value pairs from `other` and `kwds`, overwriting

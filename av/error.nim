@@ -190,7 +190,7 @@ type ContainerTimeoutError {.pyclass, bases: [ExitError, TimeoutError].} = ref o
   # TimeoutError.
 
 # (ErrorType member, error code, exception class)
-let ffmpegSpecs = (
+let ffmpegSpecs: PyTuple = (
   ("BSF_NOT_FOUND", -lib.AVERROR_BSF_NOT_FOUND, BSFNotFoundError),
   ("BUG", -lib.AVERROR_BUG, BugError),
   ("BUFFER_TOO_SMALL", -lib.AVERROR_BUFFER_TOO_SMALL, BufferTooSmallError),
@@ -220,7 +220,7 @@ let ffmpegSpecs = (
   ("PYAV_CALLBACK", stashedErrorCode, PyAVCallbackError),
 )
 
-var errorTypeMembers = PyList()
+var errorTypeMembers: PyList = PyList()
 for spec in ffmpegSpecs:
   errorTypeMembers.add((spec[0], spec[1]))
 let ErrorType = `enum`.IntEnum("ErrorType", errorTypeMembers, module = `=name`)
@@ -268,8 +268,6 @@ for code in errno.errorcode:
 
 for spec in ffmpegSpecs:
   classes[spec[1]] = spec[2]
-
-del ffmpegSpecs, spec
 
 # Storage for stashing.
 var excState: PyObject = local()

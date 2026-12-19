@@ -719,4 +719,4 @@ proc tryExtractExtradata(self: OutputContainer, packet: Packet) =
     # A stream's first packet is the only reliable place to find in-band
     # parameter sets, so stop waiting on this stream regardless of the
     # result, falling back to the muxer's default behavior.
-    del self.extradataBsfs[idx]
+    discard self.extradataBsfs.pop(idx)
