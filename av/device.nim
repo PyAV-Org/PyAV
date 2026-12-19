@@ -41,7 +41,7 @@ proc `_ enumerate_via_log_fallback`(format_name: PyStr): PyListOf[DeviceInfo] {.
 
   let fmt: ptr Const[lib.AVInputFormat] = lib.av_find_input_format(format_name)
   var opts: ptr lib.AVDictionary = nil
-  discard lib.av_dict_set(addr opts, b"list_devices", b"1", 0)
+  discard lib.av_dict_set(addr opts, "list_devices", "1", 0)
   var ctx: ptr lib.AVFormatContext = nil
   # Temporarily enable INFO logging so Capture receives device list messages.
   let old_level = avlogging.get_level()
@@ -49,7 +49,7 @@ proc `_ enumerate_via_log_fallback`(format_name: PyStr): PyListOf[DeviceInfo] {.
   try:
     with avlogging.Capture() as logs:
       releaseGil:
-        discard lib.avformat_open_input(addr ctx, b"", fmt, addr opts)
+        discard lib.avformat_open_input(addr ctx, "", fmt, addr opts)
         if ctx != nil:
           lib.avformat_close_input(addr ctx)
 

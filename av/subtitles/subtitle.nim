@@ -155,13 +155,13 @@ proc `=cinit`(self: Subtitle, subtitle: SubtitleSet, index: cint) =
   self.proxy = subtitle.proxy
   self.raw = self.proxy.struct.rects[index]
   if self.raw.`type` == lib.SUBTITLE_NONE:
-    self.`type` = b"none"
+    self.`type` = "none"
   elif self.raw.`type` == lib.SUBTITLE_BITMAP:
-    self.`type` = b"bitmap"
+    self.`type` = "bitmap"
   elif self.raw.`type` == lib.SUBTITLE_TEXT:
-    self.`type` = b"text"
+    self.`type` = "text"
   elif self.raw.`type` == lib.SUBTITLE_ASS:
-    self.`type` = b"ass"
+    self.`type` = "ass"
   else:
     raise ValueError(&"unknown subtitle type {self.raw.`type`!r}")
 
@@ -238,7 +238,7 @@ proc `=repr`(self: AssSubtitle): PyStr =
 proc ass(self: AssSubtitle): PyBytes {.def, property.} =
   ## Returns the subtitle in the ASS/SSA format. Used by the vast majority of subtitle formats.
   if self.raw.ass isnot nil: PyBytes_FromString(self.raw.ass)
-  else: b""
+  else: PyBytes("")
 
 proc dialogue(self: AssSubtitle): PyBytes {.def, property.} =
   ## Extract the plain text from the ASS dialogue line.
@@ -252,7 +252,7 @@ proc dialogue(self: AssSubtitle): PyBytes {.def, property.} =
   let text: ptr cchar = assText
   # A `{` opens an override block only when a `}` follows somewhere; knowing
   # the last one up front avoids searching ahead from every `{`.
-  let lastClose: Py_ssize_t = assText.rfind(b"}")
+  let lastClose: Py_ssize_t = assText.rfind("}")
   var resultValue: bytearray = bytearray()
   var
     i: Py_ssize_t = 0
@@ -295,4 +295,4 @@ proc dialogue(self: AssSubtitle): PyBytes {.def, property.} =
 
 proc text(self: AssSubtitle): PyBytes {.def, property.} =
   ## Rarely used attribute. You're probably looking for dialogue.
-  if self.raw.text isnot nil: PyBytes_FromString(self.raw.text) else: b""
+  if self.raw.text isnot nil: PyBytes_FromString(self.raw.text) else: PyBytes("")

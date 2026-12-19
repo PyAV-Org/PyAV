@@ -417,8 +417,8 @@ proc add_attachment(self: OutputContainer, name, mimetype: PyStr, data: PyBytes)
     setCodecparExtradata(stream, cast[ptr uint8](cast[ptr cchar](data)), cast[cint](len(data)))
   # Wrap as user-land stream.
   let meta_ptr = addr stream.metadata
-  err_check(lib.av_dict_set(meta_ptr, b"filename", name, 0))
-  err_check(lib.av_dict_set(meta_ptr, b"mimetype", mimetype, 0))
+  err_check(lib.av_dict_set(meta_ptr, "filename", name, 0))
+  err_check(lib.av_dict_set(meta_ptr, "mimetype", mimetype, 0))
   result = wrap_stream(self, stream, nil)
   self.streams.add_stream(result)
 

@@ -520,7 +520,7 @@ proc setupEncodeHwframes(self: CodecContext) =
     swFormat = cast[lib.AVPixelFormat](self.raw.pix_fmt)
   # If they left it as the hardware format (or unset), pick a sane default.
   if swFormat == hwFormat or swFormat == lib.AV_PIX_FMT_NONE:
-    swFormat = lib.av_get_pix_fmt(b"nv12")
+    swFormat = lib.av_get_pix_fmt("nv12")
   var framesRef: ptr lib.AVBufferRef = lib.av_hwframe_ctx_alloc(self.hwaccel_ctx.raw)
   if framesRef == nil:
     raise MemoryError("av_hwframe_ctx_alloc() failed")

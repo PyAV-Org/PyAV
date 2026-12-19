@@ -143,7 +143,7 @@ proc get_frames_ctx(self: CudaContext, sw_fmt: lib.AVPixelFormat, width, height:
 
   try:
     let framesCtx = cast[ptr lib.AVHWFramesContext](framesRef.data)
-    framesCtx.format = get_pix_fmt(b"cuda")
+    framesCtx.format = get_pix_fmt("cuda")
     framesCtx.sw_format = sw_fmt
     framesCtx.width = PyInt(width)
     framesCtx.height = PyInt(height)
@@ -168,15 +168,15 @@ proc consumeDlpack(obj, stream: PyObject): ptr DLManagedTensor =
     capsule = (if stream == nil: obj.`=dlpack`() else: obj.`=dlpack`(stream = stream))
   else:
     capsule = obj
-  if not PyCapsule_IsValid(capsule, b"dltensor"):
+  if not PyCapsule_IsValid(capsule, "dltensor"):
     PyErr_Clear()
     raise TypeError("expected a DLPack capsule or an object implementing __dlpack__")
 
-  result = cast[ptr DLManagedTensor](PyCapsule_GetPointer(capsule, b"dltensor"))
+  result = cast[ptr DLManagedTensor](PyCapsule_GetPointer(capsule, "dltensor"))
   if result == nil:
     raise ValueError("PyCapsule_GetPointer returned NULL")
 
-  if PyCapsule_SetName(capsule, b"used_dltensor") != 0:
+  if PyCapsule_SetName(capsule, "used_dltensor") != 0:
     raise RuntimeError("PyCapsule_SetName failed")
 
 proc dlpackAvbufferFree(opaque: pointer, data: ptr uint8) {.cdecl, nogil, raises: [].} =
@@ -1341,9 +1341,9 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
   if not (planes of PyTuple or planes of PyList):
     planes = (planes,)
   let swFmt = get_pix_fmt(format)
-  let nv12 = get_pix_fmt(b"nv12")
-  let p010le = get_pix_fmt(b"p010le")
-  let p016le = get_pix_fmt(b"p016le")
+  let nv12 = get_pix_fmt("nv12")
+  let p010le = get_pix_fmt("p010le")
+  let p016le = get_pix_fmt("p016le")
   if swFmt notin (nv12, p010le, p016le):
     return VideoFrame.`_ from_dlpack_planar`(planes, swFmt, format, width, height, stream, device_id)
   if len(planes) != 2:
@@ -1475,7 +1475,7 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
 
         ctx = cast[CudaContext](cuda_context)
       framesRef = ctx.get_frames_ctx(swFmt, width, height)
-      frame.raw.format = get_pix_fmt(b"cuda")
+      frame.raw.format = get_pix_fmt("cuda")
       frame.raw.hw_frames_ctx = framesRef
       frame.itsDeviceId = device_id
       frame.itsCudaCtx = ctx

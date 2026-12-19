@@ -281,7 +281,7 @@ proc data(self: AttachmentStream): PyBytes {.def, property.} =
   let extradata: ptr cuchar = self.raw.codecpar.extradata
   let size: Py_ssize_t = self.raw.codecpar.extradata_size
   if extradata == nil or size <= 0:
-    return b""
+    return ""
   let payload = bytearray(size)
   for i in 0 ..< size:
     payload[i] = extradata[i]
