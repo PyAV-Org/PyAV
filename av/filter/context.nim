@@ -9,6 +9,7 @@ from av/filter/link import FilterPad, alloc_filter_pads
 from av/frame import Frame
 from av/video/frame import alloc_video_frame
 from libc/errno import EAGAIN
+from libc/string import strlen
 export Filter, Graph
 
 var kindOther: cuchar = 0
@@ -181,23 +182,16 @@ proc process_command(self: FilterContext, cmd: PyObject, arg: PyObject = nil, re
     cArg = arg
   var cRes: ptr cchar = nil
   var ret: cint
-  var res_buf: OrNone[bytearray] = nil
-  var view: MemoryView[cuchar]
-  var b: PyBytes
-  var nul: Py_ssize_t
+  var res: string
   if res_len > 0:
-    res_buf = bytearray(res_len)
-    view = res_buf
-    cRes = cast[ptr cchar](addr view[0])
+    res = newString(res_len)
+    cRes = cast[ptr cchar](cstring(res))
   releaseGil:
     ret = lib.avfilter_process_command(self.raw, cCmd, cArg, cRes, res_len, flags)
 
   err_check(ret)
-  if res_buf != nil:
-    b = PyBytes(res_buf)
-    nul = b.find(b"\x00")
-    if nul >= 0:
-      b = b[0..<nul]
-    if b:
-      return b.decode("utf-8", "strict")
+  # The filter writes a NUL-terminated reply into the buffer.
+  res.setLen(strlen(cstring(res)))
+  if res.len > 0:
+    return res
   nil
