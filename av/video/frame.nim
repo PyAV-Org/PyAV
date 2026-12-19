@@ -324,11 +324,11 @@ proc packedRow8(p, a, b, c, d: ptr uint8, n, width: cint, unpack: bool) {.nogil,
     for x in 0 ..< width: p[4 * x] = a[x]; p[4 * x + 1] = b[x]; p[4 * x + 2] = c[x]; p[4 * x + 3] = d[x]
 
 proc packedRow16(p8, a8, b8, c8, d8: ptr uint8, n, width: cint, unpack: bool) {.nogil, raises: [].} =
-  let p = cast[ptr uint16](p8)
-  let a = cast[ptr uint16](a8)
-  let b = cast[ptr uint16](b8)
-  let c = cast[ptr uint16](c8)
-  let d = cast[ptr uint16](d8)
+  let p {.noalias.} = cast[ptr uint16](p8)
+  let a {.noalias.} = cast[ptr uint16](a8)
+  let b {.noalias.} = cast[ptr uint16](b8)
+  let c {.noalias.} = cast[ptr uint16](c8)
+  let d {.noalias.} = cast[ptr uint16](d8)
   if n == 3:
     if unpack:
       for x in 0 ..< width: a[x] = p[3 * x]; b[x] = p[3 * x + 1]; c[x] = p[3 * x + 2]
@@ -340,11 +340,11 @@ proc packedRow16(p8, a8, b8, c8, d8: ptr uint8, n, width: cint, unpack: bool) {.
     for x in 0 ..< width: p[4 * x] = a[x]; p[4 * x + 1] = b[x]; p[4 * x + 2] = c[x]; p[4 * x + 3] = d[x]
 
 proc packedRow32(p8, a8, b8, c8, d8: ptr uint8, n, width: cint, unpack: bool) {.nogil, raises: [].} =
-  let p = cast[ptr uint32](p8)
-  let a = cast[ptr uint32](a8)
-  let b = cast[ptr uint32](b8)
-  let c = cast[ptr uint32](c8)
-  let d = cast[ptr uint32](d8)
+  let p {.noalias.} = cast[ptr uint32](p8)
+  let a {.noalias.} = cast[ptr uint32](a8)
+  let b {.noalias.} = cast[ptr uint32](b8)
+  let c {.noalias.} = cast[ptr uint32](c8)
+  let d {.noalias.} = cast[ptr uint32](d8)
   if n == 3:
     if unpack:
       for x in 0 ..< width: a[x] = p[3 * x]; b[x] = p[3 * x + 1]; c[x] = p[3 * x + 2]
