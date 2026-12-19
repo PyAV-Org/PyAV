@@ -312,39 +312,7 @@ proc copy_array_to_frame(array: PyObject, frame: VideoFrame) =
 # at p. A loop per count and direction, of statements this plain, is one a
 # compiler turns into vector code, several times faster than numpy's copy of
 # a channel at a time.
-proc packedRow8(p, a, b, c, d: ptr uint8, n, width: cint, unpack: bool) {.nogil, raises: [].} =
-  if n == 3:
-    if unpack:
-      for x in 0 ..< width: a[x] = p[3 * x]; b[x] = p[3 * x + 1]; c[x] = p[3 * x + 2]
-    else:
-      for x in 0 ..< width: p[3 * x] = a[x]; p[3 * x + 1] = b[x]; p[3 * x + 2] = c[x]
-  elif unpack:
-    for x in 0 ..< width: a[x] = p[4 * x]; b[x] = p[4 * x + 1]; c[x] = p[4 * x + 2]; d[x] = p[4 * x + 3]
-  else:
-    for x in 0 ..< width: p[4 * x] = a[x]; p[4 * x + 1] = b[x]; p[4 * x + 2] = c[x]; p[4 * x + 3] = d[x]
-
-proc packedRow16(p8, a8, b8, c8, d8: ptr uint8, n, width: cint, unpack: bool) {.nogil, raises: [].} =
-  let p {.noalias.} = cast[ptr uint16](p8)
-  let a {.noalias.} = cast[ptr uint16](a8)
-  let b {.noalias.} = cast[ptr uint16](b8)
-  let c {.noalias.} = cast[ptr uint16](c8)
-  let d {.noalias.} = cast[ptr uint16](d8)
-  if n == 3:
-    if unpack:
-      for x in 0 ..< width: a[x] = p[3 * x]; b[x] = p[3 * x + 1]; c[x] = p[3 * x + 2]
-    else:
-      for x in 0 ..< width: p[3 * x] = a[x]; p[3 * x + 1] = b[x]; p[3 * x + 2] = c[x]
-  elif unpack:
-    for x in 0 ..< width: a[x] = p[4 * x]; b[x] = p[4 * x + 1]; c[x] = p[4 * x + 2]; d[x] = p[4 * x + 3]
-  else:
-    for x in 0 ..< width: p[4 * x] = a[x]; p[4 * x + 1] = b[x]; p[4 * x + 2] = c[x]; p[4 * x + 3] = d[x]
-
-proc packedRow32(p8, a8, b8, c8, d8: ptr uint8, n, width: cint, unpack: bool) {.nogil, raises: [].} =
-  let p {.noalias.} = cast[ptr uint32](p8)
-  let a {.noalias.} = cast[ptr uint32](a8)
-  let b {.noalias.} = cast[ptr uint32](b8)
-  let c {.noalias.} = cast[ptr uint32](c8)
-  let d {.noalias.} = cast[ptr uint32](d8)
+proc packedRow[T: uint8 | uint16 | uint32](p {.noalias.}, a {.noalias.}, b {.noalias.}, c {.noalias.}, d {.noalias.}: ptr T, n, width: cint, unpack: bool) {.nogil, raises: [].} =
   if n == 3:
     if unpack:
       for x in 0 ..< width: a[x] = p[3 * x]; b[x] = p[3 * x + 1]; c[x] = p[3 * x + 2]
@@ -369,9 +337,9 @@ proc copyPacked(frame: ptr lib.AVFrame, packed: ptr uint8, n, itemsize: cint, gb
     let b = frame.data[plane[1]] + ptrdiff_t(y) * frame.linesize[plane[1]]
     let c = frame.data[plane[2]] + ptrdiff_t(y) * frame.linesize[plane[2]]
     let d = frame.data[plane[3]] + ptrdiff_t(y) * frame.linesize[plane[3]]
-    if itemsize == 1: packedRow8(p, a, b, c, d, n, frame.width, unpack)
-    elif itemsize == 2: packedRow16(p, a, b, c, d, n, frame.width, unpack)
-    else: packedRow32(p, a, b, c, d, n, frame.width, unpack)
+    if itemsize == 1: packedRow(p, a, b, c, d, n, frame.width, unpack)
+    elif itemsize == 2: packedRow(cast[ptr uint16](p), cast[ptr uint16](a), cast[ptr uint16](b), cast[ptr uint16](c), cast[ptr uint16](d), n, frame.width, unpack)
+    else: packedRow(cast[ptr uint32](p), cast[ptr uint32](a), cast[ptr uint32](b), cast[ptr uint32](c), cast[ptr uint32](d), n, frame.width, unpack)
 
 proc views_frame(array: PyObject, frame: VideoFrame): bool =
   ## Whether `array` is a view of one of `frame`'s planes.
