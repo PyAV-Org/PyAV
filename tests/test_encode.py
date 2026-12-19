@@ -642,12 +642,26 @@ def get_hwaccel_format(encoder: str, device_type: str) -> str:
     pytest.skip(f"No hardware format for {device_type} on {encoder}")
 
 
+def skip_unless_encoder_opens(encoder: str) -> None:
+    try:
+        ctx = av.CodecContext.create(encoder, "w")
+        assert isinstance(ctx, av.video.codeccontext.VideoCodecContext)
+        ctx.width, ctx.height, ctx.pix_fmt = 320, 240, "nv12"
+        ctx.time_base = Fraction(1, 30)
+        ctx.open()
+    except (av.FFmpegError, ValueError) as e:
+        pytest.skip(f"{encoder} can't be opened here: {e}")
+
+
 def test_hardware_encode() -> None:
     device_type = hwaccel_device_type()
 
     encoder = _HWACCEL_ENCODERS.get(device_type)
     if encoder is None:
         pytest.skip(f"No hardware encoder mapped for {device_type}")
+    if device_type == "d3d11va":
+        # d3d11va works on any GPU, h264_amf only on AMD.
+        skip_unless_encoder_opens(encoder)
 
     width, height, n_frames = 320, 240, 24
     hwaccel = av.codec.hwaccel.HWAccel(
