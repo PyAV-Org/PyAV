@@ -62,5 +62,5 @@ def test_program_after_close() -> None:
 
 
 def test_program_cannot_be_instantiated() -> None:
-    with pytest.raises(RuntimeError):
+    with pytest.raises(TypeError):
         Program(None)  # type: ignore[call-arg]

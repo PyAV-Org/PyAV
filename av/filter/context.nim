@@ -32,7 +32,7 @@ proc wrap_filter_context*(graph: Graph, filter: Filter, raw: ptr lib.AVFilterCon
     self.kind = kindOther
   self
 
-type FilterContext* {.final.} = ref object of RootObj
+type FilterContext* {.final, noPythonNew.} = ref object of RootObj
   `=weakref`: PyObject
   raw* {.exportc: "ptr".}: ptr lib.AVFilterContext
   graph* {.readonly.}: Graph
@@ -40,9 +40,6 @@ type FilterContext* {.final.} = ref object of RootObj
   inited: bool
   kind: cuchar
   spare: Frame  # an unused frame from receiveFrame, kept for its next call
-
-proc `=cinit`(self: FilterContext, args: varargs[PyObject], kwargs: PyKwargs) =
-  raise RuntimeError("cannot construct FilterContext")
 
 proc `=repr`(self: FilterContext): PyStr =
   var name: PyStr
