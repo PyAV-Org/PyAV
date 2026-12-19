@@ -24,7 +24,6 @@ type timeout_info* {.ctypedef.} = object
   start_time*: cdouble
   timeout*: cdouble
 
-var bypassSentinel: PyObject = PyObject()
 type AVChapterPtrPtr = ptr ptr lib.AVChapter
 # FFmpeg's monotonic clock, in seconds. Unlike time.monotonic(), it needs
 # no GIL, and FFmpeg calls interrupt_cb many times for each read.
@@ -210,15 +209,14 @@ type Container* {.noGcClear.} = ref object of RootObj
     ## The files io_open made that FFmpeg hasn't closed yet, linked
     ## through `heldNext`.
 
-proc `=cinit`(self: Container, sentinel, `file _`, format_name, options, container_options: PyObject, hwaccel: OrNone[HWAccel], buffer_size, open_timeout, read_timeout, io_open: PyObject) =
+proc `=cinit`(self: Container, args: varargs[PyObject], kwargs: PyKwargs) =
+  raise RuntimeError("cannot construct base Container")
+
+proc openContainer(self: Container, `file _`, format_name, options, container_options: PyObject, hwaccel: OrNone[HWAccel], buffer_size, open_timeout, read_timeout, io_open: PyObject) =
+  ## What av.open() does for both kinds of container, before their own part.
   var `file _` = `file _`
   var format_name = format_name
-  if sentinel isnot bypassSentinel:
-    raise RuntimeError("cannot construct base Container")
-
   let writeable: bool = self of OutputContainer
-  if not writeable and not (self of InputContainer):
-    raise RuntimeError("Container cannot be directly extended.")
 
   var url: PyStr
   let isPath: bool = isinstance(`file _`, Path)
@@ -472,7 +470,7 @@ proc set_chapters(self: Container, chapters: PyObject) {.def.} =
   self.raw.nb_chapters = cast[cuint](count)
   self.raw.chapters = chArray
 
-proc open(file: PyObject, mode, format, options, container_options: PyObject = nil, buffer_size: PyObject = 32768, timeout, io_open, hwaccel: PyObject = nil): Container {.def.} =
+proc open(file: PyObject, mode, format, options, container_options: PyObject = nil, buffer_size: PyObject = 32768, timeout, io_open: PyObject = nil, hwaccel: OrNone[HWAccel] = nil): Container {.def.} =
   ## open(file, mode='r', **kwargs)
   ##
   ## Main entrypoint to opening files/streams.
@@ -554,6 +552,12 @@ proc open(file: PyObject, mode, format, options, container_options: PyObject = n
     open_timeout = timeout
     read_timeout = timeout
   if mode.startswith("r"):
-    InputContainer(bypassSentinel, file, format, options, container_options, hwaccel, buffer_size, open_timeout, read_timeout, io_open)
+    let input = new(InputContainer)
+    input.openContainer(file, format, options, container_options, hwaccel, buffer_size, open_timeout, read_timeout, io_open)
+    input.openInput()
+    result = input
   else:
-    OutputContainer(bypassSentinel, file, format, options, container_options, nil, buffer_size, open_timeout, read_timeout, io_open)
+    let output = new(OutputContainer)
+    output.openContainer(file, format, options, container_options, nil, buffer_size, open_timeout, read_timeout, io_open)
+    output.openOutput()
+    result = output

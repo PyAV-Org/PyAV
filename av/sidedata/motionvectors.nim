@@ -4,32 +4,31 @@ from av/sidedata/sidedata import SideData
 from libc/stdint import uintptr_t
 export Frame, SideData
 
-var bypassSentinel: PyObject = PyObject()
 type MotionVectors* {.final.} = ref object of SideData
-  itsLen: Py_ssize_t
 
-proc `=cinit`(self: MotionVectors, sentinel: PyObject, frame: Frame, index: cint) =
-  # SideData.__cinit__ has already run with the same arguments.
-  self.itsLen = self.raw.size div sizeof(lib.AVMotionVector)
+proc count(self: MotionVectors): Py_ssize_t =
+  self.raw.size div sizeof(lib.AVMotionVector)
 
 proc `=repr`(self: MotionVectors): PyStr =
   &"<av.sidedata.MotionVectors {self.raw.size} bytes of {len(self)} vectors at 0x{cast[uintptr_t](self.raw.data):0x}>"
 
 proc len(self: MotionVectors): int =
-  self.itsLen
+  self.count()
 
 proc `[]`(self: MotionVectors, index: Py_ssize_t): MotionVector =
   var index = index
   if index < 0:
-    index += self.itsLen
-  if index < 0 or index >= self.itsLen:
+    index += self.count()
+  if index < 0 or index >= self.count():
     raise IndexError(index)
 
-  MotionVector(bypassSentinel, self, index)
+  result = new(MotionVector)
+  result.parent = self
+  result.raw = cast[ptr lib.AVMotionVector](self.raw.data) + index
 
 iterator items(self: MotionVectors): PyObject =
   ## Iterate over all motion vectors.
-  for i in 0 ..< (self.itsLen):
+  for i in 0 ..< self.count():
     yield self[i]
 
 proc to_ndarray(self: MotionVectors): PyObject {.def.} =
@@ -46,12 +45,8 @@ type MotionVector* {.final.} = ref object of RootObj
   parent: MotionVectors
   raw {.exportc: "ptr".}: ptr lib.AVMotionVector
 
-proc `=cinit`(self: MotionVector, sentinel: PyObject, parent: MotionVectors, index: cint) =
-  if sentinel isnot bypassSentinel:
-    raise RuntimeError("cannot manually instantiate MotionVector")
-
-  self.parent = parent
-  self.raw = cast[ptr lib.AVMotionVector](parent.raw.data) + index
+proc `=cinit`(self: MotionVector, args: varargs[PyObject], kwargs: PyKwargs) =
+  raise RuntimeError("cannot manually instantiate MotionVector")
 
 proc `=repr`(self: MotionVector): PyStr =
   &"<av.sidedata.MotionVector {self.w}x{self.h} from ({self.src_x},{self.src_y}) to ({self.dst_x},{self.dst_y})>"

@@ -21,10 +21,9 @@ proc `=eq`(self: AudioChannel, other: PyObject): PyObject =
 proc `=hash`(self: AudioChannel): PyObject =
   hash((self.name, self.description))
 
-var bypassSentinel: PyObject = PyObject()
 proc get_audio_layout*(c_layout: lib.AVChannelLayout): AudioLayout =
   ## Get an AudioLayout from C.
-  result = AudioLayout(bypassSentinel)
+  result = new(AudioLayout)
   err_check(lib.av_channel_layout_copy(addr result.layout, addr c_layout))
 
 type AudioLayout* {.final.} = ref object of RootObj
@@ -34,8 +33,6 @@ proc `=destroy`(self: AudioLayout) =
   lib.av_channel_layout_uninit(addr self.layout)
 
 proc `=cinit`(self: AudioLayout, layout: PyObject) =
-  if layout is bypassSentinel:
-    return
   if builtins.type(layout) is PyStr:
     let ret = lib.av_channel_layout_from_string(addr self.layout, layout)
     if ret != 0:
