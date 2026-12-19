@@ -118,8 +118,7 @@ proc `=init`(self: HWDevice, device_type: PyObject, device, options, flags: PyOb
   var cDevice: ptr cchar = nil
   let device_name = (if device == nil: nil else: &"{device}")
   if device_name:
-    let device_bytes = device_name.encode()
-    cDevice = device_bytes
+    cDevice = device_name
   let c_options = Dictionary(self.options)
   let cDeviceType: lib.AVHWDeviceType = cast[lib.AVHWDeviceType](self.itsDeviceType)
   var ret: cint
@@ -214,8 +213,7 @@ proc `_ initialize_hw_context`(self: HWAccel, codec: Codec, for_encoding: PyBool
   self.config = config
   var cDevice: ptr cchar = nil
   if self.itsDevice:
-    let device_bytes = self.itsDevice.encode()
-    cDevice = device_bytes
+    cDevice = self.itsDevice
   let c_options = Dictionary(self.options)
   let cDeviceType: lib.AVHWDeviceType = config.raw.device_type
   var ret: cint

@@ -88,8 +88,8 @@ proc getDeviceRef(self: CudaContext): ptr lib.AVBufferRef =
   if result != nil:
     return
   ownerRef = nil
-  let device_bytes = (&"{self.device_id}").encode()
-  let cDevice: ptr cchar = device_bytes
+  let device = $self.device_id
+  let cDevice = cast[ptr cchar](cstring(device))
   let options_dict = {"primary_ctx": (if self.primary_ctx: "1" else: "0")}
   if self.current_ctx:
     options_dict["current_ctx"] = "1"
@@ -1282,7 +1282,7 @@ proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: PyObject = "bla
   ## b'\xff\x00\x00'
   var rgba: array[4, uint8]
   if isinstance(color, PyStr):
-    if lib.av_parse_color(rgba, color.encode(), -1, nil) < 0:
+    if lib.av_parse_color(rgba, color, -1, nil) < 0:
       raise ValueError(&"Invalid color {color!r}")
   else:
     var values = PyTuple(color)
