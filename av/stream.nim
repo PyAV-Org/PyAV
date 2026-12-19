@@ -9,6 +9,9 @@ from av/index import wrap_index_entries, IndexEntries
 from av/rational import from_avrational, AVRational
 from av/utils import avdict_to_dict, to_avrational
 import py/warnings
+from av/audio/stream import AudioStream
+from av/subtitles/stream import SubtitleStream
+from av/video/stream import VideoStream
 export CodecContext, Container, Frame, Packet
 
 type Disposition {.pyclass.} = ref object of IntFlag
@@ -47,15 +50,12 @@ proc wrap_stream*(container: Container, c_stream: ptr lib.AVStream, codec_contex
   ## The AVStream MUST be fully constructed and ready for use before this is called.
   # This better be the right one...
   assert container.raw.streams[c_stream.index] == c_stream
-  from py/av/audio/stream import AudioStream
-  from py/av/subtitles/stream import SubtitleStream
-  from py/av/video/stream import VideoStream
   if c_stream.codecpar.codec_type == lib.AVMEDIA_TYPE_VIDEO:
-    result = cast[Stream](new(VideoStream))
+    result = new(VideoStream)
   elif c_stream.codecpar.codec_type == lib.AVMEDIA_TYPE_AUDIO:
-    result = cast[Stream](new(AudioStream))
+    result = new(AudioStream)
   elif c_stream.codecpar.codec_type == lib.AVMEDIA_TYPE_SUBTITLE:
-    result = cast[Stream](new(SubtitleStream))
+    result = new(SubtitleStream)
   elif c_stream.codecpar.codec_type == lib.AVMEDIA_TYPE_ATTACHMENT:
     result = new(AttachmentStream)
   elif c_stream.codecpar.codec_type == lib.AVMEDIA_TYPE_DATA:
@@ -67,7 +67,7 @@ proc wrap_stream*(container: Container, c_stream: ptr lib.AVStream, codec_contex
   result.cctx = codec_context
   result.metadata = avdict_to_dict(c_stream.metadata)
 
-type Stream* = ref object of RootObj
+type Stream* {.noPythonNew.} = ref object of RootObj
   ## A single stream of audio, video or subtitles within a :class:`.Container`.
   ##
   ## ::
@@ -89,9 +89,6 @@ type Stream* = ref object of RootObj
   container* {.readonly.}: Container
   metadata* {.readonly.}: PyDict
   cctx* {.readonly.}: CodecContext
-
-proc `=cinit`(self: Stream, args: varargs[PyObject], kwargs: PyKwargs) =
-  raise RuntimeError("cannot manually instantiate Stream")
 
 proc isOpen*(self: Stream): bool {.raises: [].} =
   self.container != nil and self.container.raw != nil

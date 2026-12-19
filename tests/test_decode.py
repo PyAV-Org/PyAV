@@ -85,7 +85,7 @@ def make_av1_test_video(path: str) -> None:
 )
 def test_wrapper_cannot_be_created_empty(cls: type[object]) -> None:
     # Skipping the constructor used to leave a NULL pointer that getters read.
-    with pytest.raises((TypeError, RuntimeError)):
+    with pytest.raises(TypeError):
         cls.__new__(cls)
 
 

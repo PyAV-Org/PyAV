@@ -6,16 +6,13 @@ proc wrap_index_entry(raw: ptr Const[lib.AVIndexEntry]): IndexEntry =
   result = new(IndexEntry)
   result.entry = raw[0]  # Copied, not referenced
 
-type IndexEntry* {.final.} = ref object of RootObj
+type IndexEntry* {.final, noPythonNew.} = ref object of RootObj
   ## A single entry from a stream's index.
   ##
   ## This is a thin wrapper around FFmpeg's ``AVIndexEntry``.
   ##
   ## The exact meaning of the fields depends on the container/demuxer.
   entry: lib.AVIndexEntry
-
-proc `=cinit`(self: IndexEntry, args: varargs[PyObject], kwargs: PyKwargs) =
-  raise RuntimeError("cannot manually instantiate IndexEntry")
 
 proc `=repr`(self: IndexEntry): PyStr =
   &"<av.IndexEntry pos={self.pos} timestamp={self.timestamp} flags={self.flags} size={self.size} min_distance={self.min_distance}>"
@@ -61,7 +58,7 @@ proc wrap_index_entries*(stream: Stream): IndexEntries =
   result = new(IndexEntries)
   result.stream = stream
 
-type IndexEntries* {.final.} = ref object of RootObj
+type IndexEntries* {.final, noPythonNew.} = ref object of RootObj
   ## A sequence-like view of FFmpeg's per-stream index entries.
   ##
   ## Exposed as :attr:`~av.stream.Stream.index_entries`.
@@ -70,9 +67,6 @@ type IndexEntries* {.final.} = ref object of RootObj
   ## on the container format. This is useful for fast multi-seek loops (e.g., decoding
   ## at a lower-than-native framerate).
   stream: Stream
-
-proc `=cinit`(self: IndexEntries, args: varargs[PyObject], kwargs: PyKwargs) =
-  raise RuntimeError("cannot manually instantiate IndexEntries")
 
 proc `=repr`(self: IndexEntries): PyStr =
   if not self.stream.isOpen(): "<av.IndexEntries (container closed)>"

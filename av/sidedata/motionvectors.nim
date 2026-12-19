@@ -38,15 +38,12 @@ proc to_ndarray(self: MotionVectors): PyObject {.def.} =
   import py/numpy as np
   np.frombuffer(self, dtype = np.dtype([("source", "int32"), ("w", "uint8"), ("h", "uint8"), ("src_x", "int16"), ("src_y", "int16"), ("dst_x", "int16"), ("dst_y", "int16"), ("flags", "uint64"), ("motion_x", "int32"), ("motion_y", "int32"), ("motion_scale", "uint16")], align = true))
 
-type MotionVector* {.final.} = ref object of RootObj
+type MotionVector* {.final, noPythonNew.} = ref object of RootObj
   ## Represents a single motion vector from video frame data.
   ##
   ## Motion vectors describe the motion of a block of pixels between frames.
   parent: MotionVectors
   raw {.exportc: "ptr".}: ptr lib.AVMotionVector
-
-proc `=cinit`(self: MotionVector, args: varargs[PyObject], kwargs: PyKwargs) =
-  raise RuntimeError("cannot manually instantiate MotionVector")
 
 proc `=repr`(self: MotionVector): PyStr =
   &"<av.sidedata.MotionVector {self.w}x{self.h} from ({self.src_x},{self.src_y}) to ({self.dst_x},{self.dst_y})>"

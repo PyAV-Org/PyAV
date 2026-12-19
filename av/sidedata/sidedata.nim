@@ -4,8 +4,8 @@ from av/frame import Frame
 from py/collections/abc import Mapping
 from py/`enum` import Enum
 from libc/stdint import uintptr_t
-from py/av/sidedata/encparams import VideoEncParams
-from py/av/sidedata/motionvectors import MotionVectors
+from av/sidedata/encparams import VideoEncParams
+from av/sidedata/motionvectors import MotionVectors
 export Buffer, Frame
 
 type Type {.pyclass.} = ref object of Enum
@@ -62,9 +62,9 @@ proc `_ missing _`(cls: typedesc[Type], value: PyObject): PyObject {.classmethod
 
 proc wrap_side_data*(frame: Frame, index: cint): SideData =
   if frame.raw.side_data[index].`type` == lib.AV_FRAME_DATA_MOTION_VECTORS:
-    result = cast[SideData](new(MotionVectors))
+    result = new(MotionVectors)
   elif frame.raw.side_data[index].`type` == lib.AV_FRAME_DATA_VIDEO_ENC_PARAMS:
-    result = cast[SideData](new(VideoEncParams))
+    result = new(VideoEncParams)
   else:
     result = new(SideData)
   result.setup(frame, index)
@@ -75,15 +75,12 @@ proc get_display_rotation*(frame: Frame): cint =
       return PyInt(lib.av_display_rotation_get(cast[ptr Const[int32]](frame.raw.side_data[i].data)))
   0
 
-type SideData* = ref object of Buffer
+type SideData* {.noPythonNew.} = ref object of Buffer
   frame*: Frame
   raw* {.exportc: "ptr".}: ptr lib.AVFrameSideData
   itsEntry: lib.AVFrameSideData
     ## A copy of the frame's entry, with its own reference to the data:
     ## the frame frees its entries when it is unreferenced or made writable.
-
-proc `=cinit`(self: SideData, args: varargs[PyObject], kwargs: PyKwargs) =
-  raise RuntimeError("cannot manually instantiate SideData")
 
 proc setup*(self: SideData, frame: Frame, index: cint) =
   self.frame = frame

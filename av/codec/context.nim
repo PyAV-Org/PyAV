@@ -18,6 +18,7 @@ from py/av/error import InvalidDataError
 from py/av/packet import packet_sidedata_type_to_literal
 from av/subtitles/codeccontext import SubtitleCodecContext, decodeSubtitlePacket
 from av/video/codeccontext import VideoCodecContext, setupHwaccel, transferHwframe
+from av/audio/codeccontext import AudioCodecContext
 export ByteSource, Codec, HWAccel, Frame, Packet
 
 proc toPyBytes(data: ptr uint8, size: csize_t): PyBytes =
@@ -32,8 +33,7 @@ proc wrap_codec_context*(c_ctx: ptr lib.AVCodecContext, c_codec: ptr Const[lib.A
     vctx.setupHwaccel(hwaccel)
     return vctx
   if c_ctx.codec_type == lib.AVMEDIA_TYPE_AUDIO:
-    from py/av/audio/codeccontext import AudioCodecContext
-    result = cast[CodecContext](new(AudioCodecContext))
+    result = new(AudioCodecContext)
   elif c_ctx.codec_type == lib.AVMEDIA_TYPE_SUBTITLE:
     result = new(SubtitleCodecContext)
   else:
@@ -178,7 +178,7 @@ type CtxFlag* = enum
     ## Set up from a template stream: `start_encoding()` skips
     ## `avcodec_open2()`, and `encode()` or `decode()` open the codec lazily.
 
-type CodecContext* = ref object of RootObj
+type CodecContext* {.noPythonNew.} = ref object of RootObj
   raw* {.exportc: "ptr".}: ptr lib.AVCodecContext
   parser: ptr lib.AVCodecParserContext
   options* {.public.}: PyDict
@@ -203,9 +203,6 @@ proc create(_: typedesc[CodecContext], codec: PyObject, mode: PyObject = nil, hw
     raise MemoryError("Could not allocate codec context")
 
   wrap_codec_context(cCtx, cy_codec.raw, hwaccel)
-
-proc `=cinit`(self: CodecContext, args: varargs[PyObject], kwargs: PyKwargs) =
-  raise RuntimeError("Cannot instantiate CodecContext")
 
 proc supported_options(self: CodecContext): CodecOptionSet {.def, property.} =
   ## Options supported by this codec context.

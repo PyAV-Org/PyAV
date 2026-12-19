@@ -186,7 +186,7 @@ proc closeAllHeld*(self: Container): cint {.raises: [].} =
 
 # noGcClear: `=destroy` still frees the context, which uses the
 # AVIOContexts of `file` and `heldFiles`.
-type Container* {.noGcClear.} = ref object of RootObj
+type Container* {.noGcClear, noPythonNew.} = ref object of RootObj
   raw* {.exportc: "ptr".}: ptr lib.AVFormatContext
   name* {.readonly.}: PyStr
   file* {.readonly.}: PyIOFile
@@ -208,9 +208,6 @@ type Container* {.noGcClear.} = ref object of RootObj
   heldFiles*: PyIOFile
     ## The files io_open made that FFmpeg hasn't closed yet, linked
     ## through `heldNext`.
-
-proc `=cinit`(self: Container, args: varargs[PyObject], kwargs: PyKwargs) =
-  raise RuntimeError("cannot construct base Container")
 
 proc openContainer(self: Container, `file _`, format_name, options, container_options: PyObject, hwaccel: OrNone[HWAccel], buffer_size, open_timeout, read_timeout, io_open: PyObject) =
   ## What av.open() does for both kinds of container, before their own part.

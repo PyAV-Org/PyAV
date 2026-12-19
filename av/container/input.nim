@@ -394,7 +394,7 @@ proc wrap_program*(container: InputContainer, index: cint): Program =
   result.container = container
   result.index = index
 
-type Program* {.final.} = ref object of RootObj
+type Program* {.final, noPythonNew.} = ref object of RootObj
   ## A program in a container: a group of streams that play together.
   ##
   ## MPEG-TS carries several programs (TV channels, in broadcast) in one stream.
@@ -403,9 +403,6 @@ type Program* {.final.} = ref object of RootObj
   ## Wraps :ffmpeg:`AVProgram`. Get one from :attr:`.InputContainer.programs`.
   container: InputContainer
   index* {.readonly.}: cint
-
-proc `=cinit`(self: Program, args: varargs[PyObject], kwargs: PyKwargs) =
-  raise RuntimeError("cannot manually instantiate Program")
 
 proc programPtr(self: Program): ptr lib.AVProgram =
   self.container.assertOpen()

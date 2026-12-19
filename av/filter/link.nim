@@ -5,12 +5,9 @@ from av/filter/graph import Graph, contextFor
 from libc/stdint import uintptr_t
 export FilterContext, Filter, Graph
 
-type FilterLink* {.final.} = ref object of RootObj
+type FilterLink* {.final, noPythonNew.} = ref object of RootObj
   graph* {.readonly.}: Graph
   raw {.exportc: "ptr".}: ptr lib.AVFilterLink
-
-proc `=cinit`(self: FilterLink, args: varargs[PyObject], kwargs: PyKwargs) =
-  raise RuntimeError("cannot instantiate FilterLink")
 
 proc input(self: FilterLink): PyObject {.def, property.} =
   ## The :class:`FilterPad` that feeds this link: the output pad of the
@@ -49,15 +46,12 @@ proc wrap_filter_link*(graph: Graph, raw: ptr lib.AVFilterLink): FilterLink =
   result.graph = graph
   result.raw = raw
 
-type FilterPad* = ref object of RootObj
+type FilterPad* {.noPythonNew.} = ref object of RootObj
   filter* {.readonly.}: Filter
   context* {.readonly.}: FilterContext
   base_ptr: ptr Const[lib.AVFilterPad]
   is_input* {.readonly.}: bool
   index* {.readonly.}: cint
-
-proc `=cinit`(self: FilterPad, args: varargs[PyObject], kwargs: PyKwargs) =
-  raise RuntimeError("cannot construct FilterPad")
 
 proc `=repr`(self: FilterPad): PyStr =
   let filterName = self.filter.name
