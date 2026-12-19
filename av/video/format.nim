@@ -1,10 +1,9 @@
 import libav as lib
 
-var bypassSentinel: PyObject = PyObject()
 proc get_video_format*(c_format: lib.AVPixelFormat, width, height: cint): OrNone[VideoFormat] =
   if c_format == lib.AV_PIX_FMT_NONE:
     return nil
-  result = VideoFormat.`=new`(VideoFormat, bypassSentinel)
+  result = new(VideoFormat)
   result.setup(c_format, cuint(width), cuint(height))
 
 proc get_pix_fmt*(name: ptr Const[cchar]): lib.AVPixelFormat {.exceptval: lib.AV_PIX_FMT_NONE.} =
@@ -23,8 +22,6 @@ type VideoFormat* {.final.} = ref object of RootObj
   height* {.readonly.}: cuint
 
 proc `=cinit`(self: VideoFormat, name: PyObject, width, height: PyObject = 0) =
-  if name is bypassSentinel:
-    return
   if name of VideoFormat:
     let other = cast[VideoFormat](name)
     self.setup(other.pix_fmt, pyOr(width, other.width), pyOr(height, other.height))

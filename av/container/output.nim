@@ -120,7 +120,8 @@ type OutputContainer* {.final.} = ref object of Container
   extradataBsfs: PyDict
   bufferedPackets: PyListOf[Packet]
 
-proc `=cinit`(self: OutputContainer, args: varargs[PyObject], kwargs: PyKwargs) =
+proc openOutput*(self: OutputContainer) =
+  ## The rest of av.open() for writing, once Container's part is done.
   self.streams = StreamContainer()
   self.extradataBsfs = {:}
   self.bufferedPackets = []

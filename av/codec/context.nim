@@ -20,24 +20,25 @@ from av/subtitles/codeccontext import SubtitleCodecContext, decodeSubtitlePacket
 from av/video/codeccontext import VideoCodecContext, setupHwaccel, transferHwframe
 export ByteSource, Codec, HWAccel, Frame, Packet
 
-var bypassSentinel: PyObject = PyObject()
 proc toPyBytes(data: ptr uint8, size: csize_t): PyBytes =
   PyBytes_FromStringAndSize(cast[ptr cchar](data), Py_ssize_t(size))
 
 proc wrap_codec_context*(c_ctx: ptr lib.AVCodecContext, c_codec: ptr Const[lib.AVCodec], hwaccel: HWAccel): CodecContext =
   ## Build an bv.CodecContext for an existing AVCodecContext.
   if c_ctx.codec_type == lib.AVMEDIA_TYPE_VIDEO:
-    let vctx = VideoCodecContext(bypassSentinel)
+    let vctx = new(VideoCodecContext)
+    vctx.options = {:}
     vctx.setup(c_ctx, c_codec)
     vctx.setupHwaccel(hwaccel)
     return vctx
   if c_ctx.codec_type == lib.AVMEDIA_TYPE_AUDIO:
     from py/av/audio/codeccontext import AudioCodecContext
-    result = AudioCodecContext(bypassSentinel)
+    result = cast[CodecContext](new(AudioCodecContext))
   elif c_ctx.codec_type == lib.AVMEDIA_TYPE_SUBTITLE:
-    result = SubtitleCodecContext(bypassSentinel)
+    result = new(SubtitleCodecContext)
   else:
-    result = CodecContext(bypassSentinel)
+    result = new(CodecContext)
+  result.options = {:}
   result.setup(c_ctx, c_codec)
 
 type ThreadType {.pyclass.} = ref object of Flag
@@ -203,11 +204,8 @@ proc create(_: typedesc[CodecContext], codec: PyObject, mode: PyObject = nil, hw
 
   wrap_codec_context(cCtx, cy_codec.raw, hwaccel)
 
-proc `=cinit`(self: CodecContext, sentinel: PyObject = nil, args: varargs[PyObject], kwargs: PyKwargs) =
-  if sentinel isnot bypassSentinel:
-    raise RuntimeError("Cannot instantiate CodecContext")
-
-  self.options = {:}
+proc `=cinit`(self: CodecContext, args: varargs[PyObject], kwargs: PyKwargs) =
+  raise RuntimeError("Cannot instantiate CodecContext")
 
 proc supported_options(self: CodecContext): CodecOptionSet {.def, property.} =
   ## Options supported by this codec context.

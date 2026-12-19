@@ -41,7 +41,6 @@ type Discard {.pyclass.} = ref object of IntEnum
   nonkey = lib.AVDISCARD_NONKEY
   all = lib.AVDISCARD_ALL
 
-var bypassSentinel: PyObject = PyObject()
 proc wrap_stream*(container: Container, c_stream: ptr lib.AVStream, codec_context: CodecContext): Stream =
   ## Build an av.Stream for an existing AVStream.
   ##
@@ -52,17 +51,17 @@ proc wrap_stream*(container: Container, c_stream: ptr lib.AVStream, codec_contex
   from py/av/subtitles/stream import SubtitleStream
   from py/av/video/stream import VideoStream
   if c_stream.codecpar.codec_type == lib.AVMEDIA_TYPE_VIDEO:
-    result = VideoStream.`=new`(VideoStream, bypassSentinel)
+    result = cast[Stream](new(VideoStream))
   elif c_stream.codecpar.codec_type == lib.AVMEDIA_TYPE_AUDIO:
-    result = AudioStream.`=new`(AudioStream, bypassSentinel)
+    result = cast[Stream](new(AudioStream))
   elif c_stream.codecpar.codec_type == lib.AVMEDIA_TYPE_SUBTITLE:
-    result = SubtitleStream.`=new`(SubtitleStream, bypassSentinel)
+    result = cast[Stream](new(SubtitleStream))
   elif c_stream.codecpar.codec_type == lib.AVMEDIA_TYPE_ATTACHMENT:
-    result = AttachmentStream.`=new`(AttachmentStream, bypassSentinel)
+    result = new(AttachmentStream)
   elif c_stream.codecpar.codec_type == lib.AVMEDIA_TYPE_DATA:
-    result = DataStream.`=new`(DataStream, bypassSentinel)
+    result = new(DataStream)
   else:
-    result = Stream.`=new`(Stream, bypassSentinel)
+    result = new(Stream)
   result.container = container
   result.raw = c_stream
   result.cctx = codec_context
@@ -91,9 +90,7 @@ type Stream* = ref object of RootObj
   metadata* {.readonly.}: PyDict
   cctx* {.readonly.}: CodecContext
 
-proc `=cinit`(self: Stream, name: PyObject) =
-  if name is bypassSentinel:
-    return
+proc `=cinit`(self: Stream, args: varargs[PyObject], kwargs: PyKwargs) =
   raise RuntimeError("cannot manually instantiate Stream")
 
 proc isOpen*(self: Stream): bool {.raises: [].} =

@@ -2,9 +2,8 @@ import libav as lib
 from av/stream import Stream, assertOpen, isOpen
 export Stream
 
-var bypassSentinel: PyObject = PyObject()
 proc wrap_index_entry(raw: ptr Const[lib.AVIndexEntry]): IndexEntry =
-  result = IndexEntry(bypassSentinel)
+  result = new(IndexEntry)
   result.entry = raw[0]  # Copied, not referenced
 
 type IndexEntry* {.final.} = ref object of RootObj
@@ -15,9 +14,8 @@ type IndexEntry* {.final.} = ref object of RootObj
   ## The exact meaning of the fields depends on the container/demuxer.
   entry: lib.AVIndexEntry
 
-proc `=cinit`(self: IndexEntry, sentinel: PyObject) =
-  if sentinel isnot bypassSentinel:
-    raise RuntimeError("cannot manually instantiate IndexEntry")
+proc `=cinit`(self: IndexEntry, args: varargs[PyObject], kwargs: PyKwargs) =
+  raise RuntimeError("cannot manually instantiate IndexEntry")
 
 proc `=repr`(self: IndexEntry): PyStr =
   &"<av.IndexEntry pos={self.pos} timestamp={self.timestamp} flags={self.flags} size={self.size} min_distance={self.min_distance}>"
@@ -60,7 +58,7 @@ proc min_distance(self: IndexEntry): cint {.def, property.} =
   self.entry.min_distance
 
 proc wrap_index_entries*(stream: Stream): IndexEntries =
-  result = IndexEntries(bypassSentinel)
+  result = new(IndexEntries)
   result.stream = stream
 
 type IndexEntries* {.final.} = ref object of RootObj
@@ -73,9 +71,7 @@ type IndexEntries* {.final.} = ref object of RootObj
   ## at a lower-than-native framerate).
   stream: Stream
 
-proc `=cinit`(self: IndexEntries, sentinel: PyObject) =
-  if sentinel is bypassSentinel:
-    return
+proc `=cinit`(self: IndexEntries, args: varargs[PyObject], kwargs: PyKwargs) =
   raise RuntimeError("cannot manually instantiate IndexEntries")
 
 proc `=repr`(self: IndexEntries): PyStr =

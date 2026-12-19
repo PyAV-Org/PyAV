@@ -8,9 +8,8 @@ from av/video/format import VideoFormat, get_pix_fmt, get_video_format
 from libc/stdlib import free, malloc
 export HWConfig
 
-var bypassSentinel: PyObject = PyObject()
 proc wrap_codec*(raw: ptr Const[lib.AVCodec]): Codec =
-  result = Codec(bypassSentinel)
+  result = new(Codec)
   result.raw = raw
   result.setup()
 
@@ -85,8 +84,6 @@ type Codec* {.final.} = ref object of RootObj
   itsHardwareConfigs: PyTupleOf[HWConfig]
 
 proc `=cinit`(self: Codec, name: PyObject, mode: PyObject = "r") =
-  if name is bypassSentinel:
-    return
   if mode == "w":
     self.raw = lib.avcodec_find_encoder_by_name(name)
     if self.raw == nil:

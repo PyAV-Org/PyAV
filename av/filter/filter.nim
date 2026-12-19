@@ -1,18 +1,14 @@
 import libav as lib
 from av/filter/link import FilterPad, alloc_filter_pads
 
-var bypassSentinel: PyObject = PyObject()
 proc wrap_filter*(raw: ptr Const[lib.AVFilter]): Filter =
-  var `filter _`: Filter = Filter(bypassSentinel)
-  `filter _`.raw = raw
-  `filter _`
+  result = new(Filter)
+  result.raw = raw
 
 type Filter* {.final.} = ref object of RootObj
   raw* {.exportc: "ptr".}: ptr Const[lib.AVFilter]
 
 proc `=cinit`(self: Filter, name: PyObject) =
-  if name is bypassSentinel:
-    return
   if not isinstance(name, PyStr):
     raise TypeError("takes a filter name as a string")
 

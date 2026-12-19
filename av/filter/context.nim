@@ -11,13 +11,12 @@ from av/video/frame import alloc_video_frame
 from libc/errno import EAGAIN
 export Filter, Graph
 
-var bypassSentinel: PyObject = PyObject()
 var kindOther: cuchar = 0
 var kindSource: cuchar = 1  # buffer / abuffer
 var kindVideoSink: cuchar = 2  # buffersink
 var kindAudioSink: cuchar = 3  # abuffersink
 proc wrap_filter_context*(graph: Graph, filter: Filter, raw: ptr lib.AVFilterContext, inited: bool = false): FilterContext =
-  let self = FilterContext(bypassSentinel)
+  let self = new(FilterContext)
   self.graph = graph
   self.filter = filter
   self.raw = raw
@@ -42,9 +41,8 @@ type FilterContext* {.final.} = ref object of RootObj
   kind: cuchar
   spare: Frame  # an unused frame from receiveFrame, kept for its next call
 
-proc `=cinit`(self: FilterContext, sentinel: PyObject) =
-  if sentinel isnot bypassSentinel:
-    raise RuntimeError("cannot construct FilterContext")
+proc `=cinit`(self: FilterContext, args: varargs[PyObject], kwargs: PyKwargs) =
+  raise RuntimeError("cannot construct FilterContext")
 
 proc `=repr`(self: FilterContext): PyStr =
   var name: PyStr

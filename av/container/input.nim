@@ -11,7 +11,6 @@ from av/utils import avdict_to_dict
 from py/av/stream import Discard
 export Container, Stream
 
-var bypassSentinel: PyObject = PyObject()
 proc supportsDeviceType(codec: ptr Const[lib.AVCodec], device_type: cint): bool {.raises: [].} =
   var config: ptr Const[lib.AVCodecHWConfig]
   var i: cint = 0
@@ -61,7 +60,8 @@ proc close_input(selfArg: InputContainer): cint =
 
 type InputContainer* {.final.} = ref object of Container
 
-proc `=cinit`(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs) =
+proc openInput*(self: InputContainer) =
+  ## The rest of av.open() for reading, once Container's part is done.
   var py_codec_context: CodecContext
   var stream: ptr lib.AVStream
   var codec: ptr Const[lib.AVCodec]
@@ -390,7 +390,7 @@ proc flush_buffers(self: InputContainer) =
       codec_context.flush_buffers()
 
 proc wrap_program*(container: InputContainer, index: cint): Program =
-  result = Program(bypassSentinel)
+  result = new(Program)
   result.container = container
   result.index = index
 
@@ -404,9 +404,8 @@ type Program* {.final.} = ref object of RootObj
   container: InputContainer
   index* {.readonly.}: cint
 
-proc `=cinit`(self: Program, sentinel: PyObject) =
-  if sentinel isnot bypassSentinel:
-    raise RuntimeError("cannot manually instantiate Program")
+proc `=cinit`(self: Program, args: varargs[PyObject], kwargs: PyKwargs) =
+  raise RuntimeError("cannot manually instantiate Program")
 
 proc programPtr(self: Program): ptr lib.AVProgram =
   self.container.assertOpen()
