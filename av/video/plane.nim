@@ -138,7 +138,7 @@ proc `=releasebuffer`(self: VideoPlane, view: ptr Py_buffer) =
 
 proc `=dlpack_device`(self: VideoPlane): PyTuple {.def.} =
   if self.frame.raw.hw_frames_ctx != nil:
-    if cast[lib.AVPixelFormat](self.frame.raw.format) != get_pix_fmt(b"cuda"):
+    if cast[lib.AVPixelFormat](self.frame.raw.format) != get_pix_fmt("cuda"):
       raise NotImplementedError("DLPack export is only implemented for CUDA hw frames")
 
     (kCuda, cast[VideoFrame](self.frame).itsDeviceId)
@@ -153,7 +153,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
   var deviceType: DeviceType
   var deviceId: cint
   if self.frame.raw.hw_frames_ctx != nil:
-    if cast[lib.AVPixelFormat](self.frame.raw.format) != get_pix_fmt(b"cuda"):
+    if cast[lib.AVPixelFormat](self.frame.raw.format) != get_pix_fmt("cuda"):
       raise NotImplementedError("DLPack export is only implemented for CUDA hw frames")
 
     if stream != nil:
@@ -172,9 +172,9 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
   if line_size < 0:
     raise NotImplementedError("negative linesize is not supported for DLPack export")
 
-  let nv12 = get_pix_fmt(b"nv12")
-  let p010le = get_pix_fmt(b"p010le")
-  let p016le = get_pix_fmt(b"p016le")
+  let nv12 = get_pix_fmt("nv12")
+  let p010le = get_pix_fmt("p010le")
+  let p016le = get_pix_fmt("p016le")
   var ndim, bits, itemsize: cint
   var s0, s1, s2: int64
   var st0, st1, st2: int64
@@ -334,7 +334,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
   managed.manager_ctx = cast[pointer](ctx)
   managed.deleter = dlpackManagedTensorDeleter
   try:
-    result = PyCapsule_New(cast[pointer](managed), b"dltensor", dlpackCapsuleDestructor)
+    result = PyCapsule_New(cast[pointer](managed), "dltensor", dlpackCapsuleDestructor)
   except Exception:
     dlpackManagedTensorDeleter(managed)
     raise
@@ -356,10 +356,10 @@ proc dlpackManagedTensorDeleter(managed: ptr DLManagedTensor) {.cdecl, nogil, ra
   free(managed)
 
 proc dlpackCapsuleDestructor(capsule: PyObject) {.cdecl, raises: [].} =
-  if PyCapsule_IsValid(capsule, b"dltensor"):
+  if PyCapsule_IsValid(capsule, "dltensor"):
     # The capsule was just found valid, so getting its pointer does not fail.
     var managed: ptr DLManagedTensor
     {.cast(raises: []).}:
-      managed = cast[ptr DLManagedTensor](PyCapsule_GetPointer(capsule, b"dltensor"))
+      managed = cast[ptr DLManagedTensor](PyCapsule_GetPointer(capsule, "dltensor"))
     if managed != nil and managed.deleter != nil:   # DLPack allows no deleter
       managed.deleter(managed)
