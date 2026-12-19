@@ -532,7 +532,11 @@ proc setupEncodeHwframes(self: CodecContext) =
     framesCtx.sw_format = swFormat
     framesCtx.width = self.raw.width
     framesCtx.height = self.raw.height
-    framesCtx.initial_pool_size = 32
+    # A fixed D3D11 pool is one texture array, and AMD drivers refuse that
+    # without the decoder bind flag. With no initial size, FFmpeg makes one
+    # texture per frame.
+    if self.hwaccel_ctx.config.raw.device_type != lib.AV_HWDEVICE_TYPE_D3D11VA:
+      framesCtx.initial_pool_size = 32
     releaseGil:
       ret = lib.av_hwframe_ctx_init(framesRef)
 

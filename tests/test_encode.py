@@ -631,6 +631,7 @@ _HWACCEL_ENCODERS = {
     "cuda": "h264_nvenc",
     "qsv": "h264_qsv",
     "videotoolbox": "h264_videotoolbox",
+    "d3d11va": "h264_amf",
 }
 
 
@@ -693,6 +694,8 @@ def test_hardware_encode_honors_sw_format() -> None:
     encoder = _HWACCEL_ENCODERS.get(device_type)
     if encoder is None:
         pytest.skip(f"No hardware encoder mapped for {device_type}")
+    if device_type == "d3d11va":
+        pytest.skip("D3D11 can't upload yuv420p frames")
     hw_format = get_hwaccel_format(encoder, device_type)
 
     hwaccel = av.codec.hwaccel.HWAccel(
