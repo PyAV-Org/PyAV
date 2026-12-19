@@ -45,7 +45,7 @@ Performance:
 
 Fixes:
 
--
+- Encoding with a ``d3d11va`` hwaccel, such as ``h264_amf`` on AMD GPUs, no longer fails with "Could not create the texture": the encoder's frame pool now makes one D3D11 texture per frame instead of a fixed texture array. By :gh-user:`Kruk2`.
 
 
 19.X and Below
