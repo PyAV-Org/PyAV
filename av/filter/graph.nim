@@ -173,8 +173,8 @@ method configure(self: Graph, auto_buffer: bool = true, force: bool = false) {.c
 
 proc link_nodes(self: Graph, nodes: varargs[PyObject]): Graph {.def.} =
   ## Links nodes together for simple filter graphs.
-  for c, n in zip(nodes, nodes[1..^1]):
-    c.link_to(n)
+  for i in 0 ..< nodes.high:
+    nodes[i].link_to(nodes[i + 1])
   self
 
 proc add(self: Graph, filter: PyObject, args: PyObject = nil, kwargs: PyKwargs): FilterContext {.def.} =

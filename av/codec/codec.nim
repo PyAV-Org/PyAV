@@ -335,13 +335,17 @@ proc get_media_type_name(media_type: lib.AVMediaType): PyStr =
   let name = lib.av_get_media_type_string(media_type)
   if name == nil: "unknown" else: name
 
+proc summaryRow(long_name: PyStr, media_type: lib.AVMediaType, props: cint, decoder, encoder: bool): PyList =
+  ## A codec's summary row: [long name, media type, props, decoder?, encoder?].
+  @[long_name.toPy, get_media_type_name(media_type).toPy, props.toPy, decoder.toPy, encoder.toPy]
+
 proc get_codec_summaries(): PyDict =
   var desc: ptr Const[lib.AVCodecDescriptor] = nil
   while true:
     desc = lib.avcodec_descriptor_next(desc)
     if desc == nil:
       break
-    result[desc.name] = [desc.long_name or "", get_media_type_name(desc.`type`), desc.props, lib.avcodec_find_decoder(desc.id) != nil, lib.avcodec_find_encoder(desc.id) != nil]
+    result[desc.name] = summaryRow(desc.long_name or "", desc.`type`, desc.props, lib.avcodec_find_decoder(desc.id) != nil, lib.avcodec_find_encoder(desc.id) != nil)
   let canonical_names = PySet(result)
   var raw: ptr Const[lib.AVCodec]
   var opaque: pointer = nil
@@ -351,7 +355,7 @@ proc get_codec_summaries(): PyDict =
       break
     if raw.name notin canonical_names:
       desc = lib.avcodec_descriptor_get(raw.id)
-      let summary = result.setdefault(raw.name, [raw.long_name or "", get_media_type_name(raw.`type`), (if desc != nil: desc.props else: 0), false, false])
+      let summary = result.setdefault(raw.name, summaryRow(raw.long_name or "", raw.`type`, (if desc != nil: desc.props else: 0), false, false))
       summary[(if lib.av_codec_is_decoder(raw): 3 else: 4)] = true
 
 let codecs_available = get_codec_names()
