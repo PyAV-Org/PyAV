@@ -76,7 +76,7 @@ type FFmpegError {.pyclass.} = ref object of Exception
   ##     The tuple from :func:`av.logging.get_last_log`, or ``None``.
 
 proc `=init`(self: FFmpegError, code, message: PyObject, filename, log: PyObject = nil) =
-  var args = [code, message]
+  var args: PyList = [code, message]
   if filename or log:
     args.append(filename)
     if log:

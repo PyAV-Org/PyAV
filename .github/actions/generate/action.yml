@@ -11,7 +11,7 @@ runs:
     - name: NimToCy
       shell: bash
       env:
-        NIMTOCY_REF: bac5d3bab6390ddf155cf8dac04be7366421504c855acf28daf0c6477d10c89e
+        NIMTOCY_REF: 244726822b68e94c94e46b3cea7e2b3d74b48884a9c82154dd3b86ac5d9aea4b
       run: |
         src="$RUNNER_TEMP/nimtocy"
         git clone --quiet https://github.com/PyAV-Org/NimToCy.git "$src"
