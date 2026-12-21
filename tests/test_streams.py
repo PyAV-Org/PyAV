@@ -321,6 +321,21 @@ class TestStreams:
 
         container.close()
 
+    def test_decode_with_data_stream(self) -> None:
+        # A data stream gives no frames, so decoding every stream still works.
+        path = fate_suite("mxf/track_01_v02.mxf")
+        with av.open(path) as container:
+            data = container.streams.data[0]
+            assert data.decode() == []
+        with av.open(path) as container:
+            frames = list(container.decode())
+        assert frames
+        assert all(isinstance(f, av.VideoFrame | av.AudioFrame) for f in frames)
+
+    def test_decode_packet_without_stream(self) -> None:
+        with pytest.raises(ValueError, match="no stream"):
+            av.Packet(b"abc").decode()
+
     def test_data_stream_from_template(self) -> None:
         source_path = "data_source.ts"
         payloads = [b"payload-a", b"payload-b", b"payload-c"]

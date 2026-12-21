@@ -235,6 +235,15 @@ proc `discard`(self: Stream): Discard {.def, property.} =
   self.assertOpen()
   Discard(self.raw.`discard`)
 
+method decode(self: Stream, packet: OrNone[Packet] = nil): PyList {.cpdef.} =
+  ## Decode a :class:`.Packet` and return a list of frames.
+  ##
+  ## A stream that can't be decoded, such as a :class:`DataStream`, gives
+  ## none.
+  ##
+  ## :rtype: list
+  []
+
 method streamName(self: Stream): OrNone[PyStr] =
   if self.cctx != nil:
     return self.cctx.name

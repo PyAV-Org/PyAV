@@ -149,7 +149,7 @@ type Packet* {.final.} = ref object of Buffer
   ## This may, or may not include a complete object within a stream.
   ## :meth:`decode` must be called to extract encoded data.
   raw* {.exportc: "ptr".}: ptr lib.AVPacket
-  itsStream*: Stream
+  itsStream*: OrNone[Stream]
   readonly: bool
   exports: cint   ## number of live buffer views, which keep the data in use
   unpadded: bool
@@ -278,14 +278,17 @@ proc decode(self: Packet): PyList {.def.} =
   ## Send the packet's data to the decoder and return a list of
   ## :class:`.AudioFrame`, :class:`.VideoFrame`, :class:`.AssSubtitle` or
   ## :class:`.BitmapSubtitle`.
-  self.itsStream.decode(self)
+  let stream = self.itsStream
+  if stream == nil:
+    raise ValueError("Cannot decode a packet that has no stream")
+  stream.decode(self)
 
 proc stream_index(self: Packet): cint {.def, property.} =
   ## The index of :attr:`stream`, within its container.
   self.raw.stream_index
 
-proc stream(self: Packet): Stream {.def, property.} =
-  ## The :class:`Stream` this packet was demuxed from.
+proc stream(self: Packet): OrNone[Stream] {.def, property.} =
+  ## The :class:`Stream` this packet was demuxed from, or ``None``.
   self.itsStream
 
 proc `stream=`(self: Packet, stream: Stream) {.def.} =
