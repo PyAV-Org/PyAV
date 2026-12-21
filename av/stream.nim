@@ -44,7 +44,7 @@ type Discard {.pyclass.} = ref object of IntEnum
   nonkey = lib.AVDISCARD_NONKEY
   all = lib.AVDISCARD_ALL
 
-proc wrap_stream*(container: Container, c_stream: ptr lib.AVStream, codec_context: CodecContext): Stream =
+proc wrap_stream*(container: Container, c_stream: ptr lib.AVStream, codec_context: OrNone[CodecContext]): Stream =
   ## Build an av.Stream for an existing AVStream.
   ##
   ## The AVStream MUST be fully constructed and ready for use before this is called.

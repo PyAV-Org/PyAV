@@ -1,7 +1,7 @@
 import libav as lib
 
 var container_format_postfix: PyStr = (if cpuEndian == littleEndian: "le" else: "be")
-proc get_audio_format*(c_format: lib.AVSampleFormat): AudioFormat =
+proc get_audio_format*(c_format: lib.AVSampleFormat): OrNone[AudioFormat] =
   ## Get an AudioFormat without going through a string.
   if c_format < 0:
     return nil

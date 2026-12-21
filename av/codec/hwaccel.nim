@@ -199,15 +199,13 @@ proc `_ initialize_hw_context`(self: HWAccel, codec: Codec, for_encoding: PyBool
   var supportedMethods: cint = lib.AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX
   if for_encoding:
     supportedMethods = supportedMethods or lib.AV_CODEC_HW_CONFIG_METHOD_HW_FRAMES_CTX
-  var config: HWConfig
-  var found = false
+  var config: OrNone[HWConfig] = nil
   for candidate in codec.hardware_configs:
     if (candidate.raw.methods and supportedMethods) != 0 and
         (self.itsDeviceType == 0 or candidate.device_type == self.itsDeviceType):
       config = candidate
-      found = true
       break
-  if not found:
+  if config == nil:
     raise NotImplementedError(&"No supported hardware config for {codec}")
 
   self.config = config

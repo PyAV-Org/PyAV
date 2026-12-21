@@ -62,7 +62,7 @@ type InputContainer* {.final.} = ref object of Container
 
 proc openInput*(self: InputContainer) =
   ## The rest of av.open() for reading, once Container's part is done.
-  var py_codec_context: CodecContext
+  var py_codec_context: OrNone[CodecContext]
   var stream: ptr lib.AVStream
   var codec: ptr Const[lib.AVCodec]
   var codecContext: ptr lib.AVCodecContext
