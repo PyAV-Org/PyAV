@@ -17,11 +17,7 @@ var kindSource: cuchar = 1  # buffer / abuffer
 var kindVideoSink: cuchar = 2  # buffersink
 var kindAudioSink: cuchar = 3  # abuffersink
 proc wrap_filter_context*(graph: Graph, filter: Filter, raw: ptr lib.AVFilterContext, inited: bool = false): FilterContext =
-  let self = new(FilterContext)
-  self.graph = graph
-  self.filter = filter
-  self.raw = raw
-  self.inited = inited
+  let self = FilterContext(graph: graph, filter: filter, raw: raw, inited: inited)
   let name = filter.name
   if name == "buffer" or name == "abuffer":
     self.kind = kindSource

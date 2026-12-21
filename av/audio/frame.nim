@@ -10,8 +10,7 @@ from libc/string import memcpy
 export AudioFormat, AudioLayout, Frame
 
 proc alloc_audio_frame*(): AudioFrame =
-  result = new(AudioFrame)
-  result.raw = lib.av_frame_alloc()  # as Frame's =cinit does
+  AudioFrame(raw: lib.av_frame_alloc())  # as Frame's =cinit does
 
 let format_dtypes = {"dbl": "f8", "dblp": "f8", "flt": "f4", "fltp": "f4", "s16": "i2", "s16p": "i2", "s32": "i4", "s32p": "i4", "u8": "u1", "u8p": "u1"}
 type AudioFrame* {.final.} = ref object of Frame

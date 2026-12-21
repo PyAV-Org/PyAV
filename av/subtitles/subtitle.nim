@@ -42,9 +42,7 @@ proc create(_: typedesc[SubtitleSet], text: PyBytes, start, `end`: PyInt, pts: P
   ##     All timing values should be in stream time_base units.
   ##     For MKV (time_base=1/1000), units are milliseconds.
   ##     For MP4 (time_base=1/1000000), units are microseconds.
-  result = new(SubtitleSet)
-  result.proxy = SubtitleProxy()
-  result.rects = ()
+  result = SubtitleSet(proxy: SubtitleProxy(), rects: ())
   result.proxy.struct.format = subtitle_format
   result.proxy.struct.start_display_time = start
   result.proxy.struct.end_display_time = `end`

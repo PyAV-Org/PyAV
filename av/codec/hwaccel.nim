@@ -37,8 +37,7 @@ proc wrap_hwconfig*(raw: ptr Const[lib.AVCodecHWConfig]): HWConfig =
     return singletons[cast[Py_ssize_t](raw)]
   except KeyError:
     discard
-  result = new(HWConfig)
-  result.raw = raw
+  result = HWConfig(raw: raw)
   singletons[cast[Py_ssize_t](raw)] = result
 
 type HWConfig* {.final, noPythonNew.} = ref object of RootObj

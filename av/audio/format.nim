@@ -5,8 +5,7 @@ proc get_audio_format*(c_format: lib.AVSampleFormat): OrNone[AudioFormat] =
   ## Get an AudioFormat without going through a string.
   if c_format < 0:
     return nil
-  result = new(AudioFormat)
-  result.sample_fmt = c_format
+  AudioFormat(sample_fmt: c_format)
 
 type AudioFormat* {.final.} = ref object of RootObj
   ## Descriptor of audio formats.

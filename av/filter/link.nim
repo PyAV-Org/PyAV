@@ -41,11 +41,6 @@ proc output(self: FilterLink): PyObject {.def, property.} =
 
   self.graph.contextFor(cctx).inputs[index]
 
-proc wrap_filter_link*(graph: Graph, raw: ptr lib.AVFilterLink): FilterLink =
-  result = new(FilterLink)
-  result.graph = graph
-  result.raw = raw
-
 type FilterPad* {.noPythonNew.} = ref object of RootObj
   filter* {.readonly.}: Filter
   context* {.readonly.}: OrNone[FilterContext]
@@ -106,7 +101,7 @@ proc link(self: FilterContextPad): OrNone[FilterLink] {.def, property.} =
   let link: ptr lib.AVFilterLink = links[self.index]
   if link == nil:
     return
-  self.itsLink = wrap_filter_link(self.context.graph, link)
+  self.itsLink = FilterLink(graph: self.context.graph, raw: link)
   self.itsLink
 
 proc linked(self: FilterContextPad): PyObject {.def, property.} =

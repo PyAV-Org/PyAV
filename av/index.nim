@@ -2,10 +2,6 @@ import libav as lib
 from av/stream import Stream, assertOpen, isOpen
 export Stream
 
-proc wrap_index_entry(raw: ptr Const[lib.AVIndexEntry]): IndexEntry =
-  result = new(IndexEntry)
-  result.entry = raw[0]  # Copied, not referenced
-
 type IndexEntry* {.final, noPythonNew.} = ref object of RootObj
   ## A single entry from a stream's index.
   ##
@@ -54,10 +50,6 @@ proc min_distance(self: IndexEntry): cint {.def, property.} =
   ## unneeded searching.
   self.entry.min_distance
 
-proc wrap_index_entries*(stream: Stream): IndexEntries =
-  result = new(IndexEntries)
-  result.stream = stream
-
 type IndexEntries* {.final, noPythonNew.} = ref object of RootObj
   ## A sequence-like view of FFmpeg's per-stream index entries.
   ##
@@ -99,7 +91,7 @@ proc `[]`(self: IndexEntries, index: PyObject): PyObject =
     if entry == nil:
       raise IndexError("index entry not found")
 
-    wrap_index_entry(entry)
+    IndexEntry(entry: entry[0])  # Copied, not referenced
   elif isinstance(index, slice):
     let (start, stop, step) = index.indices(len(self))
     var entries = PyList()

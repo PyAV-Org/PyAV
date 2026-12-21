@@ -26,8 +26,7 @@ proc toPyBytes(data: ptr uint8, size: csize_t): PyBytes =
 proc wrap_codec_context*(c_ctx: ptr lib.AVCodecContext, c_codec: ptr Const[lib.AVCodec], hwaccel: HWAccel): CodecContext =
   ## Build an bv.CodecContext for an existing AVCodecContext.
   if c_ctx.codec_type == lib.AVMEDIA_TYPE_VIDEO:
-    let vctx = new(VideoCodecContext)
-    vctx.options = {:}
+    let vctx = VideoCodecContext(options: {:})
     vctx.setup(c_ctx, c_codec)
     vctx.setupHwaccel(hwaccel)
     return vctx

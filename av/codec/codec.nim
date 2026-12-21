@@ -9,8 +9,7 @@ from libc/stdlib import free, malloc
 export HWConfig
 
 proc wrap_codec*(raw: ptr Const[lib.AVCodec]): Codec =
-  result = new(Codec)
-  result.raw = raw
+  result = Codec(raw: raw)
   result.setup()
 
 type Properties {.pyclass.} = ref object of Flag
