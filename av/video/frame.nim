@@ -16,6 +16,7 @@ from cpython/pycapsule import PyCapsule_GetPointer, PyCapsule_IsValid, PyCapsule
 from cpython/`ref` import Py_DECREF, Py_INCREF
 from hwcontext_cuda import AVCUDADeviceContext, CUstream
 from libc/stddef import ptrdiff_t
+from libc/string import memcpy
 export uintptr_t, Frame, VideoFormat, VideoReformatter
 
 # Holds the VideoReformatter shared by all frames converted on this thread.
@@ -338,16 +339,27 @@ proc copy_array_to_frame(array: PyObject, frame: VideoFrame) =
 # at p. A loop per count and direction, of statements this plain, is one a
 # compiler turns into vector code, several times faster than numpy's copy of
 # a channel at a time.
-proc packedRow[T: uint8 | uint16 | uint32](p {.noalias.}, a {.noalias.}, b {.noalias.}, c {.noalias.}, d {.noalias.}: ptr T, n, width: cint, unpack: bool) {.nogil, raises: [].} =
+# x86-64 has no byte shuffle before SSSE3, so the loops get a version for
+# each of these, picked when the library loads. That takes glibc: musl has
+# no ifunc.
+when defined(linux) and defined(amd64):
+  {.pragma: clones, codegenDecl: "\n#ifdef __GLIBC__\n__attribute__((target_clones(\"default\",\"ssse3\",\"avx2\")))\n#endif\nstatic $1 $2$3".}
+else:
+  {.pragma: clones.}
+
+proc packedRow[T: uint8 | uint16 | uint32](p {.noalias.}, a {.noalias.}, b {.noalias.}, c {.noalias.}, d {.noalias.}: ptr T, n, width: cint, unpack: bool) {.nogil, raises: [], clones.} =
+  # An index of 64 bits: one of 32 may wrap under -fno-strict-overflow,
+  # which Python builds with, and gcc then leaves the loops scalar.
+  let w = csize_t(width)
   if n == 3:
     if unpack:
-      for x in 0 ..< width: a[x] = p[3 * x]; b[x] = p[3 * x + 1]; c[x] = p[3 * x + 2]
+      for x in csize_t(0) ..< w: a[x] = p[3 * x]; b[x] = p[3 * x + 1]; c[x] = p[3 * x + 2]
     else:
-      for x in 0 ..< width: p[3 * x] = a[x]; p[3 * x + 1] = b[x]; p[3 * x + 2] = c[x]
+      for x in csize_t(0) ..< w: p[3 * x] = a[x]; p[3 * x + 1] = b[x]; p[3 * x + 2] = c[x]
   elif unpack:
-    for x in 0 ..< width: a[x] = p[4 * x]; b[x] = p[4 * x + 1]; c[x] = p[4 * x + 2]; d[x] = p[4 * x + 3]
+    for x in csize_t(0) ..< w: a[x] = p[4 * x]; b[x] = p[4 * x + 1]; c[x] = p[4 * x + 2]; d[x] = p[4 * x + 3]
   else:
-    for x in 0 ..< width: p[4 * x] = a[x]; p[4 * x + 1] = b[x]; p[4 * x + 2] = c[x]; p[4 * x + 3] = d[x]
+    for x in csize_t(0) ..< w: p[4 * x] = a[x]; p[4 * x + 1] = b[x]; p[4 * x + 2] = c[x]; p[4 * x + 3] = d[x]
 
 proc copyPacked(frame: ptr lib.AVFrame, packed: ptr uint8, n, itemsize: cint, gbr, unpack: bool) {.nogil, raises: [].} =
   ## Copy every plane of `frame`, of one component each `itemsize` bytes wide,
@@ -810,9 +822,20 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
     let joined = np.empty(size div itemsize, dtype = dtype)
     var view: Py_buffer
     PyObject_GetBuffer(joined, addr view, PyBUF_WRITABLE)
-    var res: cint
-    releaseGil:
-      res = lib.av_image_copy_to_buffer(cast[ptr uint8](view.buf), size, cast[ptr ptr Const[uint8]](addr frame.raw.data[0]), cast[ptr Const[cint]](addr frame.raw.linesize[0]), fmt, frame.raw.width, frame.raw.height, 1)
+    var dstData: array[4, ptr uint8]
+    var dstLinesize: array[4, cint]
+    let res = lib.av_image_fill_arrays(addr dstData[0], addr dstLinesize[0], cast[ptr Const[uint8]](view.buf), fmt, frame.raw.width, frame.raw.height, 1)
+    if res >= 0:
+      let chromaRows = (if fmt == lib.AV_PIX_FMT_YUV422P: frame.raw.height else: frame.raw.height div 2)
+      releaseGil:
+        for i in 0 ..< 3:
+          let rows = (if i == 0: frame.raw.height else: chromaRows)
+          # A plane without padding is one block, which copies faster
+          # than its rows one at a time.
+          if frame.raw.linesize[i] == dstLinesize[i]:
+            memcpy(dstData[i], frame.raw.data[i], csize_t(rows) * csize_t(dstLinesize[i]))
+          else:
+            lib.av_image_copy_plane(dstData[i], dstLinesize[i], cast[ptr Const[uint8]](frame.raw.data[i]), frame.raw.linesize[i], dstLinesize[i], rows)
     PyBuffer_Release(addr view)
     err_check(res)
     return joined.reshape(-1, frame.raw.width)
