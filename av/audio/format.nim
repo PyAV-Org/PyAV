@@ -12,16 +12,18 @@ type AudioFormat* {.final.} = ref object of RootObj
   ## Descriptor of audio formats.
   sample_fmt*: lib.AVSampleFormat
 
-proc `=cinit`(self: AudioFormat, name: PyObject) =
-  var sampleFmt: lib.AVSampleFormat
+proc toSampleFmt*(name: PyObject): lib.AVSampleFormat =
+  ## The sample format `name` (a str or an AudioFormat) names, without
+  ## making an AudioFormat.
   if name of AudioFormat:
-    sampleFmt = cast[AudioFormat](name).sample_fmt
+    result = cast[AudioFormat](name).sample_fmt
   else:
-    sampleFmt = lib.av_get_sample_fmt(name)
-  if sampleFmt < 0:
+    result = lib.av_get_sample_fmt(name)
+  if result < 0:
     raise ValueError(&"Not a sample format: {name!r}")
 
-  self.sample_fmt = sampleFmt
+proc `=cinit`(self: AudioFormat, name: PyObject) =
+  self.sample_fmt = toSampleFmt(name)
 
 proc `=repr`(self: AudioFormat): PyStr =
   &"<av.AudioFormat {self.name}>"
