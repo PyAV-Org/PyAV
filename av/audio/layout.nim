@@ -32,15 +32,20 @@ type AudioLayout* {.final.} = ref object of RootObj
 proc `=destroy`(self: AudioLayout) =
   lib.av_channel_layout_uninit(addr self.layout)
 
-proc `=cinit`(self: AudioLayout, layout: PyObject) =
+proc toChannelLayout*(layout: PyObject, dst: var lib.AVChannelLayout) =
+  ## Set `dst` to the layout `layout` (a str or an AudioLayout) names,
+  ## without making an AudioLayout. `dst` must be uninitialized after.
   if builtins.type(layout) is PyStr:
-    let ret = lib.av_channel_layout_from_string(addr self.layout, layout)
+    let ret = lib.av_channel_layout_from_string(addr dst, layout)
     if ret != 0:
       raise ValueError(&"Invalid layout: {layout}")
   elif layout of AudioLayout:
-    err_check(lib.av_channel_layout_copy(addr self.layout, addr cast[AudioLayout](layout).layout))
+    err_check(lib.av_channel_layout_copy(addr dst, addr cast[AudioLayout](layout).layout))
   else:
     raise TypeError(&"layout must be of type: string | av.AudioLayout, got {builtins.type(layout)}")
+
+proc `=cinit`(self: AudioLayout, layout: PyObject) =
+  toChannelLayout(layout, self.layout)
 
 proc `=repr`(self: AudioLayout): PyStr =
   &"<av.{self.className} {self.name!r}>"

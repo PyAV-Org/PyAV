@@ -1,6 +1,6 @@
 import libav as lib
-from av/audio/format import AudioFormat, get_audio_format
-from av/audio/layout import AudioLayout, get_audio_layout
+from av/audio/format import AudioFormat, get_audio_format, toSampleFmt
+from av/audio/layout import AudioLayout, get_audio_layout, toChannelLayout
 from av/frame import Frame
 from av/audio/plane import AudioPlane
 from av/error import err_check
@@ -28,7 +28,13 @@ type AudioFrame* {.final.} = ref object of Frame
     ## :type: AudioFormat
 
 proc `=cinit`(self: AudioFrame, format: PyObject = "s16", layout: PyObject = "stereo", samples: PyObject = 0, align: PyObject = 1) =
-  self.setup(AudioFormat(format).sample_fmt, AudioLayout(layout).layout, samples, align)
+  let sampleFmt = toSampleFmt(format)
+  var cLayout: lib.AVChannelLayout
+  toChannelLayout(layout, cLayout)
+  try:
+    self.setup(sampleFmt, cLayout, samples, align)
+  finally:
+    lib.av_channel_layout_uninit(addr cLayout)
 
 proc setup*(self: AudioFrame, format: lib.AVSampleFormat, layout: lib.AVChannelLayout, nb_samples, align: cuint) =
   self.raw.nb_samples = cint(nb_samples)
@@ -61,33 +67,39 @@ proc `=repr`(self: AudioFrame): PyStr =
 
 proc from_ndarray(_: typedesc[AudioFrame], array: PyObject, format: PyObject = "s16", layout: PyObject = "stereo"): AudioFrame {.def.} =
   ## Construct a frame from a numpy array.
-  var format = format
   import py/numpy as np
-  let py_format = (if format of AudioFormat: format else: AudioFormat(format))
-  let py_layout = (if layout of AudioLayout: layout else: AudioLayout(layout))
-  format = py_format.name
-  # map avcodec type to numpy type
-  var dtype: PyObject
+  # The C values, not AudioFormat and AudioLayout objects: the frame makes
+  # its own.
+  let sampleFmt = toSampleFmt(format)
+  var cLayout: lib.AVChannelLayout
+  toChannelLayout(layout, cLayout)
   try:
-    dtype = np.dtype(format_dtypes[format])
-  except KeyError:
-    raise ValueError(&"Conversion from numpy array with format `{format}` is not yet supported")
+    let name: PyStr = lib.av_get_sample_fmt_name(sampleFmt)
+    # map avcodec type to numpy type
+    var dtype: PyObject
+    try:
+      dtype = np.dtype(format_dtypes[name])
+    except KeyError:
+      raise ValueError(&"Conversion from numpy array with format `{name}` is not yet supported")
 
-  # check input format
-  let nb_channels = py_layout.nb_channels
-  check_ndarray(array, dtype, 2)
-  var samples: PyObject
-  if py_format.is_planar:
-    if array.shape[0] != nb_channels:
-      raise ValueError(&"Expected planar `array.shape[0]` to equal `{nb_channels}` but got `{array.shape[0]}`")
+    # check input format
+    let nb_channels = cLayout.nb_channels
+    check_ndarray(array, dtype, 2)
+    var samples: PyObject
+    if lib.av_sample_fmt_is_planar(sampleFmt) != 0:
+      if array.shape[0] != nb_channels:
+        raise ValueError(&"Expected planar `array.shape[0]` to equal `{nb_channels}` but got `{array.shape[0]}`")
 
-    samples = array.shape[1]
-  else:
-    if array.shape[0] != 1:
-      raise ValueError(&"Expected packed `array.shape[0]` to equal `1` but got `{array.shape[0]}`")
+      samples = array.shape[1]
+    else:
+      if array.shape[0] != 1:
+        raise ValueError(&"Expected packed `array.shape[0]` to equal `1` but got `{array.shape[0]}`")
 
-    samples = array.shape[1] div nb_channels
-  result = AudioFrame(format = py_format, layout = py_layout, samples = samples)
+      samples = array.shape[1] div nb_channels
+    result = alloc_audio_frame()
+    result.setup(sampleFmt, cLayout, samples, 1)
+  finally:
+    lib.av_channel_layout_uninit(addr cLayout)
   # A contiguous array holds its rows one after another, as the frame's buffer
   # holds its planes, so one copy fills them all.
   if result.bufSize != 0 and array.flags.c_contiguous:
