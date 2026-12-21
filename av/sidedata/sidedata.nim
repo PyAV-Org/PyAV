@@ -116,7 +116,7 @@ type `_ SideDataContainer`* = ref object of RootObj
   byIndex*: PyListOf[SideData]
   byType*: PyDict
 
-proc `=init`(self: `_ SideDataContainer`, frame: Frame) =
+proc `=cinit`(self: `_ SideDataContainer`, frame: Frame) =
   self.frame = frame
   self.byIndex = []
   self.byType = {:}
