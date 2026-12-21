@@ -1,12 +1,8 @@
 import errno
-import logging
 import os
 import shutil
 import sys
 from collections.abc import Iterator
-from urllib.request import urlopen
-
-log = logging.getLogger(__name__)
 
 
 def iter_data_dirs(check_writable: bool = False) -> Iterator[str]:
@@ -71,7 +67,10 @@ def cached_download(url: str, name: str) -> str:
     dir_ = next(iter_data_dirs(True))
     path = os.path.join(dir_, name)
 
-    log.info(f"Downloading {url} to {path}")
+    import logging
+    from urllib.request import urlopen
+
+    logging.getLogger(__name__).info(f"Downloading {url} to {path}")
 
     response = urlopen(url)
     if response.getcode() != 200:
