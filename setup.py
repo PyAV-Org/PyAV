@@ -353,7 +353,14 @@ def make_bundle(modules):
 class build_bundle(build_ext):
     """Compiles the bundle's sources one by one, each with its own macros,
     in parallel, and only those that changed. A release build (one without
-    --debug) is optimized for size."""
+    --debug) is optimized, with link-time optimization."""
+
+    def get_export_symbols(self, ext):
+        # setuptools exports PyInit_<name>, which an abi3t module doesn't
+        # have: it is found by its PyModExport_ function (PEP 793). MSVC
+        # fails to link a DLL that exports a function it lacks.
+        init = INIT_PREFIX + ext.name.rpartition(".")[2]
+        return [*(s for s in ext.export_symbols if s != init), init]
 
     def accepts(self, flags):
         """Whether the compiler and the linker both take `flags`."""

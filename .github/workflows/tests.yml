@@ -102,6 +102,8 @@ jobs:
           # abi3t wheel (PEP 803) for 3.15+, with or without the GIL.
           CIBW_BUILD: "cp312* cp314t* cp315t*"
           CIBW_BUILD_FRONTEND: uv
+          # abi3audit, but allowing the abi3t wheel's PyModExport_ entry point.
+          CIBW_AUDIT_COMMAND: python {project}/scripts/check-abi3.py {abi3_wheel}
           CIBW_TEST_COMMAND: mv {project}/av {project}/av.disabled && python -m pytest {package}/tests && mv {project}/av.disabled {project}/av
           # cibuildwheel passes this straight to `pip install`. Never build numpy
           # or Pillow from source for the tests, as `make test` does.
