@@ -375,7 +375,7 @@ proc add_stream_from_template(self: OutputContainer, `template`: Stream, opaque:
 proc `_ add_stream_without_codec_from_template`(self: OutputContainer, `template`: Stream, kwargs: PyKwargs): Stream {.def.} =
   self.assertOpen()
   `template`.assertOpen()
-  let codecType: cint = `template`.raw.codecpar.codec_type
+  let codecType = `template`.raw.codecpar.codec_type
   if codecType notin {lib.AVMEDIA_TYPE_ATTACHMENT, lib.AVMEDIA_TYPE_DATA}:
     raise ValueError(&"template stream of type {`template`.`type`} has no codec context")
 
