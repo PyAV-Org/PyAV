@@ -1,8 +1,6 @@
 import libav as lib
 import py/sys
-from py/decimal import Decimal
-from py/fractions import Fraction
-from py/numbers import Integral, Rational, Real
+from py/numbers import Integral, Number, Rational, Real
 
 # type: ignore
 let `_ HASH_INF` = sys.hash_info.inf
@@ -40,6 +38,23 @@ type AVRational* {.final.} = ref object of RootObj
   num* {.readonly.}: cint
   den* {.readonly.}: cint
 
+# fractions and decimal are imported the first time a value needs them, not
+# with av: they bring re and more with them.
+
+proc isDecimal(v: PyObject): bool =
+  ## Whether `v` is a ``decimal.Decimal``. Every Decimal is a Number, so
+  ## decimal is imported only for a Number. Test for Real first: a Decimal
+  ## isn't one.
+  if not isinstance(v, Number):
+    return false
+  import py/decimal
+  isinstance(v, decimal.Decimal)
+
+proc toFraction(num, den: cint): PyObject =
+  ## ``fractions.Fraction(num, den)``.
+  import py/fractions
+  fractions.Fraction(num, den)
+
 proc `=init`(self: AVRational, num: PyObject = 0, den: PyObject = 1) =
   var (top, bottom) = (num, den)
   if builtins.type(num) isnot PyInt or builtins.type(den) isnot PyInt:
@@ -50,11 +65,12 @@ proc `=init`(self: AVRational, num: PyObject = 0, den: PyObject = 1) =
       if den != 1:
         raise TypeError(&"AVRational(num, den) takes integers, not {builtins.type(num).`=name`}")
 
-      if not isinstance(num, (Real, Decimal)):
+      if not (isinstance(num, Real) or isDecimal(num)):
         raise TypeError(&"AVRational() argument must be a number, not {builtins.type(num).`=name`}")
 
       # A single number (float, Decimal, Fraction, ...) is converted exactly.
-      let frac = Fraction(num)
+      import py/fractions
+      let frac = fractions.Fraction(num)
       (top, bottom) = (frac.numerator, frac.denominator)
   var n64, d64: clonglong
   var n, d: cint
@@ -139,7 +155,7 @@ proc `=hash`(self: AVRational): int =
       return hash((0, 0))
     return (if self.num > 0: `_ HASH_INF` else: -`_ HASH_INF`)
   if not fastHash:
-    return hash(Fraction(self.num, self.den))
+    return hash(toFraction(self.num, self.den))
   let negative = (self.num < 0) != (self.den < 0)
   let num = uint64(abs(int64(self.num)))
   let den = uint64(abs(int64(self.den))) mod hashModulus
@@ -165,27 +181,27 @@ proc `=eq`(self: AVRational, other: PyObject): PyObject =
     if cb == ocUnknown: NotImplemented
     else: orderClass(self) == cb
   else:
-    Fraction(self.num, self.den).`=eq`(other)
+    toFraction(self.num, self.den).`=eq`(other)
 
 proc `=lt`(self: AVRational, other: PyObject): PyObject =
   let cb = orderClass(other)
   if self.den == 0 or cb != ocFinite: compare(self, cb, opLt)
-  else: Fraction(self.num, self.den).`=lt`(other)
+  else: toFraction(self.num, self.den).`=lt`(other)
 
 proc `=le`(self: AVRational, other: PyObject): PyObject =
   let cb = orderClass(other)
   if self.den == 0 or cb != ocFinite: compare(self, cb, opLe)
-  else: Fraction(self.num, self.den).`=le`(other)
+  else: toFraction(self.num, self.den).`=le`(other)
 
 proc `=gt`(self: AVRational, other: PyObject): PyObject =
   let cb = orderClass(other)
   if self.den == 0 or cb != ocFinite: compare(self, cb, opGt)
-  else: Fraction(self.num, self.den).`=gt`(other)
+  else: toFraction(self.num, self.den).`=gt`(other)
 
 proc `=ge`(self: AVRational, other: PyObject): PyObject =
   let cb = orderClass(other)
   if self.den == 0 or cb != ocFinite: compare(self, cb, opGe)
-  else: Fraction(self.num, self.den).`=ge`(other)
+  else: toFraction(self.num, self.den).`=ge`(other)
 
 proc `=neg`(self: AVRational): AVRational =
   AVRational(-self.num, self.den)
@@ -195,10 +211,10 @@ proc `=mul`(self: AVRational, other: PyObject): PyObject =
     let o: AVRational = other
     from_avrational(lib.av_mul_q(self.q(), o.q()))
   else:
-    Fraction(self.num, self.den).`=mul`(other)
+    toFraction(self.num, self.den).`=mul`(other)
 
 proc `=rmul`(self: AVRational, other: PyObject): PyObject =
-  Fraction(self.num, self.den).`=rmul`(other)
+  toFraction(self.num, self.den).`=rmul`(other)
 
 proc `=truediv`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
@@ -208,30 +224,30 @@ proc `=truediv`(self: AVRational, other: PyObject): PyObject =
 
     from_avrational(lib.av_div_q(self.q(), o.q()))
   else:
-    Fraction(self.num, self.den).`=truediv`(other)
+    toFraction(self.num, self.den).`=truediv`(other)
 
 proc `=rtruediv`(self: AVRational, other: PyObject): PyObject =
-  Fraction(self.num, self.den).`=rtruediv`(other)
+  toFraction(self.num, self.den).`=rtruediv`(other)
 
 proc `=add`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
     let o: AVRational = other
     from_avrational(lib.av_add_q(self.q(), o.q()))
   else:
-    Fraction(self.num, self.den).`=add`(other)
+    toFraction(self.num, self.den).`=add`(other)
 
 proc `=radd`(self: AVRational, other: PyObject): PyObject =
-  Fraction(self.num, self.den).`=radd`(other)
+  toFraction(self.num, self.den).`=radd`(other)
 
 proc `=sub`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
     let o: AVRational = other
     from_avrational(lib.av_sub_q(self.q(), o.q()))
   else:
-    Fraction(self.num, self.den).`=sub`(other)
+    toFraction(self.num, self.den).`=sub`(other)
 
 proc `=rsub`(self: AVRational, other: PyObject): PyObject =
-  Fraction(self.num, self.den).`=rsub`(other)
+  toFraction(self.num, self.den).`=rsub`(other)
 
 proc orderClass(v: PyObject): OrderClass =
   if builtins.type(v) is AVRational:
@@ -242,17 +258,17 @@ proc orderClass(v: PyObject): OrderClass =
     else: ocNegInf
   elif isinstance(v, Rational):  # int, Fraction, ...
     ocFinite
-  elif isinstance(v, Decimal):
-    if v.is_nan(): ocNan
-    elif not v.is_infinite(): ocFinite
-    elif v > 0: ocPosInf
-    else: ocNegInf
   elif isinstance(v, Real):  # float, numpy scalars, ...
     let f: cdouble = v
     if f != f: ocNan
     elif f == Inf: ocPosInf
     elif f == NegInf: ocNegInf
     else: ocFinite
+  elif isDecimal(v):
+    if v.is_nan(): ocNan
+    elif not v.is_infinite(): ocFinite
+    elif v > 0: ocPosInf
+    else: ocNegInf
   else:
     ocUnknown
 

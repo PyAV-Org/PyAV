@@ -335,9 +335,7 @@ def make_bundle(modules):
     # Only the bundle's own init function is exported: the modules' are called
     # from inside it.
     no_export = (
-        ("PyMODEXPORT_FUNC", "PySlot *")
-        if abi3t
-        else ("NIMEXT_NO_PYINIT_EXPORT", None)
+        ("PyMODEXPORT_FUNC", "PySlot *") if abi3t else ("NIMEXT_NO_PYINIT_EXPORT", None)
     )
     # Every module's init function is named after its last component alone
     # (`PyInit_frame` for av.frame, av.audio.frame and av.video.frame), so

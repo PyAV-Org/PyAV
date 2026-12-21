@@ -1,13 +1,8 @@
 import libav as lib
 import py/numbers
 import py/warnings
-from py/fractions import Fraction
 from av/error import err_check
 from py/av/error import UnusedOptionWarning
-from py/av/rational import AVRational
-
-type OptionValue* = PyStr | PyBool | PyInt | PyFloat | Fraction | AVRational
-  ## What an option value may be. Anything but a str is converted to one.
 
 # ffmpeg command-line flags that are not FFmpeg options, and what to use in
 # PyAV instead.
