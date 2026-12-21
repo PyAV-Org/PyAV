@@ -60,10 +60,12 @@ proc `_ enumerate_via_log_fallback`(format_name: PyStr): PyListOf[DeviceInfo] {.
       elif "audio devices" in message.lower():
         current_media_type = "audio"
       else:
-        import py/re
-        let m = re.match("\\[(\\d+)\\] (.+)", message)
-        if m:
-          result.append(DeviceInfo(name = m.group(1), description = m.group(2), is_default = false, media_types = [current_media_type]))
+        # A device line: "[index] description".
+        let (head, sep, rest) = message.partition("] ")
+        let index = head.removeprefix("[")
+        let description = rest.partition("\n")[0]
+        if sep and head.startswith("[") and index.isascii() and index.isdecimal() and description:
+          result.append(DeviceInfo(name = index, description = description, is_default = false, media_types = [current_media_type]))
   finally:
     avlogging.set_level(old_level)
     lib.av_dict_free(addr opts)
