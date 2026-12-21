@@ -1,8 +1,7 @@
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
 from enum import Flag, IntEnum, IntFlag
 from fractions import Fraction
-from typing import Any, Literal, overload
+from typing import Any, Literal, final, overload
 
 from typing_extensions import disjoint_base
 
@@ -100,27 +99,56 @@ class OptionFlags(IntFlag):
     DEPRECATED = ...
     CHILD_CONSTS = ...
 
-@dataclass(frozen=True, slots=True)
+@final
 class CodecOptionChoice:
-    name: str
-    help: str
+    def __init__(self, name: str, help: str) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def help(self) -> str: ...
 
-@dataclass(frozen=True, slots=True)
+@final
 class CodecOption:
-    name: str
-    help: str
-    type: OptionType | int
-    is_array: bool
-    default: str | None
-    min: float
-    max: float
-    flags: OptionFlags
-    choices: tuple[CodecOptionChoice, ...]
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        type: OptionType | int,
+        is_array: bool,
+        default: str | None,
+        min: float,
+        max: float,
+        flags: OptionFlags,
+        choices: tuple[CodecOptionChoice, ...],
+    ) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def help(self) -> str: ...
+    @property
+    def type(self) -> OptionType | int: ...
+    @property
+    def is_array(self) -> bool: ...
+    @property
+    def default(self) -> str | None: ...
+    @property
+    def min(self) -> float: ...
+    @property
+    def max(self) -> float: ...
+    @property
+    def flags(self) -> OptionFlags: ...
+    @property
+    def choices(self) -> tuple[CodecOptionChoice, ...]: ...
 
-@dataclass(frozen=True, slots=True)
+@final
 class CodecOptionSet:
-    generic: tuple[CodecOption, ...]
-    private: tuple[CodecOption, ...]
+    def __init__(
+        self, generic: tuple[CodecOption, ...], private: tuple[CodecOption, ...]
+    ) -> None: ...
+    @property
+    def generic(self) -> tuple[CodecOption, ...]: ...
+    @property
+    def private(self) -> tuple[CodecOption, ...]: ...
 
 @disjoint_base
 class CodecContext:

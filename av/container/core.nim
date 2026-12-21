@@ -7,7 +7,6 @@ from av/format import ContainerFormat, build_container_format
 from av/stream import Stream
 import py/os
 from py/`enum` import Flag, IntEnum
-from py/pathlib import Path
 from av/container/core import timeout_info
 from av/container/input import InputContainer
 from av/container/output import OutputContainer
@@ -209,6 +208,14 @@ type Container* {.noGcClear, noPythonNew.} = ref object of RootObj
     ## The files io_open made that FFmpeg hasn't closed yet, linked
     ## through `heldNext`.
 
+proc isPathlibPath(x: PyObject): bool =
+  ## Whether `x` is a ``pathlib.Path``. Every Path is path-like, so pathlib
+  ## is imported only for path-like objects, not when av is.
+  if not isinstance(x, os.PathLike):
+    return false
+  import py/pathlib
+  isinstance(x, pathlib.Path)
+
 proc openContainer(self: Container, `file _`, format_name, options, container_options: PyObject, hwaccel: OrNone[HWAccel], buffer_size, open_timeout, read_timeout, io_open: PyObject) =
   ## What av.open() does for both kinds of container, before their own part.
   var `file _` = `file _`
@@ -216,14 +223,14 @@ proc openContainer(self: Container, `file _`, format_name, options, container_op
   let writeable: bool = self of OutputContainer
 
   var url: PyStr
-  let isPath: bool = isinstance(`file _`, Path)
+  let isPath: bool = isPathlibPath(`file _`)
   if isPath:
     # A Path names a file: keep FFmpeg from reading what comes before a
     # colon as a protocol.
     self.name = os.fspath(`file _`)
     url = "file:" & self.name
     `file _` = self.name
-  elif isinstance(`file _`, PyStr):
+  elif `file _` of PyStr:
     url = `file _`
     self.name = url
   else:
@@ -533,7 +540,7 @@ proc open(file: PyObject, mode, format, options, container_options: PyObject = n
   if not (mode == nil or (isinstance(mode, PyStr) and mode == "r" or mode == "w")):
     raise ValueError(&"mode must be 'r', 'w', or None, got: {mode}")
 
-  if isinstance(file, (PyStr, Path)):
+  if file of PyStr or isPathlibPath(file):
     discard
   elif mode == nil:
     mode = getattr(file, "mode", nil)
