@@ -12,7 +12,4 @@ if ! command -v "$NIMEXT" >/dev/null; then
     exit 1
 fi
 cd "$ROOT"
-# A C string is a str to Python, in UTF-8.
-"$NIMEXT" -p:"$ROOT" -p:"$ROOT/include" --outdir:"$OUT" \
-    --directive:c_string_type=str --directive:c_string_encoding=utf8 \
-    av include >/dev/null
+"$NIMEXT" -p:"$ROOT" -p:"$ROOT/include" --outdir:"$OUT" av include >/dev/null
