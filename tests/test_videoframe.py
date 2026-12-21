@@ -12,7 +12,7 @@ import av.filter
 from av import VideoFrame
 from av.frame import DecodeError
 from av.video.frame import supported_np_pix_fmts
-from av.video.reformatter import Colorspace, Interpolation
+from av.video.reformatter import ColorRange, Colorspace, Interpolation
 
 from .common import assertNdarraysEqual, fate_png, fate_suite, has_pillow
 
@@ -1531,6 +1531,24 @@ def test_reformat_identity() -> None:
     frame1 = VideoFrame(640, 480, "rgb24")
     frame2 = frame1.reformat(640, 480, "rgb24")
     assert frame1 is frame2
+
+
+@pytest.mark.parametrize("format", ["yuv420p", "yuvj420p", "yuvj444p"])
+def test_reformat_src_color_range(format: str) -> None:
+    # Black in limited range: Y = 16, Cb = Cr = 128. A J format is full range
+    # unless src_color_range says otherwise.
+    frame = VideoFrame(16, 16, format)
+    for plane, value in zip(frame.planes, (16, 128, 128)):
+        memoryview(plane)[:] = bytes([value]) * plane.buffer_size
+
+    def first_pixel(color_range: ColorRange | None) -> list[int]:
+        array = frame.to_ndarray(format="rgb24", src_color_range=color_range)
+        return [int(value) for value in array[0, 0]]
+
+    assert first_pixel(ColorRange.MPEG) == [0, 0, 0]
+    assert first_pixel(ColorRange.JPEG) == [16, 16, 16]
+    assert first_pixel(None) == ([16, 16, 16] if "j" in format else [0, 0, 0])
+    assert frame.format.name == format
 
 
 def test_reformat_to() -> None:

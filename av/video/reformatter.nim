@@ -270,6 +270,17 @@ proc resolveAndReformat(self: VideoReformatter, frame: VideoFrame, cWidth, cHeig
     cThreads = 1
   self.reformatFrame(frame, cWidth, cHeight, c_dst_format, c_src_colorspace, c_dst_colorspace, c_interpolation, c_src_color_range, c_dst_color_range, c_dst_color_trc, c_dst_color_primaries, cThreads, dst)
 
+proc withoutJ(fmt: lib.AVPixelFormat): lib.AVPixelFormat {.raises: [].} =
+  ## The format a deprecated J format shares its layout with. swscale takes a
+  ## J format for full range whatever the frame's color_range says.
+  case fmt
+  of lib.AV_PIX_FMT_YUVJ420P: lib.AV_PIX_FMT_YUV420P
+  of lib.AV_PIX_FMT_YUVJ411P: lib.AV_PIX_FMT_YUV411P
+  of lib.AV_PIX_FMT_YUVJ422P: lib.AV_PIX_FMT_YUV422P
+  of lib.AV_PIX_FMT_YUVJ444P: lib.AV_PIX_FMT_YUV444P
+  of lib.AV_PIX_FMT_YUVJ440P: lib.AV_PIX_FMT_YUV440P
+  else: fmt
+
 proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cint, dst_format: lib.AVPixelFormat, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: cint, dst: OrNone[VideoFrame] = nil): VideoFrame =
   var frame = frame
   var res: cint
@@ -313,6 +324,7 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
   let frameSrcColorPrimaries: lib.AVColorPrimaries = frame.raw.color_primaries
   let frameSrcColorspace: lib.AVColorSpace = frame.raw.colorspace
   let frameSrcColorRange: lib.AVColorRange = frame.raw.color_range
+  let frameSrcFormat = frame.raw.format
   # The source frame's tags are changed for swscale below, so restore them
   # however this ends, including when allocation or scaling raises.
   var ret: cint
@@ -331,6 +343,9 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
     # AVCOL_* so sws_is_noop and sws_scale_frame understand them
     setFrameColorspace(frame.raw, src_colorspace, src_color_range)
     setFrameColorspace(result.raw, dst_colorspace, dst_color_range)
+    if src_color_range != lib.AVCOL_RANGE_UNSPECIFIED:
+      # So that swscale takes the range asked for, not a J format's.
+      frame.raw.format = cint(withoutJ(cast[lib.AVPixelFormat](frame.raw.format)))
     # Shortcut if sws_scale_frame would be a no-op
     let noop = sws_is_noop(result.raw, frame.raw) != 0
     if noop and dst == nil:
@@ -352,6 +367,7 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
       # copy explicitly: swscale's copy can drop chroma rows
       ret = (if noop: lib.av_frame_copy(result.raw, frame.raw) else: sws_scale_frame(self.raw, result.raw, frame.raw))
   finally:
+    frame.raw.format = frameSrcFormat
     frame.raw.colorspace = frameSrcColorspace
     frame.raw.color_range = frameSrcColorRange
     frame.raw.color_trc = frameSrcColorTrc
