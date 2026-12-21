@@ -40,7 +40,7 @@ type FilterContext* {.final, noPythonNew.} = ref object of RootObj
   filter* {.readonly.}: Filter
   inited: bool
   kind: cuchar
-  spare: Frame  # an unused frame from receiveFrame, kept for its next call
+  spare: OrNone[Frame]  # an unused frame from receiveFrame, kept for its next call
 
 proc `=repr`(self: FilterContext): PyStr =
   var name: PyStr
@@ -48,7 +48,7 @@ proc `=repr`(self: FilterContext): PyStr =
     name = (if self.raw.name != nil: repr(self.raw.name) else: "<NULL>")
   else:
     name = "None"
-  let parent = (if self.filter != nil and self.filter.raw != nil: self.filter.raw.name else: nil)
+  let parent = (if self.filter.raw != nil: self.filter.raw.name else: nil)
   &"<av.FilterContext {name} of {parent!r} at 0x{builtins.id(self):x}>"
 
 proc name(self: FilterContext): OrNone[PyStr] {.def, property.} =

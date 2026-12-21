@@ -158,7 +158,7 @@ type HWAccel* {.final.} = ref object of RootObj
   ##     consumption via DLPack, for example) instead of being downloaded to
   ##     system memory.
   itsDevice: PyStr
-  config* {.readonly.}: HWConfig
+  config* {.readonly.}: OrNone[HWConfig]
   raw* {.exportc: "ptr".}: ptr lib.AVBufferRef
   options* {.public.}: PyDict
   itsDeviceType*: cint

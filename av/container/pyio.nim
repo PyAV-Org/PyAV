@@ -24,7 +24,7 @@ type PyIOFile* {.final, noGcClear.} = ref object of RootObj
   pos: int64
   pos_is_valid: bool
   heldByFFmpeg*: bool   ## made by io_open, and not yet closed
-  heldNext*: PyIOFile
+  heldNext*: OrNone[PyIOFile]
     ## The next file io_open made for the same container: see
     ## `Container.heldFiles`.
 

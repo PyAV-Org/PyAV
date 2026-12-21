@@ -89,7 +89,6 @@ proc openInput*(self: InputContainer) =
     lib.av_dict_free(addr cOptions[i])
   self.checkError(ret)
   var at_least_one_accelerated_context = false
-  self.streams = StreamContainer()
   for i in 0 ..< self.raw.nb_streams:
     stream = self.raw.streams[i]
     codec = findDecoder(stream.codecpar.codec_id, self.hwaccel)

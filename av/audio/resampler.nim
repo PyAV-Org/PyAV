@@ -21,12 +21,12 @@ type AudioResampler* {.final.} = ref object of RootObj
   ## :param int threads: How many threads the filter graph may use, or ``0`` for
   ##     automatic selection based on the number of available CPUs. Defaults to
   ##     ``0`` (auto).
-  `template`: AudioFrame
-  graph: Graph
-  source: FilterContext
-  sink: FilterContext
-  format* {.readonly.}: AudioFormat
-  layout* {.readonly.}: AudioLayout
+  `template`: OrNone[AudioFrame]
+  graph: OrNone[Graph]
+  source: OrNone[FilterContext]
+  sink: OrNone[FilterContext]
+  format* {.readonly.}: OrNone[AudioFormat]
+  layout* {.readonly.}: OrNone[AudioLayout]
   options* {.readonly.}: PyDict
   rate* {.readonly.}: cint
   frame_size* {.readonly.}: cuint

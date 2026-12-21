@@ -30,7 +30,7 @@ type Graph* {.final.} = ref object of RootObj
   ##     ``AVFILTER_FLAG_HWDEVICE`` before that filter is initialized.
   `=weakref`: PyObject
   raw {.exportc: "ptr".}: ptr lib.AVFilterGraph
-  itsHWDevice: HWDevice
+  itsHWDevice: OrNone[HWDevice]
   nameCounts: PyDict
   # Weak references to the wrappers of the graph's filter contexts, by
   # pointer. Weak, as each holds the graph: contextFor() wraps a dropped

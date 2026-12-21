@@ -412,7 +412,7 @@ proc check_ndarray_shape(array: PyObject, ok: bool) =
     raise ValueError(&"Unexpected numpy array shape `{array.shape}`")
 
 type VideoFrame* {.final.} = ref object of Frame
-  itsCudaCtx: CudaContext
+  itsCudaCtx: OrNone[CudaContext]
   format* {.readonly.}: VideoFormat
   itsDeviceId*: cint
 

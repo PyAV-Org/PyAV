@@ -88,13 +88,13 @@ type Stream* {.noPythonNew.} = ref object of RootObj
   raw* {.exportc: "ptr".}: ptr lib.AVStream
   container* {.readonly.}: Container
   metadata* {.readonly.}: PyDict
-  cctx* {.readonly.}: CodecContext
+  cctx* {.readonly.}: OrNone[CodecContext]
 
 proc isOpen*(self: Stream): bool {.raises: [].} =
-  self.container != nil and self.container.raw != nil
+  self.container.raw != nil
 
 proc assertOpen*(self: Stream) =
-  if self.container == nil or self.container.raw == nil:
+  if self.container.raw == nil:
     raise AssertionError("Container is not open")
 
 proc assertHasCodecContext*(self: Stream, err: cint = lib.AVERROR_DECODER_NOT_FOUND) =
