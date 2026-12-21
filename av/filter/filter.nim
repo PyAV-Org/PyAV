@@ -1,10 +1,6 @@
 import libav as lib
 from av/filter/link import FilterPad, alloc_filter_pads
 
-proc wrap_filter*(raw: ptr Const[lib.AVFilter]): Filter =
-  result = new(Filter)
-  result.raw = raw
-
 type Filter* {.final.} = ref object of RootObj
   raw* {.exportc: "ptr".}: ptr Const[lib.AVFilter]
 

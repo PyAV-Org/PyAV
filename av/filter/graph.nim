@@ -7,7 +7,7 @@ from av/audio/format import AudioFormat
 from av/audio/frame import AudioFrame, alloc_audio_frame
 from av/audio/layout import AudioLayout
 from av/error import err_check
-from av/filter/filter import Filter, wrap_filter
+from av/filter/filter import Filter
 from libc/string import strcmp
 from av/frame import Frame
 from av/rational import AVRational, from_avrational
@@ -93,7 +93,7 @@ proc contextFor*(self: Graph, cCtx: ptr lib.AVFilterContext): FilterContext =
     if ctx != nil:
       return ctx
   # The graph made this context itself, or its wrapper was dropped.
-  result = wrap_filter_context(self, wrap_filter(cCtx.filter), cCtx, inited = true)
+  result = wrap_filter_context(self, Filter(raw: cCtx.filter), cCtx, inited = true)
   self.contexts[key] = weakref.ref(result)
 
 proc writeFrame*(self: Graph, cCtx: ptr lib.AVFilterContext, frame: OrNone[Frame]) =

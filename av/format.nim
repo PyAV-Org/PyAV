@@ -5,10 +5,7 @@ proc build_container_format*(iptr: ptr Const[lib.AVInputFormat], optr: ptr Const
   if iptr == nil and optr == nil:
     raise ValueError("needs input format or output format")
 
-  result = new(ContainerFormat)
-  result.iptr = iptr
-  result.optr = optr
-  result.name = (if optr != nil: optr.name else: iptr.name)
+  ContainerFormat(iptr: iptr, optr: optr, name: (if optr != nil: optr.name else: iptr.name))
 
 # fmt: off
 type Flags {.pyclass.} = ref object of Flag

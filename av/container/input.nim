@@ -179,7 +179,7 @@ proc programs(self: InputContainer): PyTuple {.def, property.} =
   self.assertOpen()
   var programs = PyList()
   for i in 0 ..< self.raw.nb_programs:
-    programs.add wrap_program(self, cint(i))
+    programs.add Program(container: self, index: cint(i))
   PyTuple(programs)
 
 proc probe_score(self: InputContainer): cint {.def, property.} =
@@ -388,11 +388,6 @@ proc flush_buffers(self: InputContainer) =
     codec_context = stream.cctx
     if codec_context != nil:
       codec_context.flush_buffers()
-
-proc wrap_program*(container: InputContainer, index: cint): Program =
-  result = new(Program)
-  result.container = container
-  result.index = index
 
 type Program* {.final, noPythonNew.} = ref object of RootObj
   ## A program in a container: a group of streams that play together.

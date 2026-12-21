@@ -5,7 +5,7 @@ from av/frame import Frame
 from av/packet import Packet
 from py/`enum` import IntEnum, IntFlag
 from av/error import err_check
-from av/index import wrap_index_entries, IndexEntries
+from av/index import IndexEntries
 from av/rational import from_avrational, AVRational
 from av/utils import avdict_to_dict, to_avrational
 import py/warnings
@@ -161,7 +161,7 @@ proc index_entries(self: Stream): IndexEntries {.def, property.} =
   ## the demuxer.
   ##
   ## See :class:`.IndexEntries`.
-  wrap_index_entries(self)
+  IndexEntries(stream: self)
 
 proc id(self: Stream): cint {.def, property.} =
   ## The format-specific ID of this stream.

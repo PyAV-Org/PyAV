@@ -22,9 +22,7 @@ proc `[]`(self: MotionVectors, index: Py_ssize_t): MotionVector =
   if index < 0 or index >= self.count():
     raise IndexError(index)
 
-  result = new(MotionVector)
-  result.parent = self
-  result.raw = cast[ptr lib.AVMotionVector](self.raw.data) + index
+  MotionVector(parent: self, raw: cast[ptr lib.AVMotionVector](self.raw.data) + index)
 
 iterator items(self: MotionVectors): PyObject =
   ## Iterate over all motion vectors.

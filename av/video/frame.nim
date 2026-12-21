@@ -205,8 +205,7 @@ proc alloc_video_frame*(): VideoFrame =
   ##
   ## You MUST call VideoFrame._init(...) or VideoFrame.initUserAttributes()
   ## before exposing to the user.
-  result = new(VideoFrame)
-  result.raw = lib.av_frame_alloc()  # as Frame's =cinit does
+  VideoFrame(raw: lib.av_frame_alloc())  # as Frame's =cinit does
 
 proc `_ check_crop`(value, other, size, names: PyObject): PyObject {.def.} =
   var value = value
