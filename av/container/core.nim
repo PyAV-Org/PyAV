@@ -188,23 +188,23 @@ proc closeAllHeld*(self: Container): cint {.raises: [].} =
 type Container* {.noGcClear, noPythonNew.} = ref object of RootObj
   raw* {.exportc: "ptr".}: ptr lib.AVFormatContext
   name* {.readonly.}: PyStr
-  file* {.readonly.}: PyIOFile
+  file* {.readonly.}: OrNone[PyIOFile]
   io_open* {.readonly.}: PyObject
   open_files* {.readonly.}: PyDict
-  format* {.readonly.}: ContainerFormat
+  format* {.readonly.}: OrNone[ContainerFormat]
   options* {.readonly.}: PyDict
   container_options* {.readonly.}: PyDict
   itsMetadata*: PyDict
   streams* {.readonly.}: StreamContainer
   open_timeout* {.readonly.}: PyObject
   read_timeout* {.readonly.}: PyObject
-  hwaccel*: HWAccel
+  hwaccel*: OrNone[HWAccel]
   interrupt_callback_info: timeout_info
   buffer_size: cint
   containerFlags*: set[ContainerFlag]
   blockingDepth*: cint
     ## libav calls in flight without the GIL; close() refuses while nonzero.
-  heldFiles*: PyIOFile
+  heldFiles*: OrNone[PyIOFile]
     ## The files io_open made that FFmpeg hasn't closed yet, linked
     ## through `heldNext`.
 
@@ -250,17 +250,18 @@ proc openContainer(self: Container, `file _`, format_name, options, container_op
   self.buffer_size = buffer_size
   self.io_open = io_open
   var acodec: OrNone[PyStr] = nil  # no audio codec specified
+  var format: OrNone[ContainerFormat] = nil  # FFmpeg decides
   if format_name != nil:
     if ":" in format_name:
       (format_name, acodec) = format_name.split(":")
-    self.format = ContainerFormat(format_name)
+    format = ContainerFormat(format_name)
   var res: cint
   let name_obj: PyBytes = os.fsencode(url)
   let name: ptr cchar = name_obj
   var ofmt: ptr Const[lib.AVOutputFormat]
   if writeable:
     self.containerFlags.incl cfWriteable
-    ofmt = (if self.format != nil: self.format.optr else: lib.av_guess_format(nil, name, nil))
+    ofmt = (if format != nil: format.optr else: lib.av_guess_format(nil, name, nil))
     if ofmt == nil:
       raise ValueError("Could not determine output format")
 
@@ -283,6 +284,9 @@ proc openContainer(self: Container, `file _`, format_name, options, container_op
     self.raw.interrupt_callback.callback = interrupt_cb
     self.raw.interrupt_callback.opaque = addr self.interrupt_callback_info
   self.raw.flags = self.raw.flags or lib.AVFMT_FLAG_GENPTS
+  # FFmpeg's callbacks reach the container through opaque, so it must be
+  # whole first; format is only known once avformat_open_input returns.
+  self.streams = StreamContainer()
   self.raw.opaque = cast[pointer](self)
   # Setup Python IO.
   self.open_files = {:}
@@ -296,7 +300,7 @@ proc openContainer(self: Container, `file _`, format_name, options, container_op
   var ifmt: ptr Const[lib.AVInputFormat]
   var c_options: Dictionary
   if not writeable:
-    ifmt = (if self.format != nil: self.format.iptr else: nil)
+    ifmt = (if format != nil: format.iptr else: nil)
     c_options = Dictionary(self.options, self.container_options)
     if isPath and "pattern_type" notin c_options:
       # A Path is one file, not an image sequence numbered by `%d`.
@@ -319,8 +323,7 @@ proc openContainer(self: Container, `file _`, format_name, options, container_op
       if k in c_options:
         unused[k] = v
     warn_unused_options("The demuxer", unused)
-  if format_name == nil:
-    self.format = build_container_format(self.raw.iformat, self.raw.oformat)
+  self.format = (if format != nil: format else: build_container_format(self.raw.iformat, self.raw.oformat))
 
 proc `=destroy`(self: Container) =
   if self.raw != nil and cfWriteable in self.containerFlags and self.file == nil and self.raw.pb != nil and heldPyIO(self.raw.pb) == nil and (self.raw.oformat.flags and lib.AVFMT_NOFILE) == 0:

@@ -1,9 +1,11 @@
 import libav as lib
 from av/error import err_check
+from cpython/unicode import PyUnicode_DecodeUTF8
+from libc/string import strlen
 
 # type: ignore
 proc decodeCString(s: ptr cchar): PyStr =
-  cast[PyBytes](s).decode("utf-8", "surrogateescape")
+  PyUnicode_DecodeUTF8(s, Py_ssize_t(strlen(s)), "surrogateescape")
 
 proc avdict_to_dict*(input: ptr lib.AVDictionary): PyDict =
   var element: ptr lib.AVDictionaryEntry = nil

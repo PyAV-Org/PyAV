@@ -7,7 +7,7 @@ export AudioFrame
 type AudioFifo* {.final.} = ref object of RootObj
   ## A simple audio sample FIFO (First In First Out) buffer.
   raw {.exportc: "ptr".}: ptr lib.AVAudioFifo
-  `template`: AudioFrame
+  `template`: OrNone[AudioFrame]
   samples_written* {.readonly.}: uint64
   samples_read* {.readonly.}: uint64
   pts_per_sample* {.readonly.}: cdouble

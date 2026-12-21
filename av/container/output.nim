@@ -122,7 +122,6 @@ type OutputContainer* {.final.} = ref object of Container
 
 proc openOutput*(self: OutputContainer) =
   ## The rest of av.open() for writing, once Container's part is done.
-  self.streams = StreamContainer()
   self.extradataBsfs = {:}
   self.bufferedPackets = []
   releaseGil:

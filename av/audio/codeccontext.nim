@@ -10,9 +10,9 @@ from av/packet import Packet
 export AudioResampler, CodecContext
 
 type AudioCodecContext* {.final.} = ref object of CodecContext
-  resampler: AudioResampler
-  lastLayout: AudioLayout   # shared by decoded frames while it stays the same
-  lastFormat: AudioFormat
+  resampler: OrNone[AudioResampler]
+  lastLayout: OrNone[AudioLayout]   # shared by decoded frames while it stays the same
+  lastFormat: OrNone[AudioFormat]
 
 method prepareFramesForEncode(self: AudioCodecContext, input_frame: OrNone[Frame]): PyListOf[OrNone[Frame]] =
   if input_frame != nil and not (input_frame of AudioFrame):

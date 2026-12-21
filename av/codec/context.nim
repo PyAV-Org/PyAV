@@ -255,9 +255,9 @@ type CodecContext* {.noPythonNew.} = ref object of RootObj
   parser: ptr lib.AVCodecParserContext
   options* {.public.}: PyDict
   sharedOptions*: PyObject
-  hwaccel_ctx*: HWAccel
-  nextFrame: Frame
-  nextPacket: Packet
+  hwaccel_ctx*: OrNone[HWAccel]
+  nextFrame: OrNone[Frame]
+  nextPacket: OrNone[Packet]
   itsStatsIn: PyBytes
   ctxFlags*: set[CtxFlag]
 

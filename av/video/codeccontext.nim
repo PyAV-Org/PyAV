@@ -32,7 +32,7 @@ proc getHwFormat(ctx: ptr lib.AVCodecContext, pix_fmts: ptr Const[lib.AVPixelFor
 
 type VideoCodecContext* {.final.} = ref object of CodecContext
   privateData: AVCodecPrivateData
-  reformatter* {.readonly.}: VideoReformatter
+  reformatter* {.readonly.}: OrNone[VideoReformatter]
   lastFormat: OrNone[VideoFormat]   # shared by decoded frames while it stays the same
 
 proc setupHwaccel*(self: VideoCodecContext, hwaccel: OrNone[HWAccel]) =

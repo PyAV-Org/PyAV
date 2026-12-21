@@ -48,7 +48,7 @@ proc wrap_filter_link*(graph: Graph, raw: ptr lib.AVFilterLink): FilterLink =
 
 type FilterPad* {.noPythonNew.} = ref object of RootObj
   filter* {.readonly.}: Filter
-  context* {.readonly.}: FilterContext
+  context* {.readonly.}: OrNone[FilterContext]
   base_ptr: ptr Const[lib.AVFilterPad]
   is_input* {.readonly.}: bool
   index* {.readonly.}: cint
@@ -90,7 +90,7 @@ proc `type`(self: FilterPad): PyStr {.def, property.} =
   if media_type == nil: "unknown" else: media_type
 
 type FilterContextPad* {.final.} = ref object of FilterPad
-  itsLink: FilterLink
+  itsLink: OrNone[FilterLink]
 
 proc `=repr`(self: FilterContextPad): PyStr =
   let filterName = self.filter.name
@@ -132,9 +132,9 @@ proc alloc_filter_pads*(filter: Filter, raw: ptr Const[lib.AVFilterPad], is_inpu
       pad = new(FilterPad)
     else:
       pad = new(FilterContextPad)
-    pads.append(pad)
     pad.filter = filter
     pad.context = context
+    pads.append(pad)
     pad.is_input = is_input
     pad.base_ptr = raw
     pad.index = i
