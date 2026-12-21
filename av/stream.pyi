@@ -1,6 +1,6 @@
 from enum import IntEnum, IntFlag
 from fractions import Fraction
-from typing import Literal, Self, final
+from typing import Any, Literal, Self, final
 
 from typing_extensions import deprecated, disjoint_base
 
@@ -84,6 +84,7 @@ class Stream:
     def type(
         self,
     ) -> Literal["video", "audio", "data", "subtitle", "attachment", "unknown"]: ...
+    def decode(self, packet: Packet[Any] | None = None) -> list[Any]: ...
 
 @final
 class DataStream(Stream):

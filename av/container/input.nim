@@ -324,7 +324,8 @@ iterator decode(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs)
   ## .. seealso:: :meth:`.StreamContainer.get` for the interpretation of
   ##     the arguments.
   self.assertOpen()
-  for packet in self.demux(*args, **kwargs):
+  for item in self.demux(*args, **kwargs):
+    let packet: Packet = item
     for frame in packet.decode():
       yield frame
 
