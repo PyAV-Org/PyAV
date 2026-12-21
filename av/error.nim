@@ -1,7 +1,6 @@
 import py/`enum`
 import py/errno
 import py/sys
-import py/traceback
 from py/threading import local
 import libav as lib
 from av/logging import get_last_error
@@ -287,6 +286,7 @@ proc stash_exception*(exc_info: PyObject = nil): cint {.discardable, raises: [].
     if existing != nil:
       fprintf(stderr, "PyAV library exception being dropped:\n")
       try:
+        import py/traceback
         traceback.print_exception(*existing)
       except Exception:
         discard

@@ -3,7 +3,6 @@ from av/buffer import Buffer, ByteSource, bytesource
 from av/stream import Stream
 from py/collections/abc import Iterator
 from py/types import GenericAlias
-from py/typing import Literal, get_args
 from av/error import err_check
 from av/opaque import opaque_container, add, get
 from av/rational import AVRational, from_avrational
@@ -15,14 +14,26 @@ export Buffer, ByteSource, Stream
 # Check https://github.com/FFmpeg/FFmpeg/blob/master/libavcodec/packet.h#L41
 # for new additions in the future ffmpeg releases
 # Note: the order must follow that of the AVPacketSideDataType enum def
-let PktSideDataT = Literal["palette", "new_extradata", "param_change", "h263_mb_info", "replay_gain", "display_matrix", "stereo_3d", "audio_service_type", "quality_stats", "fallback_track", "cpb_properties", "skip_samples", "jp_dual_mono", "strings_metadata", "subtitle_position", "matroska_block_additional", "webvtt_identifier", "webvtt_settings", "metadata_update", "mpegts_stream_id", "mastering_display_metadata", "spherical", "content_light_level", "a53_cc", "encryption_init_info", "encryption_info", "afd", "prft", "icc_profile", "dovi_conf", "s12m_timecode", "dynamic_hdr10_plus", "iamf_mix_gain_param", "iamf_info_param", "iamf_recon_gain_info_param", "ambient_viewing_environment", "frame_cropping", "lcevc", "3d_reference_displays", "rtcp_sr", "exif", "dynamic_hdr_smpte_2094_app5", "hevc_conf"]
-proc packet_sidedata_type_to_literal(dtype: lib.AVPacketSideDataType): PktSideDataT {.def.} =
-  ## Convert an ``AVPacketSideDataType`` value to its string literal name.
-  get_args(PktSideDataT)[cast[PyInt](dtype)]
+let pktSideDataNames: PyTuple = ("palette", "new_extradata", "param_change", "h263_mb_info", "replay_gain", "display_matrix", "stereo_3d", "audio_service_type", "quality_stats", "fallback_track", "cpb_properties", "skip_samples", "jp_dual_mono", "strings_metadata", "subtitle_position", "matroska_block_additional", "webvtt_identifier", "webvtt_settings", "metadata_update", "mpegts_stream_id", "mastering_display_metadata", "spherical", "content_light_level", "a53_cc", "encryption_init_info", "encryption_info", "afd", "prft", "icc_profile", "dovi_conf", "s12m_timecode", "dynamic_hdr10_plus", "iamf_mix_gain_param", "iamf_info_param", "iamf_recon_gain_info_param", "ambient_viewing_environment", "frame_cropping", "lcevc", "3d_reference_displays", "rtcp_sr", "exif", "dynamic_hdr_smpte_2094_app5", "hevc_conf")
+var pktSideDataT: PyObject = nil
 
-proc packet_sidedata_type_from_literal(dtype: PktSideDataT): lib.AVPacketSideDataType {.def.} =
+proc `=getattr`(name: PyStr): PyObject {.def.} =
+  # ``PktSideDataT``, the ``Literal`` of the names above, is made the first
+  # time it is asked for, so importing av doesn't import typing.
+  if name == "PktSideDataT":
+    if pktSideDataT == nil:
+      import py/typing
+      pktSideDataT = typing.Literal[pktSideDataNames]
+    return pktSideDataT
+  raise AttributeError(&"module 'av.packet' has no attribute '{name}'")
+
+proc packet_sidedata_type_to_literal(dtype: lib.AVPacketSideDataType): PyStr {.def.} =
+  ## Convert an ``AVPacketSideDataType`` value to its string literal name.
+  pktSideDataNames[cast[PyInt](dtype)]
+
+proc packet_sidedata_type_from_literal(dtype: PyObject): lib.AVPacketSideDataType {.def.} =
   ## Convert a side data type literal name back to its ``AVPacketSideDataType`` value.
-  lib.AVPacketSideDataType(cint(get_args(PktSideDataT).index(dtype)))
+  lib.AVPacketSideDataType(cint(pktSideDataNames.index(dtype)))
 
 type PacketSideData* {.final.} = ref object of Buffer
   data: ptr uint8
@@ -30,7 +41,7 @@ type PacketSideData* {.final.} = ref object of Buffer
   dtype: lib.AVPacketSideDataType
   exports: cint   ## number of live buffer views, which keep the data in use
 
-proc from_packet(_: typedesc[PacketSideData], packet: Packet, data_type: PktSideDataT): PacketSideData {.def.} =
+proc from_packet(_: typedesc[PacketSideData], packet: Packet, data_type: PyObject): PacketSideData {.def.} =
   ## create new PacketSideData by copying an existing packet's side data
   ##
   ## :param packet: Source packet

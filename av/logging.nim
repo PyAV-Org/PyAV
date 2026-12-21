@@ -36,7 +36,6 @@
 ## ~~~~~~~~~~~~~
 
 import libav as lib
-import py/logging
 import py/sys
 from py/threading import Lock, get_ident
 from libc/stdio import fprintf, stderr
@@ -88,9 +87,9 @@ proc adapt_level(level: cint): int {.cpdef, raises: [].} =
 
 var level_threshold: PyObject = nil
 var c_level_threshold: cint = lib.AV_LOG_QUIET
-# ... but lets limit ourselves to WARNING (assuming nobody already did this).
-if "libav" notin logging.Logger.manager.loggerDict:
-  logging.getLogger("libav").setLevel(logging.WARNING)
+# Python's logging is imported for the first log it gets, which also
+# limits the "libav" logger to WARNING (unless someone set it up already).
+var loggingImported = false
 
 proc get_level(): PyObject {.def.} =
   ## Returns the current log level. See :func:`set_level`.
@@ -258,6 +257,11 @@ proc log_callback_emit(log: PyObject) =
     return
   let py_level = adapt_level(lib_level)
   let logger_name = (if name: "libav." & name else: "libav.generic")
+  import py/logging
+  if not loggingImported:
+    loggingImported = true
+    if "libav" notin logging.Logger.manager.loggerDict:
+      logging.getLogger("libav").setLevel(logging.WARNING)
   let logger = logging.getLogger(logger_name)
   logger.log(py_level, message.strip())
 

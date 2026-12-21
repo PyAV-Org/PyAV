@@ -4,7 +4,6 @@ from av/codec/codec import Codec, wrap_codec
 from av/codec/hwaccel import HWAccel
 from av/frame import Frame, rebaseTime
 from av/packet import Packet, needsPadding, refPadded
-from py/dataclasses import dataclass
 from py/`enum` import Flag, IntEnum, IntFlag
 from av/dictionary import Dictionary
 from av/error import err_check
@@ -117,27 +116,100 @@ type OptionFlags {.pyclass.} = ref object of IntFlag
   DEPRECATED = lib.AV_OPT_FLAG_DEPRECATED
   CHILD_CONSTS = lib.AV_OPT_FLAG_CHILD_CONSTS
 
-type CodecOptionChoice {.pyclass, decorator: dataclass(frozen = true, slots = true).} = ref object
+# The option classes below are immutable records: equal, and hashed alike,
+# when their fields are.
+
+type CodecOptionChoice {.final.} = ref object
   ## A named value accepted by a codec option.
-  name: PyStr
-  help: PyStr
+  name {.readonly.}: PyStr
+  help {.readonly.}: PyStr
 
-type CodecOption {.pyclass, decorator: dataclass(frozen = true, slots = true).} = ref object
+proc `=init`(self: CodecOptionChoice, name, help: PyStr) =
+  self.name = name
+  self.help = help
+
+proc fields(self: CodecOptionChoice): PyTuple =
+  (self.name, self.help)
+
+proc `=repr`(self: CodecOptionChoice): PyStr =
+  &"CodecOptionChoice(name={self.name!r}, help={self.help!r})"
+
+proc `=eq`(self: CodecOptionChoice, other: PyObject): PyObject =
+  if not (other of CodecOptionChoice):
+    return NotImplemented
+  self.fields == cast[CodecOptionChoice](other).fields
+
+proc `=hash`(self: CodecOptionChoice): PyObject =
+  hash(self.fields)
+
+proc `=reduce`(self: CodecOptionChoice): PyTuple =
+  (CodecOptionChoice, self.fields)
+
+type CodecOption {.final.} = ref object
   ## Description of a generic or codec-specific option.
-  name: PyStr
-  help: PyStr
-  `type`: PyUnion[OptionType, PyInt]
-  is_array: PyBool
-  default: OrNone[PyStr]
-  min: PyFloat
-  max: PyFloat
-  flags: OptionFlags
-  choices: PyTupleOf[CodecOptionChoice]
+  name {.readonly.}: PyStr
+  help {.readonly.}: PyStr
+  `type` {.readonly.}: PyUnion[OptionType, PyInt]
+  is_array {.readonly.}: PyBool
+  default {.readonly.}: OrNone[PyStr]
+  min {.readonly.}: PyFloat
+  max {.readonly.}: PyFloat
+  flags {.readonly.}: OptionFlags
+  choices {.readonly.}: PyTupleOf[CodecOptionChoice]
 
-type CodecOptionSet {.pyclass, decorator: dataclass(frozen = true, slots = true).} = ref object
+proc `=init`(self: CodecOption, name, help: PyStr, `type`: PyUnion[OptionType, PyInt], is_array: PyBool, default: OrNone[PyStr], min, max: PyFloat, flags: OptionFlags, choices: PyTupleOf[CodecOptionChoice]) =
+  self.name = name
+  self.help = help
+  self.`type` = `type`
+  self.is_array = is_array
+  self.default = default
+  self.min = min
+  self.max = max
+  self.flags = flags
+  self.choices = choices
+
+proc fields(self: CodecOption): PyTuple =
+  (self.name, self.help, self.`type`, self.is_array, self.default, self.min, self.max, self.flags, self.choices)
+
+proc `=repr`(self: CodecOption): PyStr =
+  &"CodecOption(name={self.name!r}, help={self.help!r}, type={self.`type`!r}, is_array={self.is_array!r}, default={self.default!r}, min={self.min!r}, max={self.max!r}, flags={self.flags!r}, choices={self.choices!r})"
+
+proc `=eq`(self: CodecOption, other: PyObject): PyObject =
+  if not (other of CodecOption):
+    return NotImplemented
+  self.fields == cast[CodecOption](other).fields
+
+proc `=hash`(self: CodecOption): PyObject =
+  hash(self.fields)
+
+proc `=reduce`(self: CodecOption): PyTuple =
+  (CodecOption, self.fields)
+
+type CodecOptionSet {.final.} = ref object
   ## Generic and codec-specific options supported by a codec context.
-  generic: PyTupleOf[CodecOption]
-  private: PyTupleOf[CodecOption]
+  generic {.readonly.}: PyTupleOf[CodecOption]
+  private {.readonly.}: PyTupleOf[CodecOption]
+
+proc `=init`(self: CodecOptionSet, generic, private: PyTupleOf[CodecOption]) =
+  self.generic = generic
+  self.private = private
+
+proc fields(self: CodecOptionSet): PyTuple =
+  (self.generic, self.private)
+
+proc `=repr`(self: CodecOptionSet): PyStr =
+  &"CodecOptionSet(generic={self.generic!r}, private={self.private!r})"
+
+proc `=eq`(self: CodecOptionSet, other: PyObject): PyObject =
+  if not (other of CodecOptionSet):
+    return NotImplemented
+  self.fields == cast[CodecOptionSet](other).fields
+
+proc `=hash`(self: CodecOptionSet): PyObject =
+  hash(self.fields)
+
+proc `=reduce`(self: CodecOptionSet): PyTuple =
+  (CodecOptionSet, self.fields)
 
 proc getOptionDefault(obj: pointer, name: ptr Const[cchar]): PyObject =
   var value: ptr uint8 = nil
