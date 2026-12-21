@@ -97,14 +97,61 @@ proc `=float`(self: AVRational): float =
   else:
     self.num / self.den
 
-proc `=hash`(self: AVRational): PyObject =
+# Python hashes a rational number n/d as n * d⁻¹ mod P, where P is
+# 2**61 - 1 with 64-bit hashes and 2**31 - 1 with 32-bit ones. AVRational
+# equals the Fractions and floats of its value, so it hashes the same way,
+# in C.
+const modulus61 = (1'u64 shl 61) - 1
+const modulus31 = (1'u64 shl 31) - 1
+let hashModulus: uint64 = sys.hash_info.modulus
+let fastHash: bool = hashModulus == modulus61 or hashModulus == modulus31
+
+proc mulModP(a: uint64, b: uint64): uint64 {.raises: [].} =
+  ## `a * b mod P`, for `a < 2**32` and `b < P`.
+  if hashModulus == modulus31:
+    return (a * b) mod modulus31  # under 2**63
+  # Split b at bit 31: a * b = a * hi * 2**31 + a * lo. Neither product
+  # overflows, and as 2**61 = 1 (mod P), x * 2**31 is x rotated in 61 bits.
+  let hi = (a * (b shr 31)) mod modulus61
+  let shifted = ((hi and ((1'u64 shl 30) - 1)) shl 31) + (hi shr 30)
+  (shifted mod modulus61 + (a * (b and ((1'u64 shl 31) - 1))) mod modulus61) mod modulus61
+
+proc invModP(d: uint64): uint64 {.raises: [].} =
+  ## `d⁻¹ mod P`, for `0 < d < P`, by the extended Euclidean algorithm.
+  var t: int64 = 0
+  var newT: int64 = 1
+  var r = int64(hashModulus)
+  var newR = int64(d)
+  while newR != 0:
+    let q = r div newR
+    let nextT = t - q * newT
+    t = newT
+    newT = nextT
+    let nextR = r - q * newR
+    r = newR
+    newR = nextR
+  if t < 0: uint64(t + int64(hashModulus)) else: uint64(t)
+
+proc `=hash`(self: AVRational): int =
   if self.den == 0:
     # ``1/0 == float("inf")``, so the two must hash alike.
     if self.num == 0:
       return hash((0, 0))
-    if self.num > 0: `_ HASH_INF` else: -`_ HASH_INF`
-  else:
-    hash(Fraction(self.num, self.den))
+    return (if self.num > 0: `_ HASH_INF` else: -`_ HASH_INF`)
+  if not fastHash:
+    return hash(Fraction(self.num, self.den))
+  let negative = (self.num < 0) != (self.den < 0)
+  let num = uint64(abs(int64(self.num)))
+  let den = uint64(abs(int64(self.den))) mod hashModulus
+  if den == 0:
+    # No inverse (2**31 - 1 is a denominator with 32-bit hashes): Fraction
+    # hashes these as infinities. The value is in lowest terms, so its
+    # numerator isn't a multiple of P too.
+    return (if negative: -`_ HASH_INF` else: `_ HASH_INF`)
+  var h = int(mulModP(num, invModP(den)))  # under P, so fits an int
+  if negative:
+    h = -h
+  if h == -1: -2 else: h
 
 proc `=reduce`(self: AVRational): PyTuple =
   (AVRational, (self.num, self.den))
