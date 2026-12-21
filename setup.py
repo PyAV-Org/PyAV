@@ -371,13 +371,10 @@ class build_bundle(build_ext):
                 return False
         return True
 
-    def size_flags(self):
-        """The (compiler, linker) arguments that make a release build small.
+    def release_flags(self):
+        """The (compiler, linker) arguments for a release build.
 
-        The code here is glue between Python and FFmpeg, which is where the
-        time goes, so it is built for size, with -Os: that costs no speed
-        that can be measured. -Oz is a third smaller still, but calls into
-        PyAV then take half as long again.
+        It is built with -O2 (/O2 with MSVC) and link-time optimization.
         An -O level in CFLAGS is left alone.
         """
         if self.debug:
@@ -385,10 +382,10 @@ class build_bundle(build_ext):
         chosen = re.search(r"(^|\s)[-/]O", os.environ.get("CFLAGS", ""))
         if self.compiler.compiler_type == "msvc":
             # setuptools already asks for link-time code generation.
-            return ([] if chosen else ["/O1"]) + ["/Gw"], []
+            return ([] if chosen else ["/O2"]) + ["/Gw"], []
 
         compile_args = ["-fvisibility=hidden"]
-        level = [] if chosen else ["-Os"]
+        level = [] if chosen else ["-O2"]
         compile_args += level
         # Without the names of the thousands of static functions, which are
         # about a quarter of the file.
@@ -406,8 +403,8 @@ class build_bundle(build_ext):
             return super().build_extension(ext)
 
         macros = ext.define_macros + [(undef,) for undef in ext.undef_macros]
-        size_compile_args, size_link_args = self.size_flags()
-        extra_args = (ext.extra_compile_args or []) + size_compile_args
+        release_compile_args, release_link_args = self.release_flags()
+        extra_args = (ext.extra_compile_args or []) + release_compile_args
 
         # Apart from objects a per-module build may have left behind: those
         # were compiled without the module macros.
@@ -441,7 +438,7 @@ class build_bundle(build_ext):
             libraries=self.get_libraries(ext),
             library_dirs=ext.library_dirs,
             runtime_library_dirs=ext.runtime_library_dirs,
-            extra_postargs=(ext.extra_link_args or []) + size_link_args,
+            extra_postargs=(ext.extra_link_args or []) + release_link_args,
             export_symbols=self.get_export_symbols(ext),
             debug=self.debug,
             build_temp=self.build_temp,
