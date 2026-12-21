@@ -738,13 +738,20 @@ proc to_image(self: VideoFrame, kwargs: PyKwargs): PyObject {.def.} =
   ## .. note:: PIL or Pillow must be installed.
   from py/PIL import Image
   # Pillow stores RGB as four bytes a pixel, so it copies rgb0 rows as they
-  # are, where it would unpack rgb24 pixel by pixel.
-  let plane: VideoPlane = self.reformat(format = "rgb0", **kwargs).planes[0]
+  # are, where it would unpack rgb24 pixel by pixel. On Linux, though, an
+  # rgb0 frame is the size of the image, and glibc gives the memory of both
+  # back to the system on every call, which costs more than it saves.
+  when defined(macosx):
+    let plane: VideoPlane = self.reformat(format = "rgb0", **kwargs).planes[0]
+    let rawMode: PyStr = "RGBX"
+  else:
+    let plane: VideoPlane = self.reformat(format = "rgb24", **kwargs).planes[0]
+    let rawMode: PyStr = "RGB"
   # The raw decoder skips the row padding itself. For bottom-up frames
   # (negative line_size) the buffer protocol exposes rows from the lowest
   # address, which is orientation -1 to the decoder.
   let lineSize: cint = plane.line_size
-  Image.frombytes("RGB", (plane.width, plane.height), plane, "raw", "RGBX", abs(lineSize), (if lineSize < 0: -1 else: 1))
+  Image.frombytes("RGB", (plane.width, plane.height), plane, "raw", rawMode, abs(lineSize), (if lineSize < 0: -1 else: 1))
 
 proc to_ndarray(self: VideoFrame, channel_last: PyObject = false, copy: PyObject = nil, kwargs: PyKwargs): PyObject {.def.} =
   ## Get a numpy array of this frame.
