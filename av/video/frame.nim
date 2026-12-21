@@ -887,7 +887,7 @@ proc from_image(_: typedesc[VideoFrame], img: PyObject): VideoFrame {.def.} =
   result = VideoFrame(img.size[0], img.size[1], "rgb24")
   result.set_image(img)
 
-proc from_numpy_buffer(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "rgb24", width: PyObject = 0): VideoFrame {.def.} =
+proc from_numpy_buffer(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb24", width: PyObject = 0): VideoFrame {.def.} =
   ## Construct a frame from a numpy buffer.
   ##
   ## :param int width: optional width of actual image, if different from the array width.
@@ -1090,7 +1090,7 @@ proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height: PyOb
 
   self.initUserAttributes()
 
-proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "rgb24", channel_last: PyObject = false): VideoFrame {.def.} =
+proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb24", channel_last: PyObject = false): VideoFrame {.def.} =
   ## Construct a frame from a numpy array.
   ##
   ## :param bool channel_last: If False (default), the shape for the yuv444p and yuvj444p
@@ -1250,7 +1250,7 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyObject = "
   result = VideoFrame(array.shape[1], array.shape[0], format)
   copy_array_to_frame(array, result)
 
-proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyInt, format: PyObject = "rgba", flip_horizontal, flip_vertical: bool = false): VideoFrame {.def.} =
+proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyInt, format: PyStr = "rgba", flip_horizontal, flip_vertical: bool = false): VideoFrame {.def.} =
   ## Create a frame from raw, tightly-packed pixel bytes.
   ##
   ## :param bytes img_bytes: The raw pixel data, with no stride padding.
