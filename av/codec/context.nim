@@ -509,7 +509,6 @@ proc parse(self: CodecContext, raw_input: PyObject = nil): PyListOf[Packet] {.de
     var outData: ptr cuchar
     var outSize: cint
     var consumed: cint
-    var packet: Packet = nil
     while true:
       releaseGil:
         consumed = lib.av_parser_parse2(self.parser, self.raw, addr outData, addr outSize, inData, inSize, lib.AV_NOPTS_VALUE, lib.AV_NOPTS_VALUE, 0)
@@ -527,7 +526,7 @@ proc parse(self: CodecContext, raw_input: PyObject = nil): PyListOf[Packet] {.de
         #   packet.source = source
         #
         # ... but this results in corruption.
-        packet = Packet(outSize)
+        let packet = Packet(outSize)
         memcpy(packet.raw.data, outData, csize_t(outSize))
         # Propagate the timing information the parser inferred for
         # this frame onto the packet (mirrors FFmpeg's parse_packet).

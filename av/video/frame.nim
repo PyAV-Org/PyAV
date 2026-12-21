@@ -1351,7 +1351,7 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
   let itemsize = (if expected_bits == 8: 1 else: 2)
   var m0: ptr DLManagedTensor = nil
   var m1: ptr DLManagedTensor = nil
-  var frame: VideoFrame = nil
+  var frame: OrNone[VideoFrame] = nil
   try:
     m0 = consumeDlpack(planes[0], stream)
     m1 = consumeDlpack(planes[1], stream)
@@ -1551,7 +1551,7 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: l
 
   let log2W: cint = cint(desc.log2_chroma_w)
   let log2H: cint = cint(desc.log2_chroma_h)
-  var frame: VideoFrame = nil
+  var frame: OrNone[VideoFrame] = nil
   var m: ptr DLManagedTensor = nil
   try:
     frame = alloc_video_frame()

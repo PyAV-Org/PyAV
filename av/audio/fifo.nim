@@ -70,7 +70,7 @@ method write(self: AudioFifo, frame: OrNone[AudioFrame]) {.cpdef.} =
   err_check(lib.av_audio_fifo_write(self.raw, cast[ptr pointer](frame.raw.extended_data), frame.raw.nb_samples))
   self.samples_written += uint64(frame.raw.nb_samples)
 
-method read(self: AudioFifo, samples: cint = 0, partial: bool = false): AudioFrame {.cpdef.} =
+method read(self: AudioFifo, samples: cint = 0, partial: bool = false): OrNone[AudioFrame] {.cpdef.} =
   ## read(samples=0, partial=False)
   ##
   ## Read samples from the queue.

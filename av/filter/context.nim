@@ -75,7 +75,7 @@ proc init(self: FilterContext, args: PyObject = nil, kwargs: PyKwargs) {.def.} =
   if args and kwargs:
     raise ValueError("cannot init from args and kwargs")
 
-  var `dict _`: Dictionary = nil
+  var `dict _`: OrNone[Dictionary] = nil
   var cArgs: ptr cchar = nil
   let ctx = self.raw
   var ret: cint
