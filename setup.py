@@ -24,7 +24,7 @@ FFMPEG_LIBRARIES = [
     "swresample",
 ]
 
-# The modules are compiled from the C that NimToCy writes, one file for every
+# The modules are compiled from the C that nimext writes, one file for every
 # target. From 3.15 on, it is for the free-threaded stable ABI, abi3t
 # (PEP 803): one binary that every CPython from 3.15 on loads, with the GIL or
 # without. Before 3.15, the builds with the GIL share the limited API of 3.12
@@ -140,7 +140,7 @@ else:
     }
 
 IMPORT_NAME = "av"
-# The C sources, generated from the .nim ones by scripts/nimtocy.sh.
+# The C sources, generated from the .nim ones by scripts/nimext.sh.
 GENERATED_DIR = "generated"
 BUNDLE_NAME = f"{IMPORT_NAME}._bundle"
 
@@ -160,7 +160,7 @@ def make_extension(name, sources):
 def generated_modules():
     """(module name, path) of each generated C file of the package."""
     if not os.path.isdir(os.path.join(GENERATED_DIR, IMPORT_NAME)):
-        print(f"{GENERATED_DIR}/ is missing: run scripts/nimtocy.sh (or `make nim`)")
+        print(f"{GENERATED_DIR}/ is missing: run scripts/nimext.sh (or `make nim`)")
         exit(1)
 
     for dirname, dirnames, filenames in os.walk(
@@ -337,7 +337,7 @@ def make_bundle(modules):
     no_export = (
         ("PyMODEXPORT_FUNC", "PySlot *")
         if abi3t
-        else ("NIMTOCY_NO_PYINIT_EXPORT", None)
+        else ("NIMEXT_NO_PYINIT_EXPORT", None)
     )
     # Every module's init function is named after its last component alone
     # (`PyInit_frame` for av.frame, av.audio.frame and av.video.frame), so

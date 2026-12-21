@@ -1,5 +1,5 @@
 name: Generate C sources
-description: Build NimToCy and generate the C sources in generated/ from the .nim ones.
+description: Build nimext and generate the C sources in generated/ from the .nim ones.
 runs:
   using: composite
   steps:
@@ -8,20 +8,20 @@ runs:
       with:
         nim-version: "stable"
         repo-token: ${{ github.token }}
-    - name: NimToCy
+    - name: nimext
       shell: bash
       env:
-        NIMTOCY_REF: 7ecabd178f56b116523c4eb13c2a70a7d11291216e3a6eeb0359e8f69875b15d
+        NIMEXT_REF: 87d8734d1f0c6ff33dfaf7bce6ca39705dc997c966b934d470bf8cdccbac32f7
       run: |
-        src="$RUNNER_TEMP/nimtocy"
-        git clone --quiet https://github.com/PyAV-Org/NimToCy.git "$src"
-        git -C "$src" checkout --quiet "$NIMTOCY_REF"
-        # NimToCy imports the compiler's parser; a Nim install without its
+        src="$RUNNER_TEMP/nimext"
+        git clone --quiet https://github.com/PyAV-Org/nimext.git "$src"
+        git -C "$src" checkout --quiet "$NIMEXT_REF"
+        # nimext imports the compiler's parser; a Nim install without its
         # vendored dist/ sources needs the nim package from nimble.
         nim_root="$(dirname "$(dirname "$(command -v nim)")")"
         [ -d "$nim_root/dist/checksums" ] || nimble install -y nim
         (cd "$src" && nimble build -y)
-        echo "NIMTOCY=$src/nimtocy" >> "$GITHUB_ENV"
+        echo "NIMEXT=$src/nimext" >> "$GITHUB_ENV"
     - name: Generate
       shell: bash
-      run: scripts/nimtocy.sh
+      run: scripts/nimext.sh
