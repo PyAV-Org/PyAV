@@ -46,12 +46,12 @@ pip install av --no-binary av
 Installing from Source
 ----------------------
 
-The C sources are generated from PyAV's Nim sources by [NimToCy](https://github.com/PyAV-Org/NimToCy), which a Git checkout needs (a source package from PyPI already has them). With Nim 2.2 or later installed:
+The C sources are generated from PyAV's Nim sources by [nimext](https://github.com/PyAV-Org/nimext), which a Git checkout needs (a source package from PyPI already has them). With Nim 2.2 or later installed:
 
 ```bash
-git clone https://github.com/PyAV-Org/NimToCy.git
-(cd NimToCy && nimble build -y)
-export NIMTOCY=$PWD/NimToCy/nimtocy
+git clone https://github.com/PyAV-Org/nimext.git
+(cd nimext && nimble build -y)
+export NIMEXT=$PWD/nimext/nimext
 ```
 
 On Linux or macOS, build PyAV from a Git checkout with:
@@ -84,7 +84,7 @@ conda create --name pyav-dev --channel conda-forge python=3.12 setuptools numpy 
 conda activate pyav-dev
 $ffmpegDir = Join-Path $env:CONDA_PREFIX "Library"
 python scripts\fetch-vendor.py --config-file scripts\ffmpeg-latest.json $ffmpegDir
-bash scripts/nimtocy.sh
+bash scripts/nimext.sh
 python setup.py build_ext --inplace --ffmpeg-dir=$ffmpegDir
 python -m pytest
 ```

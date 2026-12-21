@@ -51,7 +51,7 @@ def register_doctests(mod: str | types.ModuleType) -> None:
 
 
 # The compiled modules have no file in the package (their sources are
-# generated elsewhere, see scripts/nimtocy.sh): the bundle lists them.
+# generated elsewhere, see scripts/nimext.sh): the bundle lists them.
 module_names = set(av._bundle.names())
 for importer, mod_name, ispkg in pkgutil.walk_packages(
     path=av.__path__, prefix=av.__name__ + ".", onerror=lambda x: None
