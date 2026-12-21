@@ -1,4 +1,3 @@
-import py/re
 import libav as lib
 from av/error import err_check
 
@@ -61,6 +60,7 @@ proc `_ enumerate_via_log_fallback`(format_name: PyStr): PyListOf[DeviceInfo] {.
       elif "audio devices" in message.lower():
         current_media_type = "audio"
       else:
+        import py/re
         let m = re.match("\\[(\\d+)\\] (.+)", message)
         if m:
           result.append(DeviceInfo(name = m.group(1), description = m.group(2), is_default = false, media_types = [current_media_type]))
