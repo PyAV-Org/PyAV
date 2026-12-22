@@ -34,6 +34,7 @@ All contributors (by number of commits):
 * Dan Allan <daniel.b.allan@gmail.com>; `@danielballan <https://github.com/danielballan>`_
 * Moonsik Park <moonsik.park@estsoft.com>
 * velsinki <40809145+velsinki@users.noreply.github.com>
+* Chorispora <boluohuizi@gmail.com>
 * Christoph Rackwitz <christoph.rackwitz@gmail.com>
 * David Plowman <david.plowman@raspberrypi.com>
 * Alireza Davoudi <davoudialireza@gmail.com>; `@adavoudi <https://github.com/adavoudi>`_
@@ -85,6 +86,7 @@ All contributors (by number of commits):
 - davidplowman <38045873+davidplowman@users.noreply.github.com>
 - Hanz <40712686+HanzCEO@users.noreply.github.com>
 - Clay Castronovo <42858023+clayy24@users.noreply.github.com>
+- Kruk2 <59397941+Kruk2@users.noreply.github.com>
 - Kesh Ikuma <79113787+tikuma-lsuhsc@users.noreply.github.com>
 - Robolightning <89173189+Robolightning@users.noreply.github.com>
 - Artturin <Artturin@artturin.com>
@@ -141,4 +143,5 @@ All contributors (by number of commits):
 - Koichi Akabe <vbkaisetsu@gmail.com>
 - David Joy <videan42@gmail.com>
 - Sviatoslav Sydorenko (Святослав Сидоренко) <webknjaz@redhat.com>
+- Yaroslav Pogrebnyak <yyyaroslav@gmail.com>
 - Jiabei Zhu <zjb@bu.edu>
