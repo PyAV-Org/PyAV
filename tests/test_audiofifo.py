@@ -87,6 +87,22 @@ class TestAudioFifo(TestCase):
         assert oframe.pts == 2048
         assert fifo.pts_per_sample == 2.0
 
+    def test_pts_exact(self) -> None:
+        # 480 samples at 48 kHz are exactly 10000 us, but 1000000 / 48000 is not
+        # exact as a float, so some timestamps used to come out one too low.
+        fifo = av.AudioFifo()
+
+        iframe = av.AudioFrame(samples=480)
+        iframe.sample_rate = 48000
+        iframe.time_base = Fraction(1, 1_000_000)
+
+        for i in range(100):
+            iframe.pts = i * 10_000
+            fifo.write(iframe)
+
+        oframes = fifo.read_many(480)
+        assert [frame.pts for frame in oframes] == [i * 10_000 for i in range(100)]
+
     def test_missing_sample_rate(self) -> None:
         fifo = av.AudioFifo()
 

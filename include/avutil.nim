@@ -115,7 +115,11 @@ type AVRational* = object
   num*: cint
   den*: cint
 
+type AVRounding* {.importc: "enum AVRounding".} = enum
+  AV_ROUND_DOWN
+
 proc av_rescale_q*(a: int64, bq, cq: AVRational): int64
+proc av_rescale_q_rnd*(a: int64, bq, cq: AVRational, rnd: AVRounding): int64
 
 type AVMediaType* {.importc: "enum AVMediaType".} = enum
   AVMEDIA_TYPE_VIDEO
