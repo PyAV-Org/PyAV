@@ -28,7 +28,7 @@ FFMPEG_LIBRARIES = [
 # target. From 3.15 on, it is for the free-threaded stable ABI, abi3t
 # (PEP 803): one binary that every CPython from 3.15 on loads, with the GIL or
 # without. Before 3.15, the builds with the GIL share the limited API of 3.12
-# (abi3).
+# (abi3). 3.11 has the full API alone: nimext's C needs 3.12's limited API.
 abi3t = sys.implementation.name == "cpython" and sys.version_info >= (3, 15)
 
 if abi3t:

@@ -11,7 +11,7 @@ runs:
     - name: nimext
       shell: bash
       env:
-        NIMEXT_REF: 90de8a88acb80f1afc6ffbf943b44b859504458078d2b169a03aaafdd12f339c
+        NIMEXT_REF: d5b7e2202957aa660d0eaf7de7736fc0aa65806779d54962ea85be1394c383dd
       run: |
         src="$RUNNER_TEMP/nimext"
         git clone --quiet https://github.com/PyAV-Org/nimext.git "$src"
