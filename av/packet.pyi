@@ -1,7 +1,8 @@
-from collections.abc import Buffer as _BufferLike
 from collections.abc import Iterator
 from fractions import Fraction
 from typing import Literal, final, overload
+
+from typing_extensions import Buffer as _BufferLike
 
 from av.audio.frame import AudioFrame
 from av.audio.stream import AudioStream
