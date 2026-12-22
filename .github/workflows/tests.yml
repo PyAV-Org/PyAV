@@ -98,9 +98,12 @@ jobs:
           CIBW_ENVIRONMENT_MACOS: PKG_CONFIG_PATH=/tmp/vendor/lib/pkgconfig LDFLAGS=-headerpad_max_install_names
           CIBW_ENVIRONMENT_WINDOWS: INCLUDE=C:\\cibw\\vendor\\include LIB=C:\\cibw\\vendor\\lib PYAV_SKIP_TESTS=unicode_filename
           CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: delvewheel repair --add-path C:\cibw\vendor\bin -w {dest_dir} {wheel}
-          # cp312 builds the abi3 wheel for 3.12+ with the GIL. cp315t builds the
-          # abi3t wheel (PEP 803) for 3.15+, with or without the GIL.
-          CIBW_BUILD: "cp312* cp314t* cp315t*"
+          # cp311 builds a wheel for 3.11 alone, by the full API. cp312 builds
+          # the abi3 wheel for 3.12+ with the GIL. cp315t builds the abi3t
+          # wheel (PEP 803) for 3.15+, with or without the GIL.
+          CIBW_BUILD: "cp311* cp312* cp314t* cp315t*"
+          # No 3.11 wheel for Windows ARM64 or riscv64.
+          CIBW_SKIP: "cp311-win_arm64 cp311-*_riscv64"
           CIBW_BUILD_FRONTEND: uv
           # abi3audit, but allowing the abi3t wheel's PyModExport_ entry point.
           CIBW_AUDIT_COMMAND: python {project}/scripts/check-abi3.py {abi3_wheel}
