@@ -340,13 +340,16 @@ def make_bundle(modules):
     # Every module's init function is named after its last component alone
     # (`PyInit_frame` for av.frame, av.audio.frame and av.video.frame), so
     # each source is compiled with its own renamed to the full path.
+    # NIMEXT_BUNDLE says every module is in this one binary, so they call
+    # each other's C directly.
+    linked = ("NIMEXT_BUNDLE", None)
     bundle.module_macros = {}
     for ext in modules:
         (source_path,) = ext.sources
         bundle.sources.append(source_path)
         leaf = ext.name.rpartition(".")[2]
         rename = (INIT_PREFIX + leaf, init_symbol(ext.name))
-        bundle.module_macros[source_path] = [no_export, rename]
+        bundle.module_macros[source_path] = [no_export, rename, linked]
     return bundle
 
 
