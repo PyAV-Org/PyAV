@@ -1,6 +1,6 @@
-from collections.abc import Buffer as _Buffer
 from typing import final
 
+from typing_extensions import Buffer as _Buffer
 from typing_extensions import disjoint_base
 
 @final

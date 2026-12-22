@@ -1,4 +1,6 @@
-from typing import Any, Literal, final, override
+from typing import Any, Literal, final
+
+from typing_extensions import override
 
 from av.codec.context import CodecContext
 from av.packet import Packet
