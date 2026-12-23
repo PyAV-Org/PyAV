@@ -54,6 +54,7 @@ Fixes:
 - ``FilterContext.process_command()`` without an argument no longer crashes, by :gh-user:`WyattBlue` in (:pr:`2579`).
 - ``VideoPlane.__dlpack__()`` and ``__dlpack_device__()`` no longer raise ``AttributeError`` on CUDA frames, by :gh-user:`WyattBlue` in (:pr:`2592`), fixes :issue:`2590`.
 - ``src_color_range`` is no longer ignored for ``yuvj420p`` and the other J formats, which swscale always took for full range, by :gh-user:`WyattBlue`, fixes :issue:`2618`.
+- Compute ``AudioFifo`` timestamps without floating-point rounding errors, by :gh-user:`AdamT77` in (:pr:`2625`).
 
 
 19.X and Below
