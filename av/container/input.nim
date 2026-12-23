@@ -217,7 +217,7 @@ method close(self: InputContainer) {.cpdef.} =
   ##
   ## :raises RuntimeError: If called while a blocking read is in progress
   ##     (e.g. on another thread).
-  if self.blockingDepth:
+  if self.blockingDepth != 0:
     # Another thread, or this container's own file object, is inside a
     # libav read: freeing the context here would be a use-after-free.
     raise RuntimeError("Cannot close an InputContainer while it is reading")

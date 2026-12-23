@@ -85,16 +85,16 @@ proc from_ndarray(_: typedesc[AudioFrame], array: PyObject, format: PyObject = "
     let nb_channels = cLayout.nb_channels
     check_ndarray(array, dtype, 2)
     var samples: PyObject
-    if lib.av_sample_fmt_is_planar(sampleFmt) != 0:
-      if array.shape[0] != nb_channels:
-        raise ValueError(&"Expected planar `array.shape[0]` to equal `{nb_channels}` but got `{array.shape[0]}`")
-
-      samples = array.shape[1]
-    else:
+    if lib.av_sample_fmt_is_planar(sampleFmt) == 0:
       if array.shape[0] != 1:
         raise ValueError(&"Expected packed `array.shape[0]` to equal `1` but got `{array.shape[0]}`")
 
       samples = array.shape[1] div nb_channels
+    else:
+      if array.shape[0] != nb_channels:
+        raise ValueError(&"Expected planar `array.shape[0]` to equal `{nb_channels}` but got `{array.shape[0]}`")
+
+      samples = array.shape[1]
     result = alloc_audio_frame()
     result.setup(sampleFmt, cLayout, samples, 1)
   finally:

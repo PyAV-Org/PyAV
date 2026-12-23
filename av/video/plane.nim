@@ -200,7 +200,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
   elif swFmt == p010le or swFmt == p016le:
     itemsize = 2
     bits = 16
-    if line_size mod itemsize:
+    if line_size mod itemsize != 0:
       raise ValueError("linesize is not aligned to dtype")
 
     if self.index == 0:
@@ -231,7 +231,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
     if desc == nil:
       raise NotImplementedError("unknown pixel format for DLPack export")
 
-    if desc.flags and (lib.AV_PIX_FMT_FLAG_BITSTREAM or lib.AV_PIX_FMT_FLAG_PAL or lib.AV_PIX_FMT_FLAG_BAYER):
+    if (desc.flags and (lib.AV_PIX_FMT_FLAG_BITSTREAM or lib.AV_PIX_FMT_FLAG_PAL or lib.AV_PIX_FMT_FLAG_BAYER)) != 0:
       raise NotImplementedError("bitstream, palette, and Bayer formats are not supported for DLPack export")
 
     var stepBytes: cint = 0
@@ -247,7 +247,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
     if ncomp == 0:
       raise ValueError(&"plane {self.index} has no components")
 
-    if stepBytes mod ncomp:
+    if stepBytes mod ncomp != 0:
       raise NotImplementedError("unsupported component packing for DLPack export")
 
     itemsize = stepBytes div ncomp
@@ -258,7 +258,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
       raise NotImplementedError("big-endian formats are not supported for DLPack export")
 
     bits = itemsize * 8
-    if line_size mod itemsize:
+    if line_size mod itemsize != 0:
       raise ValueError("linesize is not aligned to dtype")
 
     if ncomp == 1:

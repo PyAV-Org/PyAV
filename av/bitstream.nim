@@ -89,7 +89,7 @@ method filter(self: BitStreamFilterContext, packet: OrNone[Packet] = nil): PyLis
     if res == -EAGAIN or res == lib.AVERROR_EOF:
       return output
     err_check(res)
-    if res:
+    if res != 0:
       return output
     output.append(new_packet)
 

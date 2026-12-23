@@ -18,7 +18,7 @@ method prepareFramesForEncode(self: AudioCodecContext, input_frame: OrNone[Frame
   if input_frame != nil and not (input_frame of AudioFrame):
     raise TypeError("an audio codec context encodes only an AudioFrame")
   let frame = cast[AudioFrame](input_frame)
-  let allowVarFrameSize: bool = self.raw.codec.capabilities and lib.AV_CODEC_CAP_VARIABLE_FRAME_SIZE
+  let allowVarFrameSize: bool = (self.raw.codec.capabilities and lib.AV_CODEC_CAP_VARIABLE_FRAME_SIZE) != 0
   # Note that the resampler will simply return an input frame if there is
   # no resampling to be done. The control flow was just a little easier this way.
   if self.resampler == nil:

@@ -307,7 +307,7 @@ proc setup(self: CodecContext, raw: ptr lib.AVCodecContext, codec: ptr Const[lib
   self.raw.thread_type = 2  # thread within a frame. Does not change the API.
 
 proc assertNotOpen*(self: CodecContext, name: PyObject) =
-  if lib.avcodec_is_open(self.raw):
+  if lib.avcodec_is_open(self.raw) != 0:
     raise RuntimeError(&"Cannot change {name} after codec is open.")
 
 proc flags(self: CodecContext): cint {.def, property.} =
@@ -413,7 +413,7 @@ method open(self: CodecContext, strict: bool = true) {.cpdef.} =
   ## FFmpeg's failed-open cleanup still resets other fields, though (notably
   ## ``layout`` drops to 0 channels), so a retry must re-apply the parameters
   ## that were set before the failed attempt.
-  if lib.avcodec_is_open(self.raw):
+  if lib.avcodec_is_open(self.raw) != 0:
     if strict:
       raise ValueError("CodecContext is already open.")
 
@@ -513,7 +513,7 @@ proc parse(self: CodecContext, raw_input: PyObject = nil): PyListOf[Packet] {.de
         consumed = lib.av_parser_parse2(self.parser, self.raw, addr outData, addr outSize, inData, inSize, lib.AV_NOPTS_VALUE, lib.AV_NOPTS_VALUE, 0)
 
       err_check(consumed)
-      if outSize:
+      if outSize != 0:
         # We copy the data immediately, as we have yet to figure out
         # the expected lifetime of the buffer we get back. All of the
         # examples decode it immediately.
@@ -532,7 +532,7 @@ proc parse(self: CodecContext, raw_input: PyObject = nil): PyListOf[Packet] {.de
         packet.raw.pts = self.parser.pts
         packet.raw.dts = self.parser.dts
         packet.raw.pos = self.parser.pos
-        if self.parser.duration:
+        if self.parser.duration != 0:
           packet.raw.duration = self.parser.duration
         if self.parser.key_frame == 1:
           packet.raw.flags = packet.raw.flags or lib.AV_PKT_FLAG_KEY
@@ -773,7 +773,7 @@ method flush_buffers(self: CodecContext) {.cpdef, raises: [].} =
   ## codec's :attr:`~.Codec.capabilities`, and otherwise this does nothing.
   ## What happens to the packets it holds depends on the encoder, so drain
   ## it with :meth:`encode` first if you need them.
-  if lib.avcodec_is_open(self.raw):
+  if lib.avcodec_is_open(self.raw) != 0:
     releaseGil:
       lib.avcodec_flush_buffers(self.raw)
 
@@ -964,7 +964,7 @@ proc thread_count(self: CodecContext): cint {.def, property.} =
   self.raw.thread_count
 
 proc `thread_count=`(self: CodecContext, value: cint) {.def.} =
-  if lib.avcodec_is_open(self.raw):
+  if lib.avcodec_is_open(self.raw) != 0:
     raise RuntimeError("Cannot change thread_count after codec is open.")
 
   self.raw.thread_count = value
@@ -976,7 +976,7 @@ proc thread_type(self: CodecContext): ThreadType {.def, property.} =
   ThreadType(self.raw.thread_type)
 
 proc `thread_type=`(self: CodecContext, value: PyObject) {.def.} =
-  if lib.avcodec_is_open(self.raw):
+  if lib.avcodec_is_open(self.raw) != 0:
     raise RuntimeError("Cannot change thread_type after codec is open.")
 
   if builtins.type(value) is PyInt:

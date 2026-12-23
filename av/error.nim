@@ -302,7 +302,7 @@ proc err_check*(res: cint, filename: PyObject = nil): cint {.cpdef, exceptval: -
   global errCount
   global lastLogCount
   # Check for stashed exceptions.
-  if errCount:
+  if errCount != 0:
     let exc_info = getattr(excState, "exc_info", nil)
     if exc_info != nil:
       errCount -= 1
