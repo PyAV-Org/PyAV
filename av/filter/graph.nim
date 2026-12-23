@@ -177,15 +177,8 @@ proc link_nodes(self: Graph, nodes: varargs[PyObject]): Graph {.def.} =
     nodes[i].link_to(nodes[i + 1])
   self
 
-proc add(self: Graph, filter: PyObject, args: PyObject = nil, kwargs: PyKwargs): FilterContext {.def.} =
-  ## Add a filter to the graph.
-  ##
-  ## :param filter: A :class:`Filter`, or its name.
-  ## :param args: A single command-line-style string of filter options
-  ##     (mutually exclusive with keyword options). See :meth:`FilterContext.init`.
-  ## :param kwargs: Filter options as keyword arguments; ``name`` sets this
-  ##     instance's unique name within the graph.
-  ## :return: The new :class:`FilterContext`.
+proc allocContext(self: Graph, filter, name: PyObject): FilterContext =
+  # A new context of filter in this graph, not yet inited.
   var cy_filter: Filter
   if isinstance(filter, PyStr):
     cy_filter = Filter(filter)
@@ -194,8 +187,8 @@ proc add(self: Graph, filter: PyObject, args: PyObject = nil, kwargs: PyKwargs):
   else:
     raise TypeError("filter must be a string or Filter")
 
-  let name: PyStr = self.getUniqueName(kwargs.pop("name", nil) or cy_filter.name)
-  let raw: ptr lib.AVFilterContext = lib.avfilter_graph_alloc_filter(self.raw, cy_filter.raw, name)
+  let uniqueName: PyStr = self.getUniqueName(name or cy_filter.name)
+  let raw: ptr lib.AVFilterContext = lib.avfilter_graph_alloc_filter(self.raw, cy_filter.raw, uniqueName)
   if raw == nil:
     raise RuntimeError("Could not allocate AVFilterContext")
 
@@ -207,12 +200,23 @@ proc add(self: Graph, filter: PyObject, args: PyObject = nil, kwargs: PyKwargs):
   # Manually construct this context (so we can return it).
   result = wrap_filter_context(self, cy_filter, raw)
   self.contexts[cast[csize_t](raw)] = weakref.ref(result)
+
+proc add(self: Graph, filter: PyObject, args: PyObject = nil, kwargs: PyKwargs): FilterContext {.def.} =
+  ## Add a filter to the graph.
+  ##
+  ## :param filter: A :class:`Filter`, or its name.
+  ## :param args: A single command-line-style string of filter options
+  ##     (mutually exclusive with keyword options). See :meth:`FilterContext.init`.
+  ## :param kwargs: Filter options as keyword arguments; ``name`` sets this
+  ##     instance's unique name within the graph.
+  ## :return: The new :class:`FilterContext`.
+  result = self.allocContext(filter, kwargs.pop("name", nil))
   result.init(args, **kwargs)
   # The new filter must be configured before it can push or pull.
   self.configured = false
 
 
-proc addBufferOf(self: Graph, width, height, format, name, timeBase: PyObject): FilterContext =
+proc addBufferOf(self: Graph, width, height, format, name, timeBase: PyObject, `template`: PyObject = nil): FilterContext =
   ## Adds a `buffer` filter once `add_buffer` has the values from its template.
   if width == nil:
     raise ValueError("missing width")
@@ -225,7 +229,20 @@ proc addBufferOf(self: Graph, width, height, format, name, timeBase: PyObject): 
   if not timeBase:
     warnings.warn("missing time_base. Guessing 1/1000 time base. This is deprecated and may be removed in future releases.", DeprecationWarning)
     timeBase = AVRational(1, 1000)
-  self.add("buffer", name = name, video_size = &"{width}x{height}", pix_fmt = PyStr(PyInt(VideoFormat(format))), time_base = PyStr(timeBase), pixel_aspect = "1/1")
+  result = self.allocContext("buffer", name)
+  # A frame on a hardware device gives its frames context to the source
+  # before init: init fails for a hardware format without one, and hardware
+  # filters after the source need it.
+  if `template` of VideoFrame and cast[Frame](`template`).raw.hw_frames_ctx != nil:
+    let params = lib.av_buffersrc_parameters_alloc()
+    if params == nil:
+      raise MemoryError("Could not allocate AVBufferSrcParameters")
+    params.hw_frames_ctx = cast[Frame](`template`).raw.hw_frames_ctx
+    let ret = lib.av_buffersrc_parameters_set(result.raw, params)
+    lib.av_free(params)
+    err_check(ret)
+  result.init(video_size = &"{width}x{height}", pix_fmt = PyStr(PyInt(VideoFormat(format))), time_base = PyStr(timeBase), pixel_aspect = "1/1")
+  self.configured = false
 
 proc add_buffer(self: Graph, `template`, width, height, format, name, time_base: PyObject = nil): FilterContext {.def.} =
   ## Convenience method for adding a `buffer <https://ffmpeg.org/ffmpeg-filters.html#buffer>`_
@@ -233,6 +250,8 @@ proc add_buffer(self: Graph, `template`, width, height, format, name, time_base:
   ##
   ## Any of `width`, `height`, `format` or `time_base` left as ``None`` are
   ## taken from `template`, a :class:`.VideoFrame` or :class:`.VideoStream`.
+  ## A :class:`.VideoFrame` on a hardware device also gives the source its
+  ## hardware frames context, which hardware filters after it need.
   if `template` == nil:
     return self.addBufferOf(width, height, format, name, time_base)
 
@@ -241,7 +260,8 @@ proc add_buffer(self: Graph, `template`, width, height, format, name, time_base:
     (if height == nil: templateCtx(`template`).height else: height),
     (if format == nil: templateCtx(`template`).format else: format),
     name,
-    (if time_base == nil: `template`.time_base else: time_base))
+    (if time_base == nil: `template`.time_base else: time_base),
+    `template`)
 
 proc add_abuffer(self: Graph, `template`, sample_rate, format, layout, channels, name, time_base: PyObject = nil): FilterContext {.def.} =
   ## Convenience method for adding `abuffer <https://ffmpeg.org/ffmpeg-filters.html#abuffer>`_.

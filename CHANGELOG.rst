@@ -54,6 +54,7 @@ Fixes:
 - ``FilterContext.process_command()`` without an argument no longer crashes, by :gh-user:`WyattBlue` in (:pr:`2579`).
 - ``VideoPlane.__dlpack__()`` and ``__dlpack_device__()`` no longer raise ``AttributeError`` on CUDA frames, by :gh-user:`WyattBlue` in (:pr:`2592`), fixes :issue:`2590`.
 - ``src_color_range`` is no longer ignored for ``yuvj420p`` and the other J formats, which swscale always took for full range, by :gh-user:`WyattBlue`, fixes :issue:`2618`.
+- ``Graph.add_buffer()`` with a template frame on a hardware device gives the frame's hardware frames context to the buffer source, so hardware filters after it, such as ``hwdownload`` or ``scale_vaapi``, can be configured, by :gh-user:`fr0styx`.
 
 
 19.X and Below

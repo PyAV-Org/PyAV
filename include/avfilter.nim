@@ -83,4 +83,10 @@ proc av_buffersrc_write_frame*(ctx: ptr AVFilterContext, frame: ptr Const[AVFram
 proc av_buffersrc_add_frame*(ctx: ptr AVFilterContext, frame: ptr AVFrame): cint
 proc av_buffersrc_add_frame_flags*(ctx: ptr AVFilterContext, frame: ptr AVFrame, flags: cint): cint
 
+type AVBufferSrcParameters* = object
+  hw_frames_ctx*: ptr AVBufferRef
+
+proc av_buffersrc_parameters_alloc*(): ptr AVBufferSrcParameters
+proc av_buffersrc_parameters_set*(ctx: ptr AVFilterContext, param: ptr AVBufferSrcParameters): cint
+
 {.pop.}
