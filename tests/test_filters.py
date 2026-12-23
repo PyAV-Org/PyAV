@@ -47,6 +47,19 @@ def pull_until_blocked(graph: Graph) -> list[av.VideoFrame]:
             return frames
 
 
+def upload_to_device(device: av.codec.hwaccel.HWDevice) -> VideoFrame:
+    """Upload a software frame to the device with hwupload."""
+    graph = Graph(hw_device=device)
+    src = graph.add_buffer(
+        width=64, height=64, format="nv12", time_base=Fraction(1, 30)
+    )
+    graph.link_nodes(src, graph.add("hwupload"), graph.add("buffersink"))
+    frame = VideoFrame(64, 64, "nv12")
+    frame.pts = 0
+    graph.vpush(frame)
+    return graph.vpull()
+
+
 class TestFilters(TestCase):
     def test_filter_descriptor(self) -> None:
         f = Filter("testsrc")
@@ -350,6 +363,30 @@ class TestFilters(TestCase):
         graph = av.filter.Graph()
         graph.threads = 4
         self._test_video_buffer(graph)
+
+    def test_video_buffer_hw_frame_template(self) -> None:
+        hw_frame: VideoFrame | None = None
+        for kind in ("videotoolbox", "vaapi", "cuda", "qsv", "d3d11va", "vulkan"):
+            try:
+                hw_frame = upload_to_device(av.codec.hwaccel.HWDevice(kind))
+            except (av.FFmpegError, ValueError):
+                continue
+            break
+        if hw_frame is None:
+            pytest.skip("no hardware device to upload a frame to")
+
+        # A buffer source made from a frame on a device takes its frames
+        # context: init fails for a hardware format without one, and
+        # hwdownload needs it to be configured.
+        graph = Graph()
+        src = graph.add_buffer(template=hw_frame)
+        download = graph.add("hwdownload")
+        to_nv12 = graph.add("format", "nv12")
+        graph.link_nodes(src, download, to_nv12, graph.add("buffersink")).configure()
+        graph.vpush(hw_frame)
+        frame = graph.vpull()
+        assert frame.format.name == "nv12"
+        assert (frame.width, frame.height) == (64, 64)
 
     def test_EOF(self) -> None:
         input_container = av.open(format="lavfi", file="color=c=pink:duration=1:r=30")
