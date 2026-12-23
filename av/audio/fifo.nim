@@ -21,6 +21,10 @@ proc `=repr`(self: AudioFifo): PyStr =
 proc `=destroy`(self: AudioFifo) =
   lib.av_audio_fifo_free(self.raw)
 
+proc ptsOf(self: AudioFifo, samples: uint64): int64 {.raises: [].} =
+  let sampleTime = lib.AVRational(num: 1, den: self.`template`.raw.sample_rate)
+  lib.av_rescale_q_rnd(int64(samples), sampleTime, self.`template`.itsTimeBase, lib.AV_ROUND_DOWN)
+
 method write(self: AudioFifo, frame: OrNone[AudioFrame]) {.cpdef.} =
   ## write(frame)
   ##
@@ -62,8 +66,8 @@ method write(self: AudioFifo, frame: OrNone[AudioFrame]) {.cpdef.} =
 
   # Assert that the PTS are what we expect.
   var expectedPts: int64
-  if self.pts_per_sample and frame.raw.pts != lib.AV_NOPTS_VALUE:
-    expectedPts = cast[int64](self.pts_per_sample * self.samples_written)
+  if self.pts_per_sample != 0.0 and frame.raw.pts != lib.AV_NOPTS_VALUE:
+    expectedPts = self.ptsOf(self.samples_written)
     if frame.raw.pts != expectedPts:
       raise ValueError(&"Frame.pts ({frame.raw.pts}) != expected ({expectedPts}); fix or set to None.")
 
@@ -99,10 +103,10 @@ method read(self: AudioFifo, samples: cint = 0, partial: bool = false): OrNone[A
   result.setup(cast[lib.AVSampleFormat](self.`template`.raw.format), self.`template`.raw.ch_layout, cuint(samples), 1)
   # Align?
   err_check(lib.av_audio_fifo_read(self.raw, cast[ptr pointer](result.raw.extended_data), samples))
-  if self.pts_per_sample:
-    result.raw.pts = cast[int64](self.pts_per_sample * self.samples_read)
-  else:
+  if self.pts_per_sample == 0.0:
     result.raw.pts = lib.AV_NOPTS_VALUE
+  else:
+    result.raw.pts = self.ptsOf(self.samples_read)
   self.samples_read += uint64(samples)
 
 method read_many(self: AudioFifo, samples: cint, partial: bool = false): PyListOf[AudioFrame] {.cpdef.} =

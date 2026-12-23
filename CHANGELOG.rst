@@ -66,7 +66,7 @@ Fixes:
 - ``src_color_range`` is no longer ignored for ``yuvj420p`` and the other J formats, which swscale always took for full range, by :gh-user:`WyattBlue` in (:pr:`2620`), fixes :issue:`2618`.
 - ``container.decode()`` works on a file that has a data stream: a stream that can't be decoded has a ``decode()`` that gives no frames. ``Packet.decode()`` raises ``ValueError`` for a packet without a stream, by :gh-user:`WyattBlue` in (:pr:`2616`).
 - The type stubs check under Python 3.11 and 3.12: ``Buffer``, ``override``, and ``CapsuleType`` are imported from ``typing_extensions``, by :gh-user:`WyattBlue` in (:pr:`2623`).
-
+- Compute ``AudioFifo`` timestamps without floating-point rounding errors.
 
 19.X and Below
 --------------
