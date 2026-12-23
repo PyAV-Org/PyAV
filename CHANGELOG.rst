@@ -37,10 +37,20 @@ Features:
 - Every stream type has ``drain()``; a stream that can't encode raises, as its ``encode()`` does, by :gh-user:`WyattBlue` in (:pr:`2576`).
 - Build abi3t wheels for Python 3.15 and later: one binary that every CPython from 3.15 on loads, with or without the GIL (PEP 803), by :gh-user:`WyattBlue` in (:pr:`2582`, :pr:`2586`).
 - Cython is no longer a build requirement, and the sdist is less than half the size, by :gh-user:`WyattBlue` in (:pr:`2604`).
+- Support Python 3.11 again, by :gh-user:`WyattBlue` in (:pr:`2623`), closes :issue:`2501`.
 
 Performance:
 
--
+- ``VideoFrame.from_ndarray()`` is 13-33x faster, and 6-11x faster, for planar RGB (``gbrp``, ``gbrap``, ``gbrp10le``, ``gbrp16le``, and ``gbrpf32le``); a ``gbrp`` frame takes 0.3 ms instead of 8.8 ms, and 2.2 ms instead of 19.7 ms, by :gh-user:`WyattBlue` in (:pr:`2598`, :pr:`2599`, :pr:`2600`).
+- ``VideoFrame.to_ndarray()`` is 2.1-6.3x faster for ``gbrp10le``, and 2.6 and 2.2x faster for ``gbrpf32le``; ``gbrp``, ``gbrap``, and ``gbrp16le`` take the same time as before, by :gh-user:`WyattBlue` in (:pr:`2599`, :pr:`2600`, :pr:`2619`).
+- ``to_ndarray()`` and ``from_ndarray()`` are 5-15x faster, and 2.1-3.7x faster, for ``yuv444p16le``, ``yuva444p16le``, and ``yuv444p`` with ``channel_last=True``, by :gh-user:`WyattBlue` in (:pr:`2600`, :pr:`2619`).
+- ``to_ndarray()`` and ``from_ndarray()`` are 5-12x faster, and 2.0-3.2x faster, for the big-endian ``gray16be`` and ``rgb48be``, by :gh-user:`WyattBlue` in (:pr:`2599`).
+- For ``yuv420p``, ``from_ndarray()`` is 1.6-1.8x faster, and ``to_ndarray()`` 1.06-1.12x faster, by :gh-user:`WyattBlue` in (:pr:`2576`, :pr:`2594`, :pr:`2619`).
+- ``VideoFrame.to_image()`` is 1.8-2.4x faster on macOS; it takes the same time as before on Linux, by :gh-user:`WyattBlue` in (:pr:`2599`, :pr:`2619`).
+- ``AudioFrame.to_ndarray()`` is 4.7-7.4x faster, and 6.3-7.6x faster, and ``AudioFrame.from_ndarray()`` 2.5-3.2x faster, for frames of 1024 ``fltp`` samples, by :gh-user:`WyattBlue` in (:pr:`2598`).
+- Small frames cost less-make: ``from_ndarray()`` on a 64×64 array is 3.9-5.7x faster for ``rgb24``, and 21-17x faster for ``gbrp``. ``container.streams[0]`` is 8.6-12x faster, by :gh-user:`WyattBlue` in (:pr:`2598`, :pr:`2599`).
+- Whole jobs that go through NumPy gain accordingly. Resampling a minute of 48 kHz stereo-16 kHz mono arrays is 1.4-2.4x faster, writing 1280×720 ``gbrp10le`` arrays as DNxHR 444 is 1.4-1.8x faster, writing ``gbrpf32le`` arrays as raw video is 1.9-2.6x faster, and decoding H.264-``gbrpf32le`` arrays is 1.15-1.23x faster.
+- ``import av`` loads 14 fewer standard-library modules and allocates 11% less memory, by :gh-user:`WyattBlue`.
 
 Fixes:
 
@@ -53,7 +63,9 @@ Fixes:
 - A ``Graph``, and every ``AudioResampler``, is freed as soon as it is dropped, without waiting for the cycle collector, by :gh-user:`WyattBlue` in (:pr:`2579`).
 - ``FilterContext.process_command()`` without an argument no longer crashes, by :gh-user:`WyattBlue` in (:pr:`2579`).
 - ``VideoPlane.__dlpack__()`` and ``__dlpack_device__()`` no longer raise ``AttributeError`` on CUDA frames, by :gh-user:`WyattBlue` in (:pr:`2592`), fixes :issue:`2590`.
-- ``src_color_range`` is no longer ignored for ``yuvj420p`` and the other J formats, which swscale always took for full range, by :gh-user:`WyattBlue`, fixes :issue:`2618`.
+- ``src_color_range`` is no longer ignored for ``yuvj420p`` and the other J formats, which swscale always took for full range, by :gh-user:`WyattBlue` in (:pr:`2620`), fixes :issue:`2618`.
+- ``container.decode()`` works on a file that has a data stream: a stream that can't be decoded has a ``decode()`` that gives no frames. ``Packet.decode()`` raises ``ValueError`` for a packet without a stream, by :gh-user:`WyattBlue` in (:pr:`2616`).
+- The type stubs check under Python 3.11 and 3.12: ``Buffer``, ``override``, and ``CapsuleType`` are imported from ``typing_extensions``, by :gh-user:`WyattBlue` in (:pr:`2623`).
 
 
 19.X and Below
