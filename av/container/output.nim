@@ -217,7 +217,7 @@ proc add_stream(self: OutputContainer, codec_name: PyObject, rate: PyObject = ni
     stream.time_base = ctx.time_base
     lib.av_channel_layout_default(addr ctx.ch_layout, 2)
   # Some formats want stream headers to be separate
-  if self.raw.oformat.flags and lib.AVFMT_GLOBALHEADER:
+  if (self.raw.oformat.flags and lib.AVFMT_GLOBALHEADER) != 0:
     ctx.flags = ctx.flags or lib.AV_CODEC_FLAG_GLOBAL_HEADER
   # Initialise stream codec parameters to populate the codec type.
   #
@@ -350,7 +350,7 @@ proc add_stream_from_template(self: OutputContainer, `template`: Stream, opaque:
     stream.time_base = `template`.raw.time_base
     ctx.time_base = `template`.raw.time_base
     # Some formats want stream headers to be separate
-    if self.raw.oformat.flags and lib.AVFMT_GLOBALHEADER:
+    if (self.raw.oformat.flags and lib.AVFMT_GLOBALHEADER) != 0:
       ctx.flags = ctx.flags or lib.AV_CODEC_FLAG_GLOBAL_HEADER
     # Copy flags If we're creating a new codec object. This fixes some
     # muxing issues. Overwriting the flag set just above is intentional.
@@ -463,7 +463,7 @@ proc add_data_stream(self: OutputContainer, codec_name: PyObject = nil, options:
 
   if codec != nil:
     # Some formats want stream headers to be separate
-    if self.raw.oformat.flags and lib.AVFMT_GLOBALHEADER:
+    if (self.raw.oformat.flags and lib.AVFMT_GLOBALHEADER) != 0:
       ctx.flags = ctx.flags or lib.AV_CODEC_FLAG_GLOBAL_HEADER
     # Initialize stream codec parameters
     try:
@@ -609,7 +609,7 @@ method close(self: OutputContainer) {.cpdef.} =
   ## releasing the underlying resources.
   ##
   ## :raises RuntimeError: If called while another thread is writing to it.
-  if self.blockingDepth:
+  if self.blockingDepth != 0:
     # _blocking_depth counts the libav calls in flight without the GIL.
     # Another thread is inside one, so freeing the context here would
     # be a use-after-free. Pass ``timeout`` to :func:`av.open` to give
@@ -663,7 +663,7 @@ proc bufferForExtradata(self: OutputContainer, packet: Packet): bool =
   ## need it. Returns True if the packet was buffered (caller should stop).
   if cfExtradataPlanned notin self.containerFlags:
     self.containerFlags.incl cfExtradataPlanned
-    if self.raw.oformat.flags and lib.AVFMT_GLOBALHEADER:
+    if (self.raw.oformat.flags and lib.AVFMT_GLOBALHEADER) != 0:
       for stream in self.streams:
         if stream.cctx == nil and stream.raw.codecpar.extradata == nil:
           try:

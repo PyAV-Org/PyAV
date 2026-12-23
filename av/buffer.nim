@@ -29,7 +29,7 @@ proc `=cinit`(self: ByteSource, owner: PyObject) =
   if PyObject_CheckBuffer(owner):
     # Can very likely use PyBUF_ND instead of PyBUF_SIMPLE
     let res = PyObject_GetBuffer(owner, addr self.view, PyBUF_SIMPLE)
-    if not res:
+    if res == 0:
       self.has_view = true
       self.raw = cast[ptr cuchar](self.view.buf)
       self.length = csize_t(self.view.len)

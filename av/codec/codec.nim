@@ -355,7 +355,7 @@ proc get_codec_summaries(): PyDict =
     if raw.name notin canonical_names:
       desc = lib.avcodec_descriptor_get(raw.id)
       let summary = result.setdefault(raw.name, summaryRow(raw.long_name or "", raw.`type`, (if desc != nil: desc.props else: 0), false, false))
-      summary[(if lib.av_codec_is_decoder(raw): 3 else: 4)] = true
+      summary[(if lib.av_codec_is_decoder(raw) == 0: 4 else: 3)] = true
 
 let codecs_available = get_codec_names()
 proc dump_codecs() {.def.} =

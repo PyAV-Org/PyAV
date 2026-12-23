@@ -101,7 +101,7 @@ proc encodeUploadFrame(self: VideoCodecContext, vframe: VideoFrame): VideoFrame 
 proc reformatThreads(self: VideoCodecContext): OrNone[PyInt] =
   # The codec's thread count, or None to let the reformatter pick by size
   # when the codec picks its own.
-  if self.raw.thread_count != 0: self.raw.thread_count else: nil
+  if self.raw.thread_count == 0: nil else: self.raw.thread_count
 
 method prepareFramesForEncode(self: VideoCodecContext, input: OrNone[Frame]): PyListOf[OrNone[Frame]] =
   if input == nil:

@@ -71,7 +71,7 @@ proc threads(self: Graph): cint {.def, property.} =
   self.raw.nb_threads
 
 proc `threads=`(self: Graph, value: cint) {.def.} =
-  if self.raw.nb_filters:
+  if self.raw.nb_filters != 0:
     raise RuntimeError("Cannot change threads after filters have been added.")
 
   self.raw.nb_threads = value

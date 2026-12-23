@@ -104,7 +104,7 @@ proc decodeOne(ctx: ptr lib.AVCodecContext, packet: Packet): OrNone[SubtitleSet]
   let ret = lib.avcodec_decode_subtitle2(ctx, addr proxy.struct, addr gotFrame, sent)
   lib.av_packet_free(addr padded)
   err_check(ret)
-  if gotFrame: SubtitleSet(proxy) else: nil
+  if gotFrame == 0: nil else: SubtitleSet(proxy)
 
 method decode2(self: SubtitleCodecContext, packet: Packet): OrNone[SubtitleSet] {.cpdef.} =
   ## Returns SubtitleSet if you really need it.

@@ -35,10 +35,10 @@ proc setup(self: VideoFormat, pix_fmt: lib.AVPixelFormat, width, height: cuint) 
   self.height = height
 
 proc `=repr`(self: VideoFormat): PyStr =
-  if self.width != 0 or self.height != 0:
-    &"<av.{self.className} {self.name}, {self.width}x{self.height}>"
-  else:
+  if self.width == 0 and self.height == 0:
     &"<av.{self.className} {self.name}>"
+  else:
+    &"<av.{self.className} {self.name}, {self.width}x{self.height}>"
 
 proc `=int`(self: VideoFormat): PyInt {.def.} =
   PyInt(self.pix_fmt)
@@ -94,7 +94,7 @@ method chroma_width(self: VideoFormat, luma_width: cint = 0): cint {.cpdef.} =
   ##
   ## :param int luma_width: Width of the luma plane; defaults to ``self.width``.
   var luma_width = pyOr(luma_width, cint(self.width))
-  if luma_width: -(-luma_width shr self.raw.log2_chroma_w) else: 0
+  if luma_width == 0: 0 else: -(-luma_width shr self.raw.log2_chroma_w)
 
 method chroma_height(self: VideoFormat, luma_height: cint = 0): cint {.cpdef.} =
   ## chroma_height(luma_height=0)
@@ -103,7 +103,7 @@ method chroma_height(self: VideoFormat, luma_height: cint = 0): cint {.cpdef.} =
   ##
   ## :param int luma_height: Height of the luma plane; defaults to ``self.height``.
   var luma_height = pyOr(luma_height, cint(self.height))
-  if luma_height: -(-luma_height shr self.raw.log2_chroma_h) else: 0
+  if luma_height == 0: 0 else: -(-luma_height shr self.raw.log2_chroma_h)
 
 proc isChromaComponent(self: VideoFormat, index: cuint): bool {.raises: [].} =
   (index == 1 or index == 2) and (self.raw.log2_chroma_w != 0 or self.raw.log2_chroma_h != 0)

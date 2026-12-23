@@ -442,7 +442,7 @@ proc setup*(self: VideoFrame, format: lib.AVPixelFormat, width, height: cuint, a
     if width != 0 and height != 0:
       res = lib.av_frame_get_buffer(self.raw, align)
 
-  if res:
+  if res != 0:
     err_check(res)
   self.initUserAttributes()
 
@@ -1328,7 +1328,7 @@ proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: PyObject = "bla
       rgba[i] = values[i]
   result = VideoFrame(width, height, format)
   let desc: ptr Const[lib.AVPixFmtDescriptor] = lib.av_pix_fmt_desc_get(cast[lib.AVPixelFormat](result.raw.format))
-  if desc.flags and (lib.AV_PIX_FMT_FLAG_PAL or lib.AV_PIX_FMT_FLAG_BAYER):
+  if (desc.flags and (lib.AV_PIX_FMT_FLAG_PAL or lib.AV_PIX_FMT_FLAG_BAYER)) != 0:
     raise ValueError(&"Cannot fill format '{format}' with a solid color")
 
   # Let swscale convert a small RGBA block, so the result matches what

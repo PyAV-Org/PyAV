@@ -172,7 +172,7 @@ type BitmapSubtitle* {.final.} = ref object of Subtitle
 proc `=cinit`(self: BitmapSubtitle, subtitle: SubtitleSet, index: cint) =
   var planes = PyList()
   for i in 0 ..< 4:
-    if self.raw.linesize[i]:
+    if self.raw.linesize[i] != 0:
       planes.add BitmapSubtitlePlane(self, i)
   self.planes = PyTuple(planes)
 

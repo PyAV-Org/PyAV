@@ -151,11 +151,11 @@ var last_error: PyObject = nil
 var error_count: cint = 0
 proc get_last_error*(): PyTuple {.cpdef.} =
   ## Get the last log that was at least ``ERROR``.
-  if error_count:
-    with skip_lock:
-      return (error_count, last_error)
+  if error_count == 0:
+    result = (0, nil)
   else:
-    return (0, nil)
+    with skip_lock:
+      result = (error_count, last_error)
 
 var global_captures: PyList = []
 var thread_captures: PyDict = {:}
@@ -232,7 +232,7 @@ proc log_callback_gil(level: cint, c_name: ptr Const[cchar], c_message: ptr ccha
       isRepeated = skip_repeated and last_log == log
       if isRepeated:
         skip_count += 1
-      elif skip_count:
+      elif skip_count != 0:
         # Now that we have hit the end of the repeat cycle, tally up how many.
         if skip_count == 1:
           repeat_log = last_log
@@ -266,7 +266,7 @@ proc log_callback_emit(log: PyObject) =
   logger.log(py_level, message.strip())
 
 proc log_callback(raw: pointer, level: cint, format: ptr Const[cchar], args: lib.va_list) {.cdecl, nogil, raises: [].} =
-  let inited: bool = Py_IsInitialized()
+  let inited: bool = Py_IsInitialized() != 0
   if not inited:
     return
   if level > c_level_threshold and level != lib.AV_LOG_ERROR:

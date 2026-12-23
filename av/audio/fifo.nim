@@ -50,11 +50,11 @@ method write(self: AudioFifo, frame: OrNone[AudioFrame]) {.cpdef.} =
     self.`template`.copyInternalAttributes(frame)
     self.`template`.initUserAttributes()
     # Figure out our "time_base".
-    if frame.itsTimeBase.num != 0 and frame.raw.sample_rate != 0:
+    if frame.itsTimeBase.num == 0 or frame.raw.sample_rate == 0:
+      self.pts_per_sample = 0
+    else:
       self.pts_per_sample = frame.itsTimeBase.den / PyFloat(frame.itsTimeBase.num)
       self.pts_per_sample /= cdouble(frame.raw.sample_rate)
-    else:
-      self.pts_per_sample = 0
     self.raw = lib.av_audio_fifo_alloc(cast[lib.AVSampleFormat](frame.raw.format), frame.layout.nb_channels, frame.raw.nb_samples * 2)
     # Just a default number of samples; it will adjust.
     if self.raw == nil:

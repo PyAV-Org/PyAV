@@ -55,12 +55,12 @@ proc from_packet(_: typedesc[PacketSideData], packet: Packet, data_type: PyObjec
 proc `=cinit`(self: PacketSideData, dtype: lib.AVPacketSideDataType, size: csize_t) =
   self.dtype = dtype
   releaseGil:
-    if size:
+    if size == 0:
+      self.data = nil
+    else:
       self.data = cast[ptr cuchar](lib.av_malloc(size))
       if self.data == nil:
         raise MemoryError("Failed to allocate memory")
-    else:
-      self.data = nil
 
   self.size = size
 
@@ -187,14 +187,14 @@ proc `=init`(self: Packet, input: PyObject = nil) =
     size = input
     if size > csize_t(high(cint)):
       raise OverflowError("packet size is too large")
-    if size:
+    if size != 0:
       err_check(lib.av_new_packet(self.raw, cast[cint](size)))
   else:
     source = bytesource(input)
     size = source.length
     if size > csize_t(high(cint)):
       raise OverflowError("packet size is too large")
-    if size:
+    if size != 0:
       # Create a buffer that references the source data directly.
       # _readonly is set when that data is borrowed from a read-only
       # Python object.
