@@ -529,6 +529,20 @@ def test_hardware_decode_download_preserves_frame_props(is_hw_owned: bool) -> No
     assert_video_frame_color_props_match(hw_frame, cpu_frame)
 
 
+def test_videotoolbox_planes_match_downloaded_frame() -> None:
+    if hwaccel_device_type() != "videotoolbox":
+        pytest.skip("only VideoToolbox frames are mapped")
+
+    frame = decode_first_video_frame(
+        fate_suite("h264/extradata-reload-multi-stsd.mov"),
+        av.codec.hwaccel.HWAccel("videotoolbox", is_hw_owned=True),
+    )
+    copied = frame.reformat(format="nv12")
+    for mapped, plane in zip(frame.planes, copied.planes, strict=True):
+        assert memoryview(mapped).readonly
+        assert np.array_equal(np.from_dlpack(mapped), np.from_dlpack(plane))
+
+
 def test_hardware_frame_reformat_matches_downloaded_frame() -> None:
     device_type = hwaccel_device_type()
 

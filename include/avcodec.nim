@@ -404,6 +404,10 @@ proc av_frame_get_plane_buffer*(frame: ptr Const[AVFrame], plane: cint): ptr AVB
 {.pop.}
 {.push header: "libavutil/hwcontext.h", importc, nogil.}
 
+type AnonymousEnumHWFrameMap* {.anonymous.} = enum
+  AV_HWFRAME_MAP_READ
+
+proc av_hwframe_map*(dst: ptr AVFrame, src: ptr Const[AVFrame], flags: cint): cint
 proc av_hwframe_transfer_data*(dst: ptr AVFrame, src: ptr Const[AVFrame], flags: cint): cint
 proc av_hwframe_get_buffer*(hwframe_ctx: ptr AVBufferRef, frame: ptr AVFrame, flags: cint): cint
 

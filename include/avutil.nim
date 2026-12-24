@@ -41,6 +41,7 @@ type AVPixelFormat* {.importc: "enum AVPixelFormat".} = enum
   AV_PIX_FMT_YUVJ444P
   AV_PIX_FMT_YUV422P10LE
   AV_PIX_FMT_NV12
+  AV_PIX_FMT_VIDEOTOOLBOX
   AV_PIX_FMT_NB
 
 type AVColorSpace* {.importc: "enum AVColorSpace".} = enum
