@@ -360,10 +360,39 @@ proc packedRow[T: uint8 | uint16 | uint32](p {.noalias.}, a {.noalias.}, b {.noa
   else:
     for x in csize_t(0) ..< w: p[4 * x] = a[x]; p[4 * x + 1] = b[x]; p[4 * x + 2] = c[x]; p[4 * x + 3] = d[x]
 
-proc copyPacked(frame: ptr lib.AVFrame, packed: ptr uint8, n, itemsize: cint, gbr, unpack: bool) {.nogil, raises: [].} =
+# Reversing the bytes of `n` items of 2 or 4 bytes: where they are, and as
+# they are copied. gcc leaves a loop scalar when its pointers may overlap.
+proc swapRow(p: ptr uint8, n: csize_t, itemsize: cint) {.nogil, raises: [].} =
+  if itemsize == 2:
+    let d = cast[ptr uint16](p)
+    for x in csize_t(0) ..< n:
+      let v = d[x]
+      d[x] = uint16((v shr 8) or (v shl 8))
+  else:
+    let d = cast[ptr uint32](p)
+    for x in csize_t(0) ..< n:
+      let v = d[x]
+      d[x] = (v shr 24) or ((v shr 8) and 0xff00'u32) or ((v shl 8) and 0xff0000'u32) or (v shl 24)
+
+proc swapCopyRow(dst {.noalias.}, src {.noalias.}: ptr uint8, n: csize_t, itemsize: cint) {.nogil, raises: [].} =
+  if itemsize == 2:
+    let d = cast[ptr uint16](dst)
+    let s = cast[ptr uint16](src)
+    for x in csize_t(0) ..< n:
+      let v = s[x]
+      d[x] = uint16((v shr 8) or (v shl 8))
+  else:
+    let d = cast[ptr uint32](dst)
+    let s = cast[ptr uint32](src)
+    for x in csize_t(0) ..< n:
+      let v = s[x]
+      d[x] = (v shr 24) or ((v shr 8) and 0xff00'u32) or ((v shl 8) and 0xff0000'u32) or (v shl 24)
+
+proc copyPacked(frame: ptr lib.AVFrame, packed: ptr uint8, n, itemsize: cint, gbr, unpack: bool, swap: bool = false) {.nogil, raises: [].} =
   ## Copy every plane of `frame`, of one component each `itemsize` bytes wide,
   ## to the pixels at `packed` of `n` components each, or back with `unpack`.
-  ## The planes of `gbr` hold the components in the order 1, 2, 0.
+  ## The planes of `gbr` hold the components in the order 1, 2, 0. With
+  ## `swap`, the bytes of every component copied are reversed.
   var plane: array[4, cint]
   for i in cint(0) ..< 4:
     plane[i] = (if gbr and i < 3: (i + 2) mod 3 elif i < n: i else: 0)
@@ -377,6 +406,13 @@ proc copyPacked(frame: ptr lib.AVFrame, packed: ptr uint8, n, itemsize: cint, gb
     if itemsize == 1: packedRow(p, a, b, c, d, n, frame.width, unpack)
     elif itemsize == 2: packedRow(cast[ptr uint16](p), cast[ptr uint16](a), cast[ptr uint16](b), cast[ptr uint16](c), cast[ptr uint16](d), n, frame.width, unpack)
     else: packedRow(cast[ptr uint32](p), cast[ptr uint32](a), cast[ptr uint32](b), cast[ptr uint32](c), cast[ptr uint32](d), n, frame.width, unpack)
+    # A row at a time, while it is still in the cache.
+    if swap and unpack:
+      for i in 0 ..< n:
+        let q = frame.data[i] + ptrdiff_t(y) * frame.linesize[i]
+        swapRow(q, csize_t(frame.width), itemsize)
+    elif swap:
+      swapRow(p, csize_t(frame.width) * csize_t(n), itemsize)
 
 # The same for 4:2:2, where a pair of pixels shares a chroma sample: the
 # array holds that sample for both. Without `noalias`: clang's vector code
@@ -409,6 +445,36 @@ proc copyYuv422(frame: ptr lib.AVFrame, arr: ptr uint16, channelLast, unpack: bo
       if unpack: memcpy(y, py, w * 2) else: memcpy(py, y, w * 2)
       chromaRow422(arr + (h + row) * w, u, w div 2, unpack)
       chromaRow422(arr + (2 * h + row) * w, v, w div 2, unpack)
+
+proc swapFrame(frame: ptr lib.AVFrame, itemsize: cint) {.nogil, raises: [].} =
+  ## Reverse the bytes of every component, `itemsize` bytes wide, of a frame
+  ## whose planes are all as tall as it.
+  var rowSizes: array[4, cint]
+  if lib.av_image_fill_linesizes(rowSizes, cast[lib.AVPixelFormat](frame.format), frame.width) < 0:
+    return
+  for i in 0 ..< 4:
+    if frame.data[i] != nil:
+      for row in 0 ..< frame.height:
+        let p = frame.data[i] + ptrdiff_t(row) * frame.linesize[i]
+        swapRow(p, csize_t(rowSizes[i] div itemsize), itemsize)
+
+proc copy_array_swapped(array: PyObject, frame: VideoFrame, bytes_per_pixel: csize_t, itemsize: cint) =
+  ## Copy an array of pixels to the frame's one plane, with the bytes of
+  ## every component, `itemsize` wide, reversed.
+  if not array.flags.c_contiguous or not array.flags.aligned:
+    copy_array_to_plane(array, VideoPlane(frame, 0), bytes_per_pixel)
+    releaseGil:
+      swapFrame(frame.raw, itemsize)
+    return
+  let raw = frame.raw
+  let rowSize = csize_t(raw.width) * bytes_per_pixel
+  var view: Py_buffer
+  PyObject_GetBuffer(array, addr view, PyBUF_SIMPLE)
+  if csize_t(view.len) >= rowSize * csize_t(raw.height):
+    releaseGil:
+      for row in csize_t(0) ..< csize_t(raw.height):
+        swapCopyRow(raw.data[0] + ptrdiff_t(row) * raw.linesize[0], cast[ptr uint8](view.buf) + row * rowSize, rowSize div csize_t(itemsize), itemsize)
+  PyBuffer_Release(addr view)
 
 proc views_frame(array: PyObject, frame: VideoFrame): bool =
   ## Whether `array` is a view of one of `frame`'s planes.
@@ -887,6 +953,7 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
     let dtype: PyStr = npDtypeNames[info.dtype]
     let numPlanes = csize_t(len(planes))
     var array: PyObject
+    let swap = info.bigEndian != isBigEndian
     if numPlanes == 1:
       # shortcut, avoid memory copy
       array = useful_array(planes[0], itemsize, dtype)
@@ -903,8 +970,9 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
         var view: Py_buffer
         PyObject_GetBuffer(array, addr view, PyBUF_WRITABLE)
         releaseGil:
-          copyPacked(frame.raw, cast[ptr uint8](view.buf), cint(numPlanes), cint(itemsize), isGbr, false)
+          copyPacked(frame.raw, cast[ptr uint8](view.buf), cint(numPlanes), cint(itemsize), isGbr, false, swap)
         PyBuffer_Release(addr view)
+        return array
       else:
         for i in 0 ..< numPlanes:
           # The planes of gbr hold channels 1, 2 and 0 of rgb.
@@ -1189,16 +1257,20 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb
       if itemsize == 2:
         packed = packed.removesuffix("le").removesuffix("be") & (if isBigEndian: "be" else: "le")
       return VideoFrame.from_ndarray(array, format = packed).reformat(format = format)
-    array = byteswap_array(array, format.endswith("be"))
     result = VideoFrame(width, height, format)
     let isGbr: bool = format.startswith("gbr")
     let nbChannels = cint(channels)
     let componentSize = cint(itemsize)
+    # The frame's own bytes are reversed once they are copied.
+    let swap = componentSize > 1 and format.endswith("be") != isBigEndian
+    if swap and nbChannels == 1:
+      copy_array_swapped(array, result, csize_t(componentSize), componentSize)
+      return
     if nbChannels >= 3 and result.raw.width > 0 and result.raw.height > 0 and array.flags.c_contiguous and array.flags.aligned:
       var view: Py_buffer
       PyObject_GetBuffer(array, addr view, PyBUF_SIMPLE)
       releaseGil:
-        copyPacked(result.raw, cast[ptr uint8](view.buf), nbChannels, componentSize, isGbr, true)
+        copyPacked(result.raw, cast[ptr uint8](view.buf), nbChannels, componentSize, isGbr, true, swap)
       PyBuffer_Release(addr view)
       return
     # not inplace to avoid bad surprises
@@ -1206,6 +1278,9 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb
       # The planes of gbr hold channels 1, 2 and 0 of rgb.
       let channel: cint = (if isGbr and i < 3: (i + 1) mod 3 else: i)
       copy_array_to_plane(array[0..^1, 0..^1, channel], VideoPlane(result, i), csize_t(componentSize))
+    if swap:
+      releaseGil:
+        swapFrame(result.raw, componentSize)
     return
   # other cases
   if format == "pal8":
@@ -1276,31 +1351,46 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb
     check_ndarray(array, "uint16", 3)
     check_ndarray_shape(array, array.shape[2] == 3)
     result = VideoFrame(array.shape[1], array.shape[0], format)
-    copy_array_to_plane(byteswap_array(array, format.endswith("be")), VideoPlane(result, 0), 6)
+    if format.endswith("be") != isBigEndian:
+      copy_array_swapped(array, result, 6, 2)
+    else:
+      copy_array_to_plane(array, VideoPlane(result, 0), 6)
     return
   elif format in {"rgbf32be", "rgbf32le"}:
     check_ndarray(array, "float32", 3)
     check_ndarray_shape(array, array.shape[2] == 3)
     result = VideoFrame(array.shape[1], array.shape[0], format)
-    copy_array_to_plane(byteswap_array(array, format.endswith("be")), VideoPlane(result, 0), 12)
+    if format.endswith("be") != isBigEndian:
+      copy_array_swapped(array, result, 12, 4)
+    else:
+      copy_array_to_plane(array, VideoPlane(result, 0), 12)
     return
   elif format in {"rgba64be", "rgba64le", "bgra64be", "bgra64le"}:
     check_ndarray(array, "uint16", 3)
     check_ndarray_shape(array, array.shape[2] == 4)
     result = VideoFrame(array.shape[1], array.shape[0], format)
-    copy_array_to_plane(byteswap_array(array, format.endswith("be")), VideoPlane(result, 0), 8)
+    if format.endswith("be") != isBigEndian:
+      copy_array_swapped(array, result, 8, 2)
+    else:
+      copy_array_to_plane(array, VideoPlane(result, 0), 8)
     return
   elif format in {"rgbaf16be", "rgbaf16le"}:
     check_ndarray(array, "float16", 3)
     check_ndarray_shape(array, array.shape[2] == 4)
     result = VideoFrame(array.shape[1], array.shape[0], format)
-    copy_array_to_plane(byteswap_array(array, format.endswith("be")), VideoPlane(result, 0), 8)
+    if format.endswith("be") != isBigEndian:
+      copy_array_swapped(array, result, 8, 2)
+    else:
+      copy_array_to_plane(array, VideoPlane(result, 0), 8)
     return
   elif format in {"rgbaf32be", "rgbaf32le"}:
     check_ndarray(array, "float32", 3)
     check_ndarray_shape(array, array.shape[2] == 4)
     result = VideoFrame(array.shape[1], array.shape[0], format)
-    copy_array_to_plane(byteswap_array(array, format.endswith("be")), VideoPlane(result, 0), 16)
+    if format.endswith("be") != isBigEndian:
+      copy_array_swapped(array, result, 16, 4)
+    else:
+      copy_array_to_plane(array, VideoPlane(result, 0), 16)
     return
   elif format == "nv12":
     check_ndarray(array, "uint8", 2)
