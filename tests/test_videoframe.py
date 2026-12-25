@@ -446,6 +446,33 @@ def test_ndarray_gray16be() -> None:
     assertPixelValue16(frame.planes[0], array[0][0], "big")
 
 
+@pytest.mark.parametrize(
+    "format, shape, dtype",
+    [
+        ("gray16be", (238, 318), "uint16"),
+        ("grayf32be", (238, 318), "float32"),
+        ("rgb48be", (238, 318, 3), "uint16"),
+        ("rgbaf32be", (238, 318, 4), "float32"),
+        ("gbrp10be", (238, 318, 3), "uint16"),
+        ("gbrapf32be", (238, 318, 4), "float32"),
+        ("yuva444p16be", (238, 318, 4), "uint16"),
+    ],
+)
+def test_ndarray_big_endian_layouts(format: str, shape: tuple, dtype: str) -> None:
+    # 318 wide: the planes' rows are padded.
+    array = numpy.random.randint(0, 1024, size=shape).astype(dtype)
+    for layout in (array, array[::-1], numpy.asfortranarray(array)):
+        frame = VideoFrame.from_ndarray(layout, format=format)
+        assertNdarraysEqual(frame.to_ndarray(), layout)
+        if dtype == "uint16":
+            first = numpy.frombuffer(frame.planes[0], dtype=">u2")
+        else:
+            first = numpy.frombuffer(frame.planes[0], dtype=">f4")
+        # gbr's first plane is green.
+        channel = 1 if format.startswith("gbr") else 0
+        assert first[0] == layout.reshape(238, 318, -1)[0, 0, channel]
+
+
 def test_ndarray_gray16le() -> None:
     array = numpy.random.randint(0, 65536, size=(480, 640), dtype=numpy.uint16)
     frame = VideoFrame.from_ndarray(array, format="gray16le")
