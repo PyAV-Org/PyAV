@@ -942,6 +942,24 @@ def test_ndarray_yuv422p10le() -> None:
         assert format in supported_np_pix_fmts
 
 
+@pytest.mark.parametrize("channel_last", [False, True])
+def test_ndarray_yuv422p10le_chroma(channel_last: bool) -> None:
+    # 318 wide: the planes' rows are padded.
+    array = numpy.random.randint(0, 1024, size=(3, 238, 318), dtype=numpy.uint16)
+    array[1:, :, 1::2] = array[1:, :, ::2]  # a chroma sample for each pair
+    if channel_last:
+        array = numpy.moveaxis(array, 0, 2)  # not contiguous
+    frame = VideoFrame.from_ndarray(array, "yuv422p10le", channel_last=channel_last)
+    assert frame.width == 318 and frame.height == 238
+    assertNdarraysEqual(frame.to_ndarray(channel_last=channel_last), array)
+
+
+def test_ndarray_yuv422p10le_ndim() -> None:
+    for shape in ((3, 4), (3, 4, 4, 0)):
+        with pytest.raises(ValueError, match="shape"):
+            VideoFrame.from_ndarray(numpy.zeros(shape, numpy.uint16), "yuv422p10le")
+
+
 def test_ndarray_yuv444p16_align() -> None:
     array = numpy.random.randint(0, 65536, size=(238, 318, 3), dtype=numpy.uint16)
     for format in ("yuv444p16be", "yuv444p16le"):

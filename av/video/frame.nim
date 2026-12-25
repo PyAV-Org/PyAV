@@ -378,6 +378,38 @@ proc copyPacked(frame: ptr lib.AVFrame, packed: ptr uint8, n, itemsize: cint, gb
     elif itemsize == 2: packedRow(cast[ptr uint16](p), cast[ptr uint16](a), cast[ptr uint16](b), cast[ptr uint16](c), cast[ptr uint16](d), n, frame.width, unpack)
     else: packedRow(cast[ptr uint32](p), cast[ptr uint32](a), cast[ptr uint32](b), cast[ptr uint32](c), cast[ptr uint32](d), n, frame.width, unpack)
 
+# The same for 4:2:2, where a pair of pixels shares a chroma sample: the
+# array holds that sample for both. Without `noalias`: clang's vector code
+# for this loop is a third the speed of its plain one.
+proc packedRow422(p, y, u, v: ptr uint16, pairs: csize_t, unpack: bool) {.nogil, raises: [].} =
+  if unpack:
+    for x in csize_t(0) ..< pairs: y[2 * x] = p[6 * x]; u[x] = p[6 * x + 1]; v[x] = p[6 * x + 2]; y[2 * x + 1] = p[6 * x + 3]
+  else:
+    for x in csize_t(0) ..< pairs: p[6 * x] = y[2 * x]; p[6 * x + 1] = u[x]; p[6 * x + 2] = v[x]; p[6 * x + 3] = y[2 * x + 1]; p[6 * x + 4] = u[x]; p[6 * x + 5] = v[x]
+
+proc chromaRow422(wide {.noalias.}, narrow {.noalias.}: ptr uint16, pairs: csize_t, unpack: bool) {.nogil, raises: [].} =
+  if unpack:
+    for x in csize_t(0) ..< pairs: narrow[x] = wide[2 * x]
+  else:
+    for x in csize_t(0) ..< pairs: wide[2 * x] = narrow[x]; wide[2 * x + 1] = narrow[x]
+
+proc copyYuv422(frame: ptr lib.AVFrame, arr: ptr uint16, channelLast, unpack: bool) {.nogil, raises: [].} =
+  ## Copy the planes of a 16-bit 4:2:2 `frame` to the array at `arr`, of
+  ## three components a pixel, or back with `unpack`.
+  let w = csize_t(frame.width)
+  let h = csize_t(frame.height)
+  for row in csize_t(0) ..< h:
+    let y = cast[ptr uint16](frame.data[0] + ptrdiff_t(row) * frame.linesize[0])
+    let u = cast[ptr uint16](frame.data[1] + ptrdiff_t(row) * frame.linesize[1])
+    let v = cast[ptr uint16](frame.data[2] + ptrdiff_t(row) * frame.linesize[2])
+    if channelLast:
+      packedRow422(arr + row * w * 3, y, u, v, w div 2, unpack)
+    else:
+      let py = arr + row * w
+      if unpack: memcpy(y, py, w * 2) else: memcpy(py, y, w * 2)
+      chromaRow422(arr + (h + row) * w, u, w div 2, unpack)
+      chromaRow422(arr + (2 * h + row) * w, v, w div 2, unpack)
+
 proc views_frame(array: PyObject, frame: VideoFrame): bool =
   ## Whether `array` is a view of one of `frame`'s planes.
   var base = array.base
@@ -886,16 +918,17 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
   if fmt == lib.AV_PIX_FMT_YUV422P10LE:
     assert frame.raw.width mod 2 == 0, "width has to be even for this format"
     assert frame.raw.height mod 2 == 0, "height has to be even for this format"
-    # Read planes as uint16 at their original width
-    let y = useful_array(planes[0], 2, "uint16")
-    let u = useful_array(planes[1], 2, "uint16")
-    let v = useful_array(planes[2], 2, "uint16")
-    # Double the width of U and V by repeating each value
-    let u_full = np.repeat(u, 2, axis = 1)
-    let v_full = np.repeat(v, 2, axis = 1)
-    if channel_last:
-      return np.stack([y, u_full, v_full], axis = 2)
-    return np.stack([y, u_full, v_full], axis = 0)
+    # Every chroma sample is given to the two pixels it covers.
+    let h = csize_t(frame.raw.height)
+    let w = csize_t(frame.raw.width)
+    let last: bool = channel_last
+    let array = (if last: np.empty((h, w, 3), dtype = "uint16") else: np.empty((3, h, w), dtype = "uint16"))
+    var view: Py_buffer
+    PyObject_GetBuffer(array, addr view, PyBUF_WRITABLE)
+    releaseGil:
+      copyYuv422(frame.raw, cast[ptr uint16](view.buf), last, false)
+    PyBuffer_Release(addr view)
+    return array
   if fmt == lib.AV_PIX_FMT_PAL8:
     let image = useful_array(planes[0])
     let palette = np.frombuffer(planes[1], "i4").astype(">i4").reshape(-1, 1).view(np.uint8)
@@ -1209,21 +1242,24 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb
     if not isinstance(array, np.ndarray) or array.dtype != np.uint16:
       raise ValueError("Array must be uint16 type")
 
-    # Convert to channel-first if needed
-    if channel_last and array.shape[2] == 3:
-      array = np.moveaxis(array, 2, 0)
-    elif not (array.shape[0] == 3):
+    let last: bool = array.ndim == 3 and channel_last and array.shape[2] == 3
+    if array.ndim != 3 or (not last and array.shape[0] != 3):
       raise ValueError("Array must have shape (3, height, width) or (height, width, 3)")
 
-    let (height, width) = array.shape[1..^1]
+    let height: int = array.shape[(if last: 0 else: 1)]
+    let width: int = array.shape[(if last: 1 else: 2)]
     if width mod 2 != 0 or height mod 2 != 0:
       raise ValueError("Width and height must be even")
 
     result = VideoFrame(width, height, format)
-    copy_array_to_plane(array[0], VideoPlane(result, 0), 2)
-    # Subsample U and V by taking every other column
-    copy_array_to_plane(array[1, 0..^1, slice(nil, nil, 2)], VideoPlane(result, 1), 2)
-    copy_array_to_plane(array[2, 0..^1, slice(nil, nil, 2)], VideoPlane(result, 2), 2)
+    if not array.flags.c_contiguous:
+      array = array.copy()
+    # The chroma of every other column is kept.
+    var view: Py_buffer
+    PyObject_GetBuffer(array, addr view, PyBUF_SIMPLE)
+    releaseGil:
+      copyYuv422(result.raw, cast[ptr uint16](view.buf), last, true)
+    PyBuffer_Release(addr view)
     return
   elif format == "yuyv422":
     check_ndarray(array, "uint8", 3)
