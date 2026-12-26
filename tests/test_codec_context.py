@@ -20,7 +20,7 @@ from av import (
     VideoFrame,
 )
 from av.codec.codec import UnknownCodecError
-from av.codec.context import OptionFlags, OptionType
+from av.codec.context import Flags, OptionFlags, OptionType
 from av.video.frame import PictureType
 
 from .common import TestCase, fate_suite
@@ -704,6 +704,141 @@ class TestNewlyExposedFields(TestCase):
         assert ctx.stats_in == "frame in:0 out:0;"
         ctx.stats_in = None
         assert ctx.stats_in is None
+
+    def test_stats_out_after_encode(self) -> None:
+        def make(flag: Flags) -> VideoCodecContext:
+            ctx = av.CodecContext.create("mpeg4", "w")
+            assert isinstance(ctx, VideoCodecContext)
+            ctx.width = ctx.height = 64
+            ctx.pix_fmt = "yuv420p"
+            ctx.framerate = Fraction(30)
+            ctx.bit_rate = 200_000
+            ctx.flags |= flag
+            return ctx
+
+        def frames() -> Iterator[VideoFrame]:
+            for i in range(5):
+                frame = VideoFrame(64, 64, "yuv420p")
+                frame.pts = i
+                yield frame
+
+        ctx = make(Flags.pass1)
+        stats = ""
+        for frame in frames():
+            packets = ctx.encode(frame)
+            stats_out = ctx.stats_out
+            assert stats_out is not None
+            assert stats_out.count(";") == len(packets)
+            stats += stats_out
+        ctx.encode(None)
+        stats += ctx.stats_out or ""
+        assert stats.count(";") == 5
+
+        lazy = make(Flags.pass1)
+        lazy_stats = ""
+        for frame in frames():
+            for _ in lazy.encode_lazy(frame):
+                pass
+            lazy_stats += lazy.stats_out or ""
+        for _ in lazy.encode_lazy(None):
+            pass
+        lazy_stats += lazy.stats_out or ""
+        assert lazy_stats.count(";") == 5
+
+        second = make(Flags.pass2)
+        second.stats_in = stats
+        count = sum(len(second.encode(frame)) for frame in frames())
+        assert count + len(second.encode(None)) == 5
+
+    def test_format_rejects_none(self) -> None:
+        ctx = av.CodecContext.create("mpeg4", "w")
+        assert isinstance(ctx, VideoCodecContext)
+        ctx.width, ctx.height, ctx.pix_fmt = 64, 48, "yuv420p"
+        with pytest.raises(TypeError):
+            ctx.format = None  # type: ignore[assignment]
+        assert (ctx.width, ctx.height, ctx.pix_fmt) == (64, 48, "yuv420p")
+
+    def test_global_quality_overflow(self) -> None:
+        ctx = av.CodecContext.create("mpeg4", "w")
+        ctx.global_quality = 5
+        for value in (20_000_000, -20_000_000):
+            with pytest.raises(OverflowError):
+                ctx.global_quality = value
+        assert ctx.global_quality == 5
+
+    def test_encode_leaves_video_frame_times(self) -> None:
+        ctx = av.CodecContext.create("mpeg4", "w")
+        assert isinstance(ctx, VideoCodecContext)
+        ctx.width = ctx.height = 64
+        ctx.pix_fmt = "yuv420p"
+        ctx.framerate = Fraction(30)
+
+        # A still image: the same frame, in the encoder's format, every time.
+        frame = VideoFrame(64, 64, "yuv420p")
+        packets = []
+        for _ in range(3):
+            packets.extend(ctx.encode(frame))
+            assert frame.pts is None
+            assert not frame.time_base
+        packets.extend(ctx.encode(None))
+        assert [packet.pts for packet in packets] == [0, 1, 2]
+
+        # The count is in the encoder's time base, whatever the frame's is.
+        frame.time_base = Fraction(1, 1000)
+        ctx = av.CodecContext.create("mpeg4", "w")
+        assert isinstance(ctx, VideoCodecContext)
+        ctx.width = ctx.height = 64
+        ctx.pix_fmt = "yuv420p"
+        ctx.framerate = Fraction(30)
+        packets = []
+        for _ in range(3):
+            packets.extend(ctx.encode(frame))
+            assert frame.pts is None
+            assert frame.time_base == Fraction(1, 1000)
+        packets.extend(ctx.encode(None))
+        assert [packet.pts for packet in packets] == [0, 1, 2]
+
+        frame.pts = 9000
+        frame.time_base = Fraction(1, 90000)
+        ctx = av.CodecContext.create("mpeg4", "w")
+        assert isinstance(ctx, VideoCodecContext)
+        ctx.width = ctx.height = 64
+        ctx.pix_fmt = "yuv420p"
+        ctx.framerate = Fraction(30)
+        packets = ctx.encode(frame) + ctx.encode(None)
+        assert [packet.pts for packet in packets] == [3]
+        assert frame.pts == 9000
+        assert frame.time_base == Fraction(1, 90000)
+
+    def test_encode_leaves_audio_frame_times(self) -> None:
+        ctx = av.CodecContext.create("pcm_s16le", "w")
+        assert isinstance(ctx, AudioCodecContext)
+        ctx.sample_rate = 44100
+        ctx.format = "s16"
+        ctx.layout = "stereo"
+        ctx.time_base = Fraction(1, 1000)
+
+        frame = AudioFrame(format="s16", layout="stereo", samples=441)
+        frame.sample_rate = 44100
+        frame.pts = 441
+        frame.time_base = Fraction(1, 44100)
+        packets = ctx.encode(frame)
+        assert [packet.pts for packet in packets] == [10]
+        assert frame.pts == 441
+        assert frame.time_base == Fraction(1, 44100)
+
+    def test_failed_open_keeps_time_base(self) -> None:
+        ctx = av.CodecContext.create("mpeg4", "w")
+        assert isinstance(ctx, VideoCodecContext)
+        with pytest.raises(av.ArgumentError):
+            ctx.open()  # no size or pixel format yet
+        assert not ctx.time_base
+
+        ctx.width = ctx.height = 64
+        ctx.pix_fmt = "yuv420p"
+        ctx.framerate = Fraction(30)
+        ctx.open()
+        assert ctx.time_base == Fraction(1, 30)
 
     def test_audio_padding(self) -> None:
         with av.open(fate_suite("mkv/codec_delay_opus.mkv")) as container:

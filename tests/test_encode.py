@@ -295,6 +295,16 @@ class TestEncodeStreamSemantics(TestCase):
                 second.cctx.height = 16
             with pytest.raises(RuntimeError, match="Cannot change pix_fmt"):
                 second.cctx.pix_fmt = "bgr0"
+            # These crashed other encoders (mpeg4, libx264, flac).
+            with pytest.raises(RuntimeError, match="Cannot change flags"):
+                second.cctx.flags |= av.codec.context.Flags.pass1.value
+            second.cctx.flags = second.cctx.flags
+            with pytest.raises(RuntimeError, match="Cannot change extradata"):
+                second.cctx.extradata = None
+            with pytest.raises(RuntimeError, match="Cannot change rc_buffer_size"):
+                second.cctx.rc_buffer_size = 1
+            with pytest.raises(RuntimeError, match="Cannot change bit_rate_tolerance"):
+                second.cctx.bit_rate_tolerance = 0
 
     def test_stream_index(self) -> None:
         with av.open(self.sandboxed("output.mov"), "w") as output:

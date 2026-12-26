@@ -2,6 +2,8 @@ import io
 from fractions import Fraction
 from typing import cast
 
+import pytest
+
 import av
 from av.codec.context import CodecContext
 from av.subtitles.subtitle import AssSubtitle, BitmapSubtitle, Subtitle, SubtitleSet
@@ -275,3 +277,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             assert b"First subtitle" in subs[0].dialogue
             assert b"Second subtitle" in subs[1].dialogue
             assert b"Third subtitle" in subs[2].dialogue
+
+    def test_encode_subtitle_on_decoder(self) -> None:
+        subtitle = SubtitleSet.create(
+            text=b"0,0,Default,,0,0,0,,Hello World", start=0, end=1000
+        )
+        for name in ("ass", "webvtt", "dvdsub"):
+            ctx = CodecContext.create(name, "r")
+            with pytest.raises(ValueError):
+                ctx.encode_subtitle(subtitle)

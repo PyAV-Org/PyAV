@@ -51,6 +51,10 @@ proc encode_subtitle(self: SubtitleCodecContext, subtitle: SubtitleSet): Packet 
   ##     A Packet containing the encoded subtitle data
   if self.raw.codec == nil:
     raise ValueError("Cannot encode with unknown codec")
+  # avcodec_encode_subtitle() calls a decoder's callback as if it were an
+  # encoder's.
+  if not self.is_encoder:
+    raise ValueError("Cannot encode with a decoder")
 
   self.open(strict = false)
   let buf = cast[ptr cuchar](lib.av_malloc(1024 * 1024))

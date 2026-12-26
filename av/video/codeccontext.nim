@@ -1,11 +1,11 @@
 import libav as lib
-from av/codec/context import CodecContext, assertNotOpen
+from av/codec/context import CodecContext, assertNotOpen, refFrame
 from av/video/format import VideoFormat, get_pix_fmt, get_video_format
 from av/video/frame import VideoFrame, alloc_video_frame
 from av/video/reformatter import VideoReformatter
 from av/codec/hwaccel import HWAccel
 from av/error import err_check
-from av/frame import Frame, copyInternalAttributes
+from av/frame import Frame, copyInternalAttributes, rebaseTime
 from av/packet import Packet
 from av/rational import from_avrational, AVRational
 from av/utils import to_avrational
@@ -96,6 +96,7 @@ proc encodeUploadFrame(self: VideoCodecContext, vframe: VideoFrame): VideoFrame 
   result.copyInternalAttributes(vframe, data_layout = false)
   result.initUserAttributes()
   if result.raw.pts == lib.AV_NOPTS_VALUE:
+    result.rebaseTime(self.raw.time_base)   # frame_num counts in it
     result.raw.pts = self.raw.frame_num
 
 proc reformatThreads(self: VideoCodecContext): OrNone[PyInt] =
@@ -117,6 +118,10 @@ method prepareFramesForEncode(self: VideoCodecContext, input: OrNone[Frame]): Py
       self.reformatter = VideoReformatter()
     vframe = self.reformatter.reformat(vframe, self.raw.width, self.raw.height, self.format, threads = self.reformatThreads())
   if vframe.raw.pts == lib.AV_NOPTS_VALUE:
+    if vframe is input:
+      # Stamp a reference, so the caller's frame can be encoded again.
+      vframe = cast[VideoFrame](self.refFrame(vframe))
+    vframe.rebaseTime(self.raw.time_base)   # frame_num counts in it
     vframe.raw.pts = self.raw.frame_num
   [vframe]
 
@@ -153,7 +158,10 @@ proc format(self: VideoCodecContext): OrNone[VideoFormat] {.def, property.} =
   ## The pixel :class:`.VideoFormat` of frames encoded/decoded by this context.
   get_video_format(cast[lib.AVPixelFormat](self.raw.pix_fmt), self.raw.width, self.raw.height)
 
-proc `format=`(self: VideoCodecContext, format: VideoFormat) {.def.} =
+proc `format=`(self: VideoCodecContext, format: OrNone[VideoFormat]) {.def.} =
+  if format == nil:
+    raise TypeError("format must be a VideoFormat, not None")
+
   self.assertNotOpen("format")
   self.raw.pix_fmt = format.pix_fmt
   self.raw.width = cint(format.width)
