@@ -46,6 +46,7 @@ type AVPixelFormat* {.importc: "enum AVPixelFormat".} = enum
   AV_PIX_FMT_YUVJ440P
   AV_PIX_FMT_YUV422P10LE
   AV_PIX_FMT_NV12
+  AV_PIX_FMT_VIDEOTOOLBOX
   AV_PIX_FMT_NB
 
 type AVColorSpace* {.importc: "enum AVColorSpace".} = enum
@@ -138,8 +139,7 @@ proc av_get_media_type_string*(media_type: AVMediaType): ptr Const[cchar]
 {.pop.}
 {.push header: "libavutil/buffer.h", importc, nogil.}
 
-type AnonymousEnum1* {.anonymous.} = enum
-  AV_BUFFER_FLAG_READONLY
+let AV_BUFFER_FLAG_READONLY*: cint
 
 proc av_buffer_create*(data: ptr uint8, size: csize_t, free: proc (opaque: pointer, data: ptr uint8) {.cdecl, raises: [].}, opaque: pointer, flags: cint): ptr AVBufferRef
 proc av_buffer_ref*(buf: ptr Const[AVBufferRef]): ptr AVBufferRef
@@ -211,8 +211,7 @@ proc av_err2str*(errnum: cint): ptr cchar
 {.pop.}
 {.push header: "libavutil/frame.h", importc, nogil.}
 
-type AnonymousEnum2* {.anonymous.} = enum
-  AV_FRAME_CROP_UNALIGNED
+let AV_FRAME_CROP_UNALIGNED*: cint
 
 {.pop.}
 {.push header: "libavutil/hwcontext.h", importc, nogil.}
@@ -278,16 +277,15 @@ type AVClass* {.importc: "struct AVClass".} = object
   item_name*: proc (arg0: pointer): ptr Const[cchar] {.cdecl, raises: [], nogil.}
   option*: ptr Const[AVOption]
 
-type AnonymousEnum3* {.anonymous.} = enum
-  AV_LOG_QUIET
-  AV_LOG_PANIC
-  AV_LOG_FATAL
-  AV_LOG_ERROR
-  AV_LOG_WARNING
-  AV_LOG_INFO
-  AV_LOG_VERBOSE
-  AV_LOG_DEBUG
-  AV_LOG_TRACE
+let AV_LOG_QUIET*: cint
+let AV_LOG_PANIC*: cint
+let AV_LOG_FATAL*: cint
+let AV_LOG_ERROR*: cint
+let AV_LOG_WARNING*: cint
+let AV_LOG_INFO*: cint
+let AV_LOG_VERBOSE*: cint
+let AV_LOG_DEBUG*: cint
+let AV_LOG_TRACE*: cint
 
 proc av_log*(`ptr`: pointer, level: cint, fmt: ptr Const[cchar]) {.varargs.}
 
@@ -339,19 +337,18 @@ type AVOptionType* {.importc: "enum AVOptionType".} = enum
   AV_OPT_TYPE_UINT
   AV_OPT_TYPE_FLAG_ARRAY
 
-type AnonymousEnum4* {.anonymous.} = enum
-  AV_OPT_FLAG_ENCODING_PARAM
-  AV_OPT_FLAG_DECODING_PARAM
-  AV_OPT_FLAG_AUDIO_PARAM
-  AV_OPT_FLAG_VIDEO_PARAM
-  AV_OPT_FLAG_SUBTITLE_PARAM
-  AV_OPT_FLAG_EXPORT
-  AV_OPT_FLAG_READONLY
-  AV_OPT_FLAG_BSF_PARAM
-  AV_OPT_FLAG_RUNTIME_PARAM
-  AV_OPT_FLAG_FILTERING_PARAM
-  AV_OPT_FLAG_DEPRECATED
-  AV_OPT_FLAG_CHILD_CONSTS
+let AV_OPT_FLAG_ENCODING_PARAM*: cint
+let AV_OPT_FLAG_DECODING_PARAM*: cint
+let AV_OPT_FLAG_AUDIO_PARAM*: cint
+let AV_OPT_FLAG_VIDEO_PARAM*: cint
+let AV_OPT_FLAG_SUBTITLE_PARAM*: cint
+let AV_OPT_FLAG_EXPORT*: cint
+let AV_OPT_FLAG_READONLY*: cint
+let AV_OPT_FLAG_BSF_PARAM*: cint
+let AV_OPT_FLAG_RUNTIME_PARAM*: cint
+let AV_OPT_FLAG_FILTERING_PARAM*: cint
+let AV_OPT_FLAG_DEPRECATED*: cint
+let AV_OPT_FLAG_CHILD_CONSTS*: cint
 
 type AVOption* {.importc: "struct AVOption".} = object
   name*: ptr Const[cchar]

@@ -562,6 +562,15 @@ proc `=repr`(self: VideoFrame): PyStr =
 
 proc planes(self: VideoFrame): PyTuple {.def, property.} =
   ## A tuple of :class:`.VideoPlane` objects.
+  if self.raw.format == cint(lib.AV_PIX_FMT_VIDEOTOOLBOX):
+    let mapped = alloc_video_frame()
+    var res: cint
+    releaseGil:
+      res = lib.av_hwframe_map(mapped.raw, self.raw, lib.AV_HWFRAME_MAP_READ)
+    err_check(res)
+    mapped.readonly = true
+    mapped.initUserAttributes()
+    return mapped.planes
   # We need to detect which planes actually exist, but also constrain ourselves to
   # the maximum plane count (as determined only by VideoFrames so far), in case
   # the library implementation does not set the last plane to NULL.

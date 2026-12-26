@@ -77,40 +77,38 @@ type AVOutputFormat* {.importc: "struct AVOutputFormat".} = object
   flags*: cint
   priv_class*: ptr Const[AVClass]
 
-type AnonymousEnum1* {.anonymous.} = enum
-  AVFMT_NOFILE
-  AVFMT_NEEDNUMBER
-  AVFMT_EXPERIMENTAL
-  AVFMT_SHOW_IDS
-  AVFMT_GLOBALHEADER
-  AVFMT_NOTIMESTAMPS
-  AVFMT_GENERIC_INDEX
-  AVFMT_TS_DISCONT
-  AVFMT_VARIABLE_FPS
-  AVFMT_NODIMENSIONS
-  AVFMT_NOSTREAMS
-  AVFMT_NOBINSEARCH
-  AVFMT_NOGENSEARCH
-  AVFMT_NO_BYTE_SEEK
-  AVFMT_TS_NONSTRICT
-  AVFMT_TS_NEGATIVE
-  AVFMT_SEEK_TO_PTS
+let AVFMT_NOFILE*: cint
+let AVFMT_NEEDNUMBER*: cint
+let AVFMT_EXPERIMENTAL*: cint
+let AVFMT_SHOW_IDS*: cint
+let AVFMT_GLOBALHEADER*: cint
+let AVFMT_NOTIMESTAMPS*: cint
+let AVFMT_GENERIC_INDEX*: cint
+let AVFMT_TS_DISCONT*: cint
+let AVFMT_VARIABLE_FPS*: cint
+let AVFMT_NODIMENSIONS*: cint
+let AVFMT_NOSTREAMS*: cint
+let AVFMT_NOBINSEARCH*: cint
+let AVFMT_NOGENSEARCH*: cint
+let AVFMT_NO_BYTE_SEEK*: cint
+let AVFMT_TS_NONSTRICT*: cint
+let AVFMT_TS_NEGATIVE*: cint
+let AVFMT_SEEK_TO_PTS*: cint
 
-type AnonymousEnum2* {.anonymous.} = enum
-  AVFMT_FLAG_GENPTS
-  AVFMT_FLAG_IGNIDX
-  AVFMT_FLAG_NONBLOCK
-  AVFMT_FLAG_IGNDTS
-  AVFMT_FLAG_NOFILLIN
-  AVFMT_FLAG_NOPARSE
-  AVFMT_FLAG_NOBUFFER
-  AVFMT_FLAG_CUSTOM_IO
-  AVFMT_FLAG_DISCARD_CORRUPT
-  AVFMT_FLAG_FLUSH_PACKETS
-  AVFMT_FLAG_BITEXACT
-  AVFMT_FLAG_SORT_DTS
-  AVFMT_FLAG_FAST_SEEK
-  AVFMT_FLAG_AUTO_BSF
+let AVFMT_FLAG_GENPTS*: cint
+let AVFMT_FLAG_IGNIDX*: cint
+let AVFMT_FLAG_NONBLOCK*: cint
+let AVFMT_FLAG_IGNDTS*: cint
+let AVFMT_FLAG_NOFILLIN*: cint
+let AVFMT_FLAG_NOPARSE*: cint
+let AVFMT_FLAG_NOBUFFER*: cint
+let AVFMT_FLAG_CUSTOM_IO*: cint
+let AVFMT_FLAG_DISCARD_CORRUPT*: cint
+let AVFMT_FLAG_FLUSH_PACKETS*: cint
+let AVFMT_FLAG_BITEXACT*: cint
+let AVFMT_FLAG_SORT_DTS*: cint
+let AVFMT_FLAG_FAST_SEEK*: cint
+let AVFMT_FLAG_AUTO_BSF*: cint
 
 type AVDurationEstimationMethod* {.importc: "enum AVDurationEstimationMethod".} = enum
   AVFMT_DURATION_FROM_PTS
@@ -182,9 +180,8 @@ type AVIndexEntry* {.importc: "struct AVIndexEntry".} = object
   size*: cint
   min_distance*: cint
 
-type AnonymousEnum3* {.anonymous.} = enum
-  AVINDEX_KEYFRAME
-  AVINDEX_DISCARD_FRAME
+let AVINDEX_KEYFRAME*: cint
+let AVINDEX_DISCARD_FRAME*: cint
 
 proc avformat_index_get_entry*(st: ptr AVStream, idx: cint): ptr Const[AVIndexEntry]
 proc avformat_index_get_entries_count*(st: ptr Const[AVStream]): cint
@@ -201,7 +198,6 @@ proc av_index_search_timestamp*(st: ptr AVStream, timestamp: int64, flags: cint)
     #endif
 """.}
 
-type AnonymousEnumFixedFramesize* {.anonymous.} = enum
-  AVFMT_FIXED_FRAMESIZE
+let AVFMT_FIXED_FRAMESIZE*: cint
 
 {.pop.}
