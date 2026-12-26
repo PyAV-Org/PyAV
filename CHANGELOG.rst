@@ -72,6 +72,8 @@ Fixes:
 - ``encode_subtitle()`` on a subtitle decoder raises ``ValueError`` instead of crashing, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``OutputContainer.add_data_stream()`` raises ``ValueError`` when given ``options`` without a codec, instead of crashing, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``PacketSideData`` raises ``ValueError`` for an unknown type instead of crashing in ``data_desc``, and knows the ``gain_map_params`` type of FFmpeg 9, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``loudnorm.stats()`` raises ``ValueError`` for a stream of an output container instead of crashing, accepts an empty argument string, and no longer replaces FFmpeg's default log callback once ``restore_default_callback()`` has been called, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``Plane(frame, index)`` raises ``ValueError`` for an index that is out of range, instead of reading past the frame, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``VideoPlane.update()`` and ``VideoFrame.set_image()`` write the right rows of a frame with a negative line size, such as one from the ``vflip`` filter; ``update()`` wrote past the end of the plane, and ``set_image()`` stored the image upside down, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``VideoFrame.from_numpy_buffer()`` no longer exposes memory past the end of an array that is a view, such as a column crop, and raises ``ValueError`` when the frame would not fit in the array, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - A frame made by ``VideoFrame.from_dlpack()`` from the planes of a read-only frame is read-only too, by :gh-user:`WyattBlue` in (:pr:`2633`).
@@ -95,6 +97,12 @@ Fixes:
 - Assigning ``Container.flags`` no longer clears ``custom_io`` on a container opened from a file object, which crashed ``close()``, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``Packet.iter_sidedata()`` no longer crashes when the packet changes while it is suspended, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``av.open()`` accepts a file object whose ``mode`` is not a string, such as a ``GzipFile`` before Python 3.13, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- An ``AudioResampler`` can be used again after its first ``resample()`` fails, and raises ``ValueError`` for a frame that differs from the first when it is passing frames through, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- A ``Graph`` can still be configured after an ``add()`` or ``add_buffer()`` that fails, and the name of the filter that failed can be used again; ``add_abuffer()`` accepts an ``AudioFrame`` as its template, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- Frames read from an ``AudioFifo`` have their own ``duration``, and no longer the ``dts`` and ``opaque`` of the first frame written, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- A ``time_base`` assignment that fails leaves the old value whole, and ``AVRational(-2**63, n)`` reduces or raises ``OverflowError`` instead of giving 0, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``AudioLayout.name`` is no longer cut off at 128 characters, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- A repeated log message is given to the ``logging.Capture`` it was logged in, not to the next one, by :gh-user:`WyattBlue` in (:pr:`2633`).
 
 19.X and Below
 --------------

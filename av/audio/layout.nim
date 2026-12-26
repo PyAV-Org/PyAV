@@ -77,4 +77,11 @@ proc name(self: AudioLayout): PyStr {.def, property.} =
   if ret < 0:
     raise RuntimeError(&"Failed to get layout name: {ret}")
 
-  layoutName
+  if ret <= sizeof(layoutName):
+    return layoutName
+  # It was cut short: ret is the size the whole name needs.
+  var longName = newString(ret)
+  let longPtr = cast[ptr cchar](cstring(longName))
+  if lib.av_channel_layout_describe(addr self.layout, longPtr, csize_t(ret)) < 0:
+    raise RuntimeError("Failed to get layout name")
+  longPtr

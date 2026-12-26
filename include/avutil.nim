@@ -407,6 +407,7 @@ proc av_read_image_line2*(dst: pointer, data: ptr ptr Const[uint8], linesize: pt
 {.push header: "libavutil/rational.h", importc, nogil.}
 
 proc av_reduce*(dst_num, dst_den: ptr cint, num, den, max: int64): cint
+proc av_gcd*(a, b: int64): int64
 proc av_mul_q*(b, c: AVRational): AVRational
 proc av_div_q*(b, c: AVRational): AVRational
 proc av_add_q*(b, c: AVRational): AVRational

@@ -45,3 +45,15 @@ def test_custom_order_copies() -> None:
     ctx.layout = "FR+FL"
     for _ in range(3):
         assert ctx.layout.name == "2 channels (FR+FL)"
+
+
+def test_long_name() -> None:
+    names = (
+        "FL+FR+FC+LFE+BL+BR+FLC+FRC+BC+SL+SR+TC+TFL+TFC+TFR+TBL+TBC+TBR+DL+DR"
+        "+WL+WR+SDL+SDR+LFE2+TSL+TSR+BFC+BFL+BFR+SSL+SSR+TTL+TTR"
+    )
+    layout = AudioLayout(names)
+
+    assert layout.nb_channels == 34
+    assert layout.name == f"34 channels ({names})"
+    assert AudioLayout(layout.name) == layout

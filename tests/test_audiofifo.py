@@ -128,3 +128,33 @@ class TestAudioFifo(TestCase):
             fifo.write(av.AudioFrame(format="s16", layout="stereo", samples=1024))
 
         assert fifo.samples == 1024
+
+    def test_read_does_not_inherit_first_frame(self) -> None:
+        fifo = av.AudioFifo()
+
+        iframe = av.AudioFrame(samples=1024)
+        iframe.sample_rate = 48000
+        iframe.time_base = Fraction(1, 48000)
+        iframe.pts = 0
+        iframe.dts = 0
+        iframe.duration = 1024
+        iframe.opaque = "first"
+        fifo.write(iframe)
+
+        for pts in (0, 256):
+            oframe = fifo.read(256)
+            assert oframe is not None
+            assert (oframe.pts, oframe.duration) == (pts, 256)
+            assert oframe.dts is None and oframe.opaque is None
+
+    def test_read_duration_without_timing(self) -> None:
+        fifo = av.AudioFifo()
+
+        iframe = av.AudioFrame(samples=1024)
+        iframe.sample_rate = 48000
+        iframe.duration = 1024
+        fifo.write(iframe)
+
+        oframe = fifo.read(256)
+        assert oframe is not None
+        assert oframe.pts is None and oframe.duration == 0

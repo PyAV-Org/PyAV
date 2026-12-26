@@ -39,7 +39,7 @@ class Graph:
     ) -> FilterContext: ...
     def add_abuffer(
         self,
-        template: AudioStream | None = None,
+        template: AudioFrame | AudioStream | None = None,
         sample_rate: int | None = None,
         format: AudioFormat | str | None = None,
         layout: AudioLayout | str | None = None,

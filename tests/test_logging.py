@@ -83,3 +83,29 @@ def test_error() -> None:
         assert False
 
     av.logging.set_level(None)
+
+
+def test_capture_gets_trailing_repeat() -> None:
+    av.logging.set_level(av.logging.VERBOSE)
+
+    with av.logging.Capture() as first:
+        do_log("foo")
+        do_log("foo")
+    with av.logging.Capture() as second:
+        do_log("bar")
+
+    assert [log[2] for log in first if log[1] == "test"] == ["foo", "foo"]
+    assert [log[2] for log in second if log[1] == "test"] == ["bar"]
+
+    # A repeat goes where the log it repeats went.
+    with av.logging.Capture() as outer:
+        do_log("foo")
+        do_log("foo")
+        with av.logging.Capture() as inner:
+            pass
+        do_log("bar")
+
+    assert [log[2] for log in outer if log[1] == "test"] == ["foo", "foo", "bar"]
+    assert inner == []
+
+    av.logging.set_level(None)

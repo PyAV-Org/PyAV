@@ -62,44 +62,57 @@ method resample(self: AudioResampler, frame: OrNone[AudioFrame]): PyListOf[Audio
     return []
   # Shortcut for passthrough.
   if self.is_passthrough:
+    if frame == nil:
+      return []
+    if frame.format.sample_fmt != self.format.sample_fmt or frame.layout != self.layout or frame.sample_rate != self.rate:
+      raise ValueError("Frame does not match AudioResampler setup.")
     return [frame]
   # Take source settings from the first frame.
   if self.graph == nil:
-    self.`template` = frame
-    # Set some default descriptors.
-    self.format = self.format or frame.format
-    self.layout = self.layout or frame.layout
-    self.rate = pyOr(self.rate, frame.sample_rate)
+    # Set some default descriptors. Like the graph, they are only kept once
+    # the setup has worked, so that a failure leaves nothing behind.
+    let format: AudioFormat = self.format or frame.format
+    let layout: AudioLayout = self.layout or frame.layout
+    let rate: cint = pyOr(self.rate, frame.sample_rate)
     # Check if we can passthrough or if there is actually work to do.
-    if frame.format.sample_fmt == self.format.sample_fmt and frame.layout == self.layout and frame.sample_rate == self.rate and self.frame_size == 0:
+    if frame.format.sample_fmt == format.sample_fmt and frame.layout == layout and frame.sample_rate == rate and self.frame_size == 0:
+      self.`template` = frame
+      self.format = format
+      self.layout = layout
+      self.rate = rate
       self.is_passthrough = true
       return [frame]
     # handle resampling with aformat filter
     # (similar to configure_output_audio_filter from ffmpeg)
-    self.graph = Graph()
-    self.graph.threads = self.threads
+    let graph = Graph()
+    graph.threads = self.threads
     let extra_args = {:}
     let timeBase = frame.time_base
     if timeBase.num != 0 and timeBase.den != 0:
       extra_args["time_base"] = &"{timeBase}"
-    let abuffer = self.graph.add("abuffer", sample_rate = &"{frame.sample_rate}", sample_fmt = frame.format.name, channel_layout = frame.layout.name, **extra_args)
-    let aformat = self.graph.add("aformat", sample_rates = &"{self.rate}", sample_fmts = self.format.name, channel_layouts = self.layout.name)
-    let abuffersink = self.graph.add("abuffersink")
+    let abuffer = graph.add("abuffer", sample_rate = &"{frame.sample_rate}", sample_fmt = frame.format.name, channel_layout = frame.layout.name, **extra_args)
+    let aformat = graph.add("aformat", sample_rates = &"{rate}", sample_fmts = format.name, channel_layouts = layout.name)
+    let abuffersink = graph.add("abuffersink")
     # When libswresample options are given, do the conversion with an
     # explicit aresample filter (which owns the SwrContext) instead of
     # relying on the one FFmpeg auto-inserts before aformat.
     if self.options:
-      let aresample = self.graph.add("aresample", **self.options)
+      let aresample = graph.add("aresample", **self.options)
       abuffer.link_to(aresample)
       aresample.link_to(aformat)
     else:
       abuffer.link_to(aformat)
     aformat.link_to(abuffersink)
-    self.graph.configure()
+    graph.configure()
+    if self.frame_size > 0:
+      graph.set_audio_frame_size(self.frame_size)
+    self.`template` = frame
+    self.format = format
+    self.layout = layout
+    self.rate = rate
     self.source = abuffer
     self.sink = abuffersink
-    if self.frame_size > 0:
-      self.graph.set_audio_frame_size(self.frame_size)
+    self.graph = graph
   if frame != nil:
     if frame.format.sample_fmt != self.`template`.format.sample_fmt or frame.layout != self.`template`.layout or frame.sample_rate != self.`template`.rate:
       raise ValueError("Frame does not match AudioResampler setup.")

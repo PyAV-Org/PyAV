@@ -21,8 +21,11 @@ proc dict_to_avdict*(dst: ptr ptr lib.AVDictionary, src: PyDict) =
     err_check(lib.av_dict_set(dst, key.encode("utf-8", "surrogateescape"), value.encode("utf-8", "surrogateescape"), 0))
 
 proc to_avrational*(frac: PyObject, input: var lib.AVRational) =
-  input.num = frac.numerator
-  input.den = frac.denominator
+  # Both convert before either is stored: a failure leaves `input` as it was.
+  let num: cint = frac.numerator
+  let den: cint = frac.denominator
+  input.num = num
+  input.den = den
 
 proc check_ndarray*(array, dtype: PyObject, ndim: cint) =
   ## Check a numpy array has the expected data type and number of dimensions.

@@ -76,8 +76,31 @@ proc `=init`(self: AVRational, num: PyObject = 0, den: PyObject = 1) =
   var n, d: cint
   try:
     (n64, d64) = (top, bottom)
+    if n64 == low(int64) or d64 == low(int64):
+      # av_reduce() takes absolute values, which -2**63 does not have.
+      let divisor = lib.av_gcd(n64, d64)
+      if divisor == low(int64):
+        # 2**63 itself, which does not fit either.
+        n64 = (if n64 == low(int64): -1 else: 0)
+        d64 = (if d64 == low(int64): -1 else: 0)
+      else:
+        n64 = n64 div divisor
+        d64 = d64 div divisor
+      if n64 == low(int64) or d64 == low(int64):
+        raise OverflowError
     if lib.av_reduce(addr n, addr d, n64, d64, high(int32)) == 0:
-      raise OverflowError
+      # A numerator of -2**31 fits, as FFmpeg can hand one out
+      # (see from_avrational), so it must survive pickling.
+      let divisor = lib.av_gcd(n64, d64)
+      n64 = n64 div divisor
+      d64 = d64 div divisor
+      if d64 < 0:
+        n64 = -n64
+        d64 = -d64
+      if n64 != low(int32) or d64 > high(int32):
+        raise OverflowError
+      n = cint(n64)
+      d = cint(d64)
   except OverflowError:
     let value = (if top is num: &"{num}/{den}" else: &"{num!r}")
     raise OverflowError(&"{value} cannot be reduced to fit in int32") from nil

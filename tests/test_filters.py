@@ -554,3 +554,49 @@ class TestFilters(TestCase):
         frame.pts = 1
         src.push(frame)
         assert sink.pull().pts == 1
+
+    def test_failed_add_leaves_graph_usable(self) -> None:
+        graph = Graph()
+        # The name of a filter that failed is free again.
+        other = Graph()
+        with pytest.raises(av.FFmpegError):
+            other.add("scale", "bogus=1", name="resize")
+        assert other.add("scale", "32:32", name="resize").name == "resize"
+
+        with pytest.raises(av.FFmpegError):
+            graph.add("scale", "bogus=1")
+        with pytest.raises(ValueError, match="unused config"):
+            graph.add("aresample", not_a_real_option="1")
+        with pytest.raises(av.FFmpegError):
+            graph.add_buffer(
+                width=-5, height=32, format="rgb24", time_base=Fraction(1, 24)
+            )
+
+        src = graph.add_buffer(
+            width=32, height=32, format="rgb24", time_base=Fraction(1, 24)
+        )
+        sink = graph.add("buffersink")
+        src.link_to(sink)
+        frame = VideoFrame(32, 32, "rgb24")
+        frame.pts = 0
+        src.push(frame)
+        assert sink.pull().pts == 0
+
+    def test_abuffer_from_frame_template(self) -> None:
+        frame = AudioFrame(format="s16", layout="stereo", samples=1024)
+        frame.sample_rate = 44100
+        frame.pts = 0
+
+        graph = Graph()
+        src = graph.add_abuffer(template=frame)
+        sink = graph.add("abuffersink")
+        src.link_to(sink)
+        src.push(frame)
+        out = sink.pull()
+        assert isinstance(out, AudioFrame)
+        assert (out.format.name, out.layout.name, out.sample_rate, out.samples) == (
+            "s16",
+            "stereo",
+            44100,
+            1024,
+        )

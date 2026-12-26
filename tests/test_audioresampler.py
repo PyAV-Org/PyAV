@@ -332,3 +332,42 @@ def test_mismatched_input() -> None:
         ValueError, match="Frame does not match AudioResampler setup."
     ) as cm:
         resampler.resample(iframe)
+
+
+def test_mismatched_input_passthrough() -> None:
+    """
+    A resampler that passes frames through still rejects one it would have
+    to convert.
+    """
+    resampler = AudioResampler("s16", "stereo", 44100)
+
+    iframe = AudioFrame("s16", "stereo", 1024)
+    iframe.sample_rate = 44100
+    assert resampler.resample(iframe) == [iframe]
+
+    iframe = AudioFrame("fltp", "mono", 1024)
+    iframe.sample_rate = 48000
+    with pytest.raises(ValueError, match="Frame does not match AudioResampler setup."):
+        resampler.resample(iframe)
+
+    assert resampler.resample(None) == []
+
+
+def test_retry_after_failed_setup() -> None:
+    """
+    A first frame the graph cannot be built for leaves the resampler usable.
+    """
+    resampler = AudioResampler("s16", "mono", 44100)
+
+    # No sample rate.
+    iframe = AudioFrame("s16", "stereo", 1024)
+    with pytest.raises(av.FFmpegError):
+        resampler.resample(iframe)
+
+    iframe.sample_rate = 48000
+    oframes = resampler.resample(iframe) + resampler.resample(None)
+    assert oframes
+    assert all(
+        (f.format.name, f.layout.name, f.sample_rate) == ("s16", "mono", 44100)
+        for f in oframes
+    )

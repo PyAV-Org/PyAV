@@ -12,7 +12,7 @@ from libc/string import strcmp
 from av/frame import Frame
 from av/rational import AVRational, from_avrational
 from av/video/format import VideoFormat
-from av/video/frame import VideoFrame, alloc_video_frame
+from av/video/frame import VideoFrame, alloc_video_frame, needsPadding, paddedCopy
 export HWDevice, FilterContext
 
 proc templateCtx(`template`: PyObject): PyObject =
@@ -32,6 +32,7 @@ type Graph* {.final.} = ref object of RootObj
   raw {.exportc: "ptr".}: ptr lib.AVFilterGraph
   itsHWDevice: OrNone[HWDevice]
   nameCounts: PyDict
+  lastName: PyStr   ## the name getUniqueName() last counted
   # Weak references to the wrappers of the graph's filter contexts, by
   # pointer. Weak, as each holds the graph: contextFor() wraps a dropped
   # one again.
@@ -79,6 +80,7 @@ proc `threads=`(self: Graph, value: cint) {.def.} =
 proc getUniqueName(self: Graph, name: PyStr): PyStr =
   let count = self.nameCounts.get(name, 0)
   self.nameCounts[name] = count + 1
+  self.lastName = name
   if count:
     &"{name}_{count}"
   else:
@@ -101,7 +103,10 @@ proc writeFrame*(self: Graph, cCtx: ptr lib.AVFilterContext, frame: OrNone[Frame
   # av_buffersrc_write_frame() dereferences graph internals that only
   # exist after configuration; pushing first would segfault.
   self.configure()
-  let framePtr: ptr lib.AVFrame = (if frame == nil: nil else: frame.raw)
+  var src = frame
+  if frame of VideoFrame and cast[VideoFrame](frame).needsPadding():
+    src = cast[VideoFrame](frame).paddedCopy()   # for a scale filter
+  let framePtr: ptr lib.AVFrame = (if src == nil: nil else: src.raw)
   var res: cint
   releaseGil:
     res = lib.av_buffersrc_write_frame(cCtx, framePtr)
@@ -201,6 +206,14 @@ proc allocContext(self: Graph, filter, name: PyObject): FilterContext =
   result = wrap_filter_context(self, cy_filter, raw)
   self.contexts[cast[csize_t](raw)] = weakref.ref(result)
 
+proc dropContext(self: Graph, ctx: FilterContext) =
+  # Free a context whose init failed: left in the graph, unlinked, it would
+  # fail every later configure(). Its name is free again.
+  self.nameCounts[self.lastName] = self.nameCounts[self.lastName] - 1
+  discard self.contexts.pop(cast[csize_t](ctx.raw), nil)
+  lib.avfilter_free(ctx.raw)
+  ctx.raw = nil
+
 proc add(self: Graph, filter: PyObject, args: PyObject = nil, kwargs: PyKwargs): FilterContext {.def.} =
   ## Add a filter to the graph.
   ##
@@ -211,7 +224,11 @@ proc add(self: Graph, filter: PyObject, args: PyObject = nil, kwargs: PyKwargs):
   ##     instance's unique name within the graph.
   ## :return: The new :class:`FilterContext`.
   result = self.allocContext(filter, kwargs.pop("name", nil))
-  result.init(args, **kwargs)
+  try:
+    result.init(args, **kwargs)
+  except Exception:
+    self.dropContext(result)
+    raise
   # The new filter must be configured before it can push or pull.
   self.configured = false
 
@@ -233,15 +250,19 @@ proc addBufferOf(self: Graph, width, height, format, name, timeBase: PyObject, `
   # A frame on a hardware device gives its frames context to the source
   # before init: init fails for a hardware format without one, and hardware
   # filters after the source need it.
-  if `template` of VideoFrame and cast[Frame](`template`).raw.hw_frames_ctx != nil:
-    let params = lib.av_buffersrc_parameters_alloc()
-    if params == nil:
-      raise MemoryError("Could not allocate AVBufferSrcParameters")
-    params.hw_frames_ctx = cast[Frame](`template`).raw.hw_frames_ctx
-    let ret = lib.av_buffersrc_parameters_set(result.raw, params)
-    lib.av_free(params)
-    err_check(ret)
-  result.init(video_size = &"{width}x{height}", pix_fmt = PyStr(PyInt(VideoFormat(format))), time_base = PyStr(timeBase), pixel_aspect = "1/1")
+  try:
+    if `template` of VideoFrame and cast[Frame](`template`).raw.hw_frames_ctx != nil:
+      let params = lib.av_buffersrc_parameters_alloc()
+      if params == nil:
+        raise MemoryError("Could not allocate AVBufferSrcParameters")
+      params.hw_frames_ctx = cast[Frame](`template`).raw.hw_frames_ctx
+      let ret = lib.av_buffersrc_parameters_set(result.raw, params)
+      lib.av_free(params)
+      err_check(ret)
+    result.init(video_size = &"{width}x{height}", pix_fmt = PyStr(PyInt(VideoFormat(format))), time_base = PyStr(timeBase), pixel_aspect = "1/1")
+  except Exception:
+    self.dropContext(result)
+    raise
   self.configured = false
 
 proc add_buffer(self: Graph, `template`, width, height, format, name, time_base: PyObject = nil): FilterContext {.def.} =
@@ -278,7 +299,7 @@ proc add_abuffer(self: Graph, `template`, sample_rate, format, layout, channels,
     if layout == nil:
       layout = templateCtx(`template`).layout.name
     if channels == nil:
-      channels = templateCtx(`template`).channels
+      channels = templateCtx(`template`).layout.nb_channels
     if time_base == nil:
       time_base = `template`.time_base
   if sample_rate == nil:
