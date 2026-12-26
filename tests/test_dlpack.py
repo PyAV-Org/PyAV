@@ -291,6 +291,43 @@ def test_video_plane_dlpack_unsupported_format_raises() -> None:
         frame.planes[0].__dlpack__()
 
 
+def test_video_plane_dlpack_float16() -> None:
+    array = numpy.linspace(0, 1, 4 * 4 * 4, dtype=numpy.float16).reshape(4, 4, 4)
+    frame = VideoFrame.from_ndarray(array, format="rgbaf16le")
+    exported = numpy.from_dlpack(frame.planes[0])
+    assert exported.dtype == numpy.float16
+    assertNdarraysEqual(exported, array)
+
+    # A float format takes float tensors, not integers of the same size.
+    with pytest.raises(TypeError, match="unexpected dtype"):
+        VideoFrame.from_dlpack(
+            [numpy.zeros((4, 4), numpy.uint16)] * 3, format="gbrpf16le"
+        )
+    planes = [numpy.full((4, 4), i, dtype=numpy.float16) for i in range(3)]
+    frame = VideoFrame.from_dlpack(planes, format="gbrpf16le")
+    for plane, expected in zip(frame.planes, planes, strict=True):
+        assertNdarraysEqual(numpy.from_dlpack(plane), expected)
+
+
+@pytest.mark.parametrize("fmt", ["nv12", "p010le", "p016le"])
+def test_video_plane_dlpack_odd_size_chroma(fmt: str) -> None:
+    # The chroma plane of an odd-sized frame rounds up.
+    frame = VideoFrame(5, 5, fmt)
+    assert numpy.from_dlpack(frame.planes[0]).shape == (5, 5)
+    assert numpy.from_dlpack(frame.planes[1]).shape == (3, 3, 2)
+
+
+def test_video_frame_from_dlpack_keeps_plane_read_only() -> None:
+    data = bytes(16 * 16)
+    array = numpy.frombuffer(data, numpy.uint8).reshape(16, 16)
+    source = VideoFrame.from_numpy_buffer(array, "gray")
+    frame = VideoFrame.from_dlpack(source.planes[0], format="gray")
+    assert memoryview(frame.planes[0]).readonly
+    with pytest.raises(ValueError, match="not writable"):
+        frame.planes[0].update(b"\x01" * 256)
+    assert data == bytes(16 * 16)
+
+
 def test_sw_format_none_for_software_frame() -> None:
     assert VideoFrame(16, 16, "yuv420p").sw_format is None
 

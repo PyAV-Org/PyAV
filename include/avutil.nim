@@ -385,6 +385,8 @@ type AVPixFmtFlags* {.importc: "enum AVPixFmtFlags".} = enum
   AV_PIX_FMT_FLAG_PLANAR
   AV_PIX_FMT_FLAG_RGB
   AV_PIX_FMT_FLAG_BAYER
+  AV_PIX_FMT_FLAG_HWACCEL
+  AV_PIX_FMT_FLAG_FLOAT
 
 type AVPixFmtDescriptor* {.importc: "struct AVPixFmtDescriptor".} = object
   name*: ptr Const[cchar]

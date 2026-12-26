@@ -1,5 +1,8 @@
+import ctypes
 import gc
 import io
+import mmap
+import sys
 import weakref
 from fractions import Fraction
 from pathlib import Path
@@ -1965,3 +1968,179 @@ def test_from_bytes_flip(
 def test_from_bytes_too_short(flip_horizontal: bool) -> None:
     with pytest.raises(ValueError, match="expected 64 bytes"):
         VideoFrame.from_bytes(bytes(10), 4, 4, flip_horizontal=flip_horizontal)
+
+
+def test_reformat_hardware_format_raises() -> None:
+    # swscale aborts the process on a hardware pixel format.
+    frame = VideoFrame(16, 16, "yuv420p")
+    with pytest.raises(ValueError, match="hardware pixel format"):
+        frame.reformat(format="cuda")
+    with pytest.raises(ValueError, match="hardware pixel format"):
+        frame.to_ndarray(format="vaapi")
+    with pytest.raises(ValueError, match="hardware frames context"):
+        VideoFrame(0, 0, "cuda").reformat(format="rgb24")
+
+
+def test_negative_linesize_plane_update() -> None:
+    frame = _vflip(VideoFrame(16, 8, "rgb24"))
+    plane = frame.planes[0]
+    assert plane.line_size < 0
+
+    # The buffer starts at the plane's last row, the lowest address.
+    view = numpy.frombuffer(plane, numpy.uint8)
+    assert plane.buffer_ptr == view.__array_interface__["data"][0]
+
+    data = numpy.random.randint(
+        0, 256, size=plane.buffer_size, dtype=numpy.uint8
+    ).tobytes()
+    plane.update(data)
+    assert bytes(plane) == data
+
+
+@pytest.mark.skipif(not has_pillow, reason="Pillow is not installed")
+def test_set_image_needs_rgb24_of_the_same_size() -> None:
+    from PIL import Image
+
+    image = Image.new("RGB", (64, 48))
+    for format in ("yuv420p", "gray", "rgba"):
+        with pytest.raises(ValueError, match="rgb24"):
+            VideoFrame(64, 48, format).set_image(image)
+    with pytest.raises(ValueError, match="64x48"):
+        VideoFrame(32, 24, "rgb24").set_image(image)
+    VideoFrame(64, 48, "rgb24").set_image(image)
+
+
+def test_set_image_bottom_up() -> None:
+    from PIL import Image
+
+    array = numpy.random.randint(0, 256, size=(8, 16, 3), dtype=numpy.uint8)
+    frame = _vflip(VideoFrame(16, 8, "rgb24"))
+    assert frame.planes[0].line_size < 0
+    frame.set_image(Image.fromarray(array))
+    assertNdarraysEqual(frame.to_ndarray(), array)
+
+
+def test_from_numpy_buffer_plane_ends_in_array() -> None:
+    # The padding after the last row of a view is not the array's memory.
+    base = numpy.zeros((4, 8, 3), dtype=numpy.uint8)
+    frame = VideoFrame.from_numpy_buffer(base[:, 4:], "rgb24")
+    plane = frame.planes[0]
+    assert plane.line_size == 24
+    assert plane.buffer_size == 3 * 24 + 12
+    assert len(bytes(plane)) == plane.buffer_size
+
+    stepped = numpy.zeros((5, 4, 3), dtype=numpy.uint8)[::4]
+    frame = VideoFrame.from_numpy_buffer(stepped, "rgb24")
+    assert frame.planes[0].buffer_size == 48 + 12
+
+    # The chroma rows of this view would lie past the end of the array.
+    yuv = numpy.zeros((6, 16), dtype=numpy.uint8)
+    with pytest.raises(ValueError, match="array's memory"):
+        VideoFrame.from_numpy_buffer(yuv[:, 12:], "yuv420p")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs mprotect")
+def test_reformat_narrow_numpy_buffer() -> None:
+    # swscale reads a narrow row in blocks that run past its end. Put the
+    # array at the end of a page, with an unreadable page after it.
+    page = mmap.PAGESIZE
+    mapping = mmap.mmap(-1, 2 * page)
+    address = ctypes.addressof(ctypes.c_char.from_buffer(mapping))
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.mprotect.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+    if libc.mprotect(address + page, page, 0) != 0:  # PROT_NONE
+        pytest.skip("mprotect failed")
+
+    tail = numpy.frombuffer(mapping, numpy.uint8, count=page)[page - 4 :]
+    array = tail.reshape(2, 2)
+    array[:] = [[10, 20], [30, 40]]
+    frame = VideoFrame.from_numpy_buffer(array, "gray")
+    expected = VideoFrame.from_ndarray(array.copy(), "gray").reformat(format="yuv420p")
+    assertNdarraysEqual(
+        frame.reformat(format="yuv420p").to_ndarray(), expected.to_ndarray()
+    )
+
+
+def test_from_numpy_buffer_strided_over_bytes() -> None:
+    # I420 rows of 24 in a stride of 32: the chroma rows are in memory the
+    # array's own extent does not cover, but that its bytearray does.
+    height, stride, width = 4, 32, 24
+    raw = bytearray(stride * height * 3 // 2)
+    array = numpy.ndarray(
+        (height * 3 // 2, width), numpy.uint8, buffer=raw, strides=(stride, 1)
+    )
+    strided = numpy.lib.stride_tricks.as_strided(
+        numpy.frombuffer(raw, numpy.uint8), (height * 3 // 2, width), (stride, 1)
+    )
+    for candidate in (array, strided):
+        frame = VideoFrame.from_numpy_buffer(candidate, "yuv420p")
+        assert (frame.width, frame.height) == (width, height)
+        assert [plane.line_size for plane in frame.planes] == [32, 16, 16]
+
+    short = numpy.ndarray(
+        (height * 3 // 2, width), numpy.uint8, buffer=raw[:-8], strides=(stride, 1)
+    )
+    with pytest.raises(ValueError, match="bytes of the array's memory"):
+        VideoFrame.from_numpy_buffer(short, "yuv420p")
+
+
+def test_make_writable_read_only_array() -> None:
+    array = numpy.zeros((8, 8), dtype=numpy.uint8)
+    array.flags.writeable = False
+    frame = VideoFrame.from_numpy_buffer(array, "gray")
+    with pytest.raises(ValueError, match="not writable"):
+        frame.planes[0].update(bytes(frame.planes[0].buffer_size))
+
+    # The frame now has a copy of its own, which can be written.
+    frame.make_writable()
+    plane = frame.planes[0]
+    plane.update(b"\x01" * plane.buffer_size)
+    assert not array.any()
+    assert frame.to_ndarray().all()
+
+
+@pytest.mark.parametrize(
+    "format, shape, dtype",
+    [
+        ("rgb24", (0, 0, 3), "uint8"),
+        ("rgb24", (0, 8, 3), "uint8"),
+        ("rgba", (4, 0, 4), "uint8"),
+        ("gray", (0, 0), "uint8"),
+        ("gray16le", (0, 0), "uint16"),
+        ("gray16be", (0, 0), "uint16"),
+        ("gbrp", (0, 0, 3), "uint8"),
+        ("gbrap16le", (0, 4, 4), "uint16"),
+        ("rgb48le", (0, 0, 3), "uint16"),
+        ("yuv444p", (3, 0, 0), "uint8"),
+        ("nv12", (0, 0), "uint8"),
+    ],
+)
+def test_ndarray_zero_size(format: str, shape: tuple[int, ...], dtype: str) -> None:
+    empty = numpy.empty(shape, dtype=dtype)
+    frame = VideoFrame.from_ndarray(empty, format=format)
+    assert frame.format.name == format
+    array = frame.to_ndarray()
+    assert array.dtype == empty.dtype
+    assert array.shape == shape
+
+
+def test_ndarray_pal8_zero_size() -> None:
+    empty = numpy.empty((0, 0), dtype=numpy.uint8)
+    palette = numpy.zeros((256, 4), dtype=numpy.uint8)
+    frame = VideoFrame.from_ndarray((empty, palette), format="pal8")
+    image, returned_palette = frame.to_ndarray()
+    assert image.shape == (0, 0)
+    assert returned_palette.shape == (256, 4)
+
+
+def test_reformat_to_same_frame() -> None:
+    frame = VideoFrame(32, 32, "yuv444p")
+    with pytest.raises(ValueError, match="must not be the frame"):
+        frame.reformat_to(frame, dst_colorspace=Colorspace.ITU709)
+
+
+def test_frame_size_over_int_max() -> None:
+    with pytest.raises(OverflowError):
+        VideoFrame(2**31, 0)
+    with pytest.raises(OverflowError):
+        VideoFrame(0, 2**31)

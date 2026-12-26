@@ -68,6 +68,16 @@ Fixes:
 - ``container.decode()`` works on a file that has a data stream: a stream that can't be decoded has a ``decode()`` that gives no frames. ``Packet.decode()`` raises ``ValueError`` for a packet without a stream, by :gh-user:`WyattBlue` in (:pr:`2616`).
 - The type stubs check under Python 3.11 and 3.12: ``Buffer``, ``override``, and ``CapsuleType`` are imported from ``typing_extensions``, by :gh-user:`WyattBlue` in (:pr:`2623`).
 - Compute ``AudioFifo`` timestamps without floating-point rounding errors.
+- ``VideoFrame.reformat()`` no longer aborts the process when resizing a hardware frame without naming a format, and raises ``ValueError`` when asked to convert to a hardware pixel format, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``VideoPlane.update()`` and ``VideoFrame.set_image()`` write the right rows of a frame with a negative line size, such as one from the ``vflip`` filter; ``update()`` wrote past the end of the plane, and ``set_image()`` stored the image upside down, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``VideoFrame.from_numpy_buffer()`` no longer exposes memory past the end of an array that is a view, such as a column crop, and raises ``ValueError`` when the frame would not fit in the array, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- A frame made by ``VideoFrame.from_dlpack()`` from the planes of a read-only frame is read-only too, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``reformat()`` and filter graphs no longer read past the end of the array behind a ``from_numpy_buffer()`` frame that is less than 16 pixels wide, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``VideoPlane.__dlpack__()`` exports float16 planes as float16 instead of uint16, and no longer drops the last chroma row and column of an ``nv12`` or ``p010le`` frame with an odd size, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``VideoFrame.from_ndarray()`` and ``to_ndarray()`` give an empty frame, and an empty array of the usual shape, for a size of zero instead of raising or returning an array with no channels, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``Frame.make_writable()`` makes the planes of a frame over a read-only array writable, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``VideoFrame.set_image()`` raises ``ValueError`` for a frame that is not ``rgb24`` or an image of another size, instead of writing RGB bytes into it, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``VideoFrame(width, height)`` raises ``OverflowError`` for a size over ``INT_MAX`` instead of wrapping it, by :gh-user:`WyattBlue` in (:pr:`2633`).
 
 19.X and Below
 --------------
