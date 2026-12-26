@@ -62,6 +62,7 @@ type AVFilterInOut* {.importc: "struct AVFilterInOut".} = object
 
 proc avfilter_graph_alloc*(): ptr AVFilterGraph
 proc avfilter_graph_free*(`ptr`: ptr ptr AVFilterGraph)
+proc avfilter_free*(filter: ptr AVFilterContext)
 proc avfilter_graph_alloc_filter*(graph: ptr AVFilterGraph, filter: ptr Const[AVFilter], name: ptr Const[cchar]): ptr AVFilterContext
 proc avfilter_graph_create_filter*(filt_ctx: ptr ptr AVFilterContext, filt: ptr Const[AVFilter], name, args: ptr Const[cchar], opaque: pointer, graph_ctx: ptr AVFilterGraph): cint
 proc avfilter_link*(src: ptr AVFilterContext, srcpad: cuint, dst: ptr AVFilterContext, dstpad: cuint): cint

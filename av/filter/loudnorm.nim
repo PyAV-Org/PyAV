@@ -1,11 +1,10 @@
 import libav as lib
 from av/audio/stream import AudioStream
-from av/container/core import Container
+from av/container/core import Container, ContainerFlag
 from av/error import err_check
-from av/logging import vsnprintf
+from av/logging import restoreCallback, vsnprintf
 from libc/errno import EAGAIN
 from libc/string import memcpy, memset, strlen, strstr
-from py/av/logging import get_level, set_level
 export AudioStream
 
 # The loudnorm filter reports its measurements by logging them, so they are
@@ -104,8 +103,12 @@ proc stats*(loudnorm_args: PyStr, stream: AudioStream): PyBytes {.cpdef.} =
   var loudnorm_args = loudnorm_args
   global jsonCaptured
   if "print_format=json" notin loudnorm_args:
-    loudnorm_args &= ":print_format=json"
+    # No leading ":" for an empty string, which FFmpeg rejects.
+    loudnorm_args = (if loudnorm_args == "": "print_format=json" else: loudnorm_args & ":print_format=json")
   let container = stream.container
+  # The stream is decoded by reading its container.
+  if cfWriteable in container.containerFlags:
+    raise ValueError("loudnorm stats need a stream of an input container")
   let streamIndex = stream.index
   var formatPtr: ptr lib.AVFormatContext = container.raw
   container.raw = nil
@@ -119,7 +122,6 @@ proc stats*(loudnorm_args: PyStr, stream: AudioStream): PyBytes {.cpdef.} =
   # and codec contexts. (Both frees accept NULL, as they are once freed.)
   var codecCtx: ptr lib.AVCodecContext = nil
   var configured: bool
-  var level: PyObject = nil
   try:
     let codecpar = formatPtr.streams[streamIndex].codecpar
     let codec = lib.avcodec_find_decoder(codecpar.codec_id)
@@ -144,8 +146,6 @@ proc stats*(loudnorm_args: PyStr, stream: AudioStream): PyBytes {.cpdef.} =
     let cSrcArgs: ptr Const[cchar] = pySrcArgs
     let cArgs: ptr Const[cchar] = pyArgs
 
-    # Save the log level, since swapping the log callback loses it.
-    level = get_level()
     jsonCaptured = false
     memset(jsonBuffer, 0, 2048)
     releaseGil:
@@ -159,7 +159,7 @@ proc stats*(loudnorm_args: PyStr, stream: AudioStream): PyBytes {.cpdef.} =
     lib.avformat_close_input(addr formatPtr)
     raise
 
-  set_level(level)
+  restoreCallback()
   if not (configured and jsonCaptured):
     raise RuntimeError("Failed to get loudnorm stats")
 

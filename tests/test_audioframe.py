@@ -5,6 +5,7 @@ import pytest
 
 from av import AudioFrame
 from av.audio.plane import AudioPlane
+from av.plane import Plane
 
 from .common import assertNdarraysEqual
 
@@ -257,3 +258,12 @@ def test_plane_index_out_of_range() -> None:
         for bad in (-1, nb_planes, 100000000):
             with pytest.raises(ValueError):
                 AudioPlane(frame, bad)
+
+
+def test_base_plane_index_out_of_range() -> None:
+    frame = AudioFrame(format="s16", layout="stereo", samples=4)
+
+    for index in (-1, 8, 2**31 - 1):
+        with pytest.raises(ValueError, match="out of range"):
+            Plane(frame, index)
+    assert Plane(frame, 0).buffer_ptr == frame.planes[0].buffer_ptr

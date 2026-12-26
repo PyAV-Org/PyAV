@@ -2060,6 +2060,19 @@ def test_reformat_narrow_numpy_buffer() -> None:
         frame.reformat(format="yuv420p").to_ndarray(), expected.to_ndarray()
     )
 
+    # The scale filter is swscale too.
+    graph = av.filter.Graph()
+    src = graph.add_buffer(width=2, height=2, format="gray", time_base=Fraction(1, 25))
+    scale = graph.add("scale", "32:32")
+    sink = graph.add("buffersink")
+    src.link_to(scale)
+    scale.link_to(sink)
+    frame.pts = 0
+    graph.push(frame)
+    scaled = graph.pull()
+    assert isinstance(scaled, VideoFrame)
+    assert (scaled.width, scaled.height) == (32, 32)
+
 
 def test_from_numpy_buffer_strided_over_bytes() -> None:
     # I420 rows of 24 in a stride of 32: the chroma rows are in memory the

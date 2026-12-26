@@ -90,6 +90,8 @@ var c_level_threshold: cint = lib.AV_LOG_QUIET
 # Python's logging is imported for the first log it gets, which also
 # limits the "libav" logger to WARNING (unless someone set it up already).
 var loggingImported = false
+# Whether restore_default_callback() is in effect.
+var usingDefaultCallback = false
 
 proc get_level(): PyObject {.def.} =
   ## Returns the current log level. See :func:`set_level`.
@@ -110,6 +112,7 @@ proc set_level(level: PyObject) {.def.} =
   ## When developing your application.
   global level_threshold
   global c_level_threshold
+  global usingDefaultCallback
   if level == nil:
     level_threshold = level
     lib.av_log_set_callback(nolog_callback)
@@ -119,6 +122,7 @@ proc set_level(level: PyObject) {.def.} =
     lib.av_log_set_callback(log_callback)
   else:
     raise ValueError("level must be: int | None")
+  usingDefaultCallback = false
 
 proc set_libav_level(level: PyObject) {.def.} =
   ## Set libav's log level.  It can be set to constants available in this
@@ -131,11 +135,24 @@ proc set_libav_level(level: PyObject) {.def.} =
 
 proc restore_default_callback() {.def.} =
   ## Revert back to FFmpeg's log callback, which prints to the terminal.
+  global usingDefaultCallback
   lib.av_log_set_callback(lib.av_log_default_callback)
+  usingDefaultCallback = true
+
+proc restoreCallback*() =
+  ## Install the callback the user chose again, after borrowing FFmpeg's
+  ## single log callback (as loudnorm does).
+  if usingDefaultCallback:
+    lib.av_log_set_callback(lib.av_log_default_callback)
+  elif level_threshold == nil:
+    lib.av_log_set_callback(nolog_callback)
+  else:
+    lib.av_log_set_callback(log_callback)
 
 var skip_repeated: bool = true
 var skip_lock: PyObject = Lock()
 var last_log: PyObject = nil
+var last_log_dest: PyObject = nil   # the Capture list last_log went to, if any
 var skip_count: cint = 0
 proc get_skip_repeated(): bool {.def.} =
   ## Will identical logs be emitted?
@@ -186,6 +203,19 @@ proc `=enter`(self: Capture): lent PyList {.def.} =
   self.logs
 
 proc `=exit`(self: Capture, `type _`, value, traceback: PyObject) {.def.} =
+  global skip_count
+  # A repeat still held back belongs here, not to whatever logs next, if
+  # the log it repeats is here.
+  var repeat_log: PyObject = nil
+  with skip_lock:
+    if skip_count != 0 and last_log_dest is self.logs:
+      if skip_count == 1:
+        repeat_log = last_log
+      else:
+        repeat_log = (last_log[0], last_log[1], &"{last_log[2]} (repeated {skip_count} more times)")
+      skip_count = 0
+  if repeat_log != nil:
+    self.logs.append(repeat_log)
   self.captures.pop()
 
 let log_context = cython.struct(`class _` = cython.pointer[lib.AVClass], name = ptr cchar)
@@ -215,6 +245,7 @@ proc log_callback_gil(level: cint, c_name: ptr Const[cchar], c_message: ptr ccha
   global error_count
   global skip_count
   global last_log
+  global last_log_dest
   global last_error
   let name = (if c_name isnot nil: cast[PyStr](c_name) else: "")
   let message = cast[PyBytes](c_message).decode("utf8", "backslashreplace")
@@ -245,16 +276,17 @@ proc log_callback_gil(level: cint, c_name: ptr Const[cchar], c_message: ptr ccha
       error_count += 1
       last_error = log
   if repeat_log != nil:
-    log_callback_emit(repeat_log)
+    discard log_callback_emit(repeat_log)
   if isInteresting and not isRepeated:
-    log_callback_emit(log)
+    last_log_dest = log_callback_emit(log)
 
-proc log_callback_emit(log: PyObject) =
+proc log_callback_emit(log: PyObject): PyObject =
+  ## Returns the Capture list the log went to, or nil for the logger.
   let (lib_level, name, message) = log
   let captures = thread_captures.get(get_ident()) or global_captures
   if captures:
     captures[-1].append(log)
-    return
+    return captures[-1]
   let py_level = adapt_level(lib_level)
   let logger_name = (if name: "libav." & name else: "libav.generic")
   import py/logging
@@ -264,6 +296,7 @@ proc log_callback_emit(log: PyObject) =
       logging.getLogger("libav").setLevel(logging.WARNING)
   let logger = logging.getLogger(logger_name)
   logger.log(py_level, message.strip())
+  nil
 
 proc log_callback(raw: pointer, level: cint, format: ptr Const[cchar], args: lib.va_list) {.cdecl, nogil, raises: [].} =
   let inited: bool = Py_IsInitialized() != 0

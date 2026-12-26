@@ -103,10 +103,15 @@ method read(self: AudioFifo, samples: cint = 0, partial: bool = false): OrNone[A
   result.setup(cast[lib.AVSampleFormat](self.`template`.raw.format), self.`template`.raw.ch_layout, cuint(samples), 1)
   # Align?
   err_check(lib.av_audio_fifo_read(self.raw, cast[ptr pointer](result.raw.extended_data), samples))
+  # These came with the first frame's properties, and describe only it.
+  result.raw.pkt_dts = lib.AV_NOPTS_VALUE
+  lib.av_buffer_unref(addr result.raw.opaque_ref)
   if self.pts_per_sample == 0.0:
     result.raw.pts = lib.AV_NOPTS_VALUE
+    result.raw.duration = 0
   else:
     result.raw.pts = self.ptsOf(self.samples_read)
+    result.raw.duration = self.ptsOf(self.samples_read + uint64(samples)) - result.raw.pts
   self.samples_read += uint64(samples)
 
 method read_many(self: AudioFifo, samples: cint, partial: bool = false): PyListOf[AudioFrame] {.cpdef.} =

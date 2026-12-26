@@ -152,6 +152,34 @@ class TestStreams:
         finally:
             av.logging.set_level(None)
 
+    # On Windows, FFmpeg's C runtime has a stderr of its own.
+    @pytest.mark.skipif(os.name == "nt", reason="FFmpeg's stderr can't be captured")
+    def test_loudnorm_keeps_default_callback(
+        self, capfd: pytest.CaptureFixture[str]
+    ) -> None:
+        av.logging.restore_default_callback()
+        try:
+            with av.open(
+                fate_suite("audio-reference/chorusnoise_2ch_44kHz_s16.wav")
+            ) as c:
+                av.filter.loudnorm.stats("i=-24.0", c.streams.audio[0])
+
+            av.logging.log(av.logging.ERROR, "test", "after stats\n")
+            assert "after stats" in capfd.readouterr().err
+        finally:
+            av.logging.set_level(None)
+
+    def test_loudnorm_default_args(self) -> None:
+        with av.open(fate_suite("audio-reference/chorusnoise_2ch_44kHz_s16.wav")) as c:
+            stats = av.filter.loudnorm.stats("", c.streams.audio[0])
+        assert "input_i" in json.loads(stats)
+
+    def test_loudnorm_rejects_output_stream(self) -> None:
+        with av.open(io.BytesIO(), "w", format="wav") as output:
+            stream = output.add_stream("pcm_s16le", rate=44100)
+            with pytest.raises(ValueError, match="input container"):
+                av.filter.loudnorm.stats("i=-24.0", stream)
+
     def test_selection(self) -> None:
         container = av.open(
             fate_suite("amv/MTV_high_res_320x240_sample_Penguin_Joke_MTV_from_WMV.amv")

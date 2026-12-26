@@ -12,6 +12,11 @@ type Plane* {.noGcClear.} = ref object of Buffer
   index*: cint
 
 proc `=cinit`(self: Plane, frame: Frame, index: cint) =
+  # extended_data is data (8 pointers) unless planar audio has more channels.
+  let nbPlanes: cint = (if frame.raw.extended_data == addr frame.raw.data[0]: 8 else: frame.raw.ch_layout.nb_channels)
+  if index < 0 or index >= nbPlanes:
+    raise ValueError(&"plane index {index} out of range for {nbPlanes} planes")
+
   self.frame = frame
   self.index = index
 

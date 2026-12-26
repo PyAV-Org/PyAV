@@ -1,3 +1,4 @@
+import copy
 import pickle
 from decimal import Decimal
 from fractions import Fraction
@@ -243,3 +244,44 @@ def test_int32_min_read_back() -> None:
     frame = av.VideoFrame(16, 16)
     frame.time_base = Fraction(-(2**31), 1)
     assert frame.time_base == Fraction(-(2**31), 1)
+
+
+def test_int32_min_numerator_unreduced() -> None:
+    for num, den in ((2**31, -3), (-(2**32), 6), (2**31, -1), (-(2**32), 2)):
+        value = AVRational(num, den)
+        assert value == Fraction(num, den)
+        assert value.num == -(2**31)
+    with pytest.raises(OverflowError):
+        AVRational(2**31, 1)
+    with pytest.raises(OverflowError):
+        AVRational(-(2**31), 2**31 + 1)
+
+
+def test_int64_min() -> None:
+    # av_reduce() cannot take the absolute value of -2**63.
+    assert AVRational(-(2**63), 2**62) == AVRational(-2, 1)
+    assert AVRational(2**62, -(2**63)) == AVRational(-1, 2)
+    assert (AVRational(-(2**63), 0).num, AVRational(-(2**63), 0).den) == (-1, 0)
+    with pytest.raises(OverflowError):
+        AVRational(-(2**63), 1)
+    with pytest.raises(OverflowError):
+        AVRational(1, -(2**63))
+
+
+def test_int32_min_pickle_and_copy() -> None:
+    frame = av.VideoFrame(16, 16)
+    frame.time_base = Fraction(-(2**31), 1)
+    value = frame.time_base
+
+    for clone in (pickle.loads(pickle.dumps(value)), copy.deepcopy(value)):
+        assert (clone.num, clone.den) == (-(2**31), 1)
+        assert clone == value
+
+
+def test_failed_time_base_assignment_changes_nothing() -> None:
+    frame = av.VideoFrame(16, 16)
+    frame.time_base = Fraction(1, 48000)
+
+    with pytest.raises(OverflowError):
+        frame.time_base = Fraction(7, 2**40)
+    assert frame.time_base == Fraction(1, 48000)
