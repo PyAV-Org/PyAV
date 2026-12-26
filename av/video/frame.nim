@@ -236,8 +236,8 @@ proc byteswap_array(array: PyObject, big_endian: bool): PyObject {.inline.} =
   # than byteswap().
   if isBigEndian != big_endian: array.astype(array.dtype.newbyteorder()).view(array.dtype) else: array
 
-# Planar RGB that swscale packs without changing a value, several times faster
-# than numpy interleaves the planes. Not 9 to 14 bit, which it rescales to 16.
+# Planar RGB that swscale packs without changing a value, on several threads,
+# for to_ndarray. Not 9 to 14 bit, which it rescales to 16.
 let `_ packed_rgb` = {"gbrp": "rgb24", "gbrap": "rgba", "gbrp16le": "rgb48le", "gbrp16be": "rgb48be", "gbrap16le": "rgba64le", "gbrap16be": "rgba64be"}
 
 # What to_ndarray needs to know of each format in npPixFmtDtypes, by
@@ -910,8 +910,9 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
   if cint(fmt) >= 0 and fmt < lib.AV_PIX_FMT_NB:
     info = npInfo[cint(fmt)]
   # Under about half a megapixel swscale runs on one thread, as the copy
-  # below does, without a reformatter to set up.
-  if info.packed and int64(frame.raw.width) * frame.raw.height >= 500_000:
+  # below does, without a reformatter to set up. The copy is also the faster
+  # one when the bytes have to be reversed.
+  if info.packed and (info.itemsize == 1 or info.bigEndian == isBigEndian) and int64(frame.raw.width) * frame.raw.height >= 500_000:
     return frame.reformat(format = `_ packed_rgb`[frame.format.name]).to_ndarray()
   # Planes FFmpeg packs one after another, as the array holds them.
   if fmt in {lib.AV_PIX_FMT_YUV420P, lib.AV_PIX_FMT_YUVJ420P, lib.AV_PIX_FMT_YUV422P, lib.AV_PIX_FMT_YUV420P10LE}:
@@ -1250,13 +1251,6 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb
     check_ndarray_shape(array, array.shape[2] == channels)
     let height: int = array.shape[0]
     let width: int = array.shape[1]
-    var packed: PyStr = `_ packed_rgb`.get(format)
-    if packed != nil and height * width >= 500_000:
-      # From about half a megapixel swscale unpacks on several threads, which
-      # the copy below can't match. The array is in native byte order.
-      if itemsize == 2:
-        packed = packed.removesuffix("le").removesuffix("be") & (if isBigEndian: "be" else: "le")
-      return VideoFrame.from_ndarray(array, format = packed).reformat(format = format)
     result = VideoFrame(width, height, format)
     let isGbr: bool = format.startswith("gbr")
     let nbChannels = cint(channels)
