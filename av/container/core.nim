@@ -151,7 +151,7 @@ type AudioCodec {.pyclass.} = ref object of IntEnum
 
 # fmt: on
 type ContainerFlag* = enum
-  cfWriteable, cfInputWasOpened, cfStarted, cfDone, cfExtradataPlanned
+  cfWriteable, cfInputWasOpened, cfStarted, cfDone, cfExtradataPlanned, cfHeaderFailed
 
 proc closeHeld*(self: Container, file: PyIOFile): cint {.raises: [].} =
   ## Closes a file io_open made and drops the container's reference to it,
@@ -413,7 +413,8 @@ proc flags(self: Container): cint {.def, property.} =
 
 proc `flags=`(self: Container, value: cint) {.def.} =
   self.assertOpen()
-  self.raw.flags = value
+  # FFmpeg would close the AVIOContext of a file object as its own.
+  self.raw.flags = (value and not lib.AVFMT_FLAG_CUSTOM_IO) or (self.raw.flags and lib.AVFMT_FLAG_CUSTOM_IO)
 
 proc input_was_opened(self: Container): bool {.def, property.} =
   ## Whether this container opened an input with
@@ -547,6 +548,8 @@ proc open(file: PyObject, mode, format, options, container_options: PyObject = n
     discard
   elif mode == nil:
     mode = getattr(file, "mode", nil)
+    if not (mode of PyStr):
+      mode = nil  # e.g. the int that a GzipFile has before Python 3.13
   if mode == nil:
     mode = "r"
   var open_timeout, read_timeout: PyObject

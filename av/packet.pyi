@@ -61,6 +61,7 @@ PktSideDataT = Literal[
     "exif",
     "dynamic_hdr_smpte_2094_app5",
     "hevc_conf",
+    "gain_map_params",
 ]
 
 @final
@@ -86,7 +87,7 @@ class Packet[StreamT: Stream](Buffer):
     @property
     def stream(self) -> StreamT | None: ...
     @stream.setter
-    def stream(self, value: StreamT) -> None: ...
+    def stream(self, value: StreamT | None) -> None: ...
     @property
     def stream_index(self) -> int: ...
     @property

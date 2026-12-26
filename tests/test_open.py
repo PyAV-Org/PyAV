@@ -131,3 +131,16 @@ def test_path_is_not_pattern(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         with av.open(tmp_path / "shot%d.png") as container:
             next(container.decode(video=0))
+
+
+def test_file_with_non_str_mode() -> None:
+    # gzip.GzipFile.mode is an int before Python 3.13.
+    class IntMode(io.BytesIO):
+        mode = 1  # type: ignore[assignment]
+
+    with open(fate_suite("h264/interlaced_crop.mp4"), "rb") as fh:
+        buf = IntMode(fh.read())
+
+    with av.open(buf) as container:
+        assert type(container) is av.container.InputContainer
+        assert len(container.streams.video) == 1

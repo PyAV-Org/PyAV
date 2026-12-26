@@ -26,14 +26,36 @@ proc setCodecparExtradata(stream: ptr lib.AVStream, data: ptr uint8, size: cint)
   stream.codecpar.extradata = buf
   stream.codecpar.extradata_size = size
 
-proc setStreamAttrs(stream: Stream, ctx: CodecContext, kwargs: PyDict) =
+proc checkStreamAttrs(kwargs: PyDict) =
+  ## Raises what setting the stream's own attributes would, while there is
+  ## no stream yet: FFmpeg cannot remove one again.
+  from py/av/stream import Discard  # here, as av.stream imports this module
+
+  var number: cint
+  var rational: lib.AVRational
+  for k, v in kwargs:
+    if k == "id":
+      if v != nil:
+        number = v
+    elif k == "disposition":
+      number = v
+    elif k == "discard":
+      number = cint(Discard(v))
+    elif k == "time_base":
+      to_avrational(v, rational)
+
+proc setCodecAttrs(ctx: CodecContext, kwargs: PyDict) =
   # Everything but the stream's own attributes goes straight to the codec
   # context, since the stream passthroughs are deprecated.
   for k, v in kwargs:
+    if k notin ("id", "disposition", "discard", "time_base"):
+      setattr(ctx, k, v)
+  checkStreamAttrs(kwargs)
+
+proc setStreamAttrs(stream: Stream, kwargs: PyDict) =
+  for k, v in kwargs:
     if k in ("id", "disposition", "discard", "time_base"):
       setattr(stream, k, v)
-    else:
-      setattr(ctx, k, v)
 
 proc arm_write_timeout(selfArg: OutputContainer) =
   ## Start the write deadline, unless the output is a seekable file.
@@ -62,15 +84,11 @@ proc shareOptions(selfArg: OutputContainer, ctx: CodecContext) =
 proc close_output(selfArg: OutputContainer) =
   if selfArg.raw == nil:
     return  # Already closed.
-  if selfArg.packet_ptr != nil and selfArg.bufferedPackets:
-    let buffered = selfArg.bufferedPackets
-    selfArg.bufferedPackets = []
-    for packet in buffered:
-      selfArg.muxPacket(packet)
-  selfArg.streams = StreamContainer()
   var heldRes: cint = 0
   selfArg.blockingDepth += 1
   try:
+    if selfArg.packet_ptr != nil and selfArg.bufferedPackets:
+      selfArg.flushBuffered()
     if cfStarted in selfArg.containerFlags and cfDone notin selfArg.containerFlags:
       # If the underlying Python IO file was already closed (e.g. during
       # GC finalization where cycle ordering is undefined), skip the
@@ -100,6 +118,7 @@ proc close_output(selfArg: OutputContainer) =
         selfArg.set_timeout(nil)
         selfArg.containerFlags.incl cfDone
   finally:
+    selfArg.streams = StreamContainer()
     # Drop the context so a closed output reports itself as closed:
     # Container._assert_open() tests for a NULL ptr, which demuxing gets
     # for free from avformat_close_input(). Muxing has no such call, and
@@ -134,6 +153,12 @@ proc `=destroy`(self: OutputContainer) =
   releaseGil:
     lib.av_packet_free(addr self.packet_ptr)
 
+proc assertCanAddStream(self: OutputContainer) =
+  self.assertOpen()
+  # The header lists the streams, and the muxer has set itself up for them.
+  if cfStarted in self.containerFlags:
+    raise ValueError("Cannot add a stream after the header is written")
+
 proc add_stream(self: OutputContainer, codec_name: PyObject, rate: PyObject = nil, options: OrNone[PyDict] = nil, hwaccel: OrNone[HWAccel] = nil, kwargs: PyKwargs): Stream {.def.} =
   ## add_stream(codec_name, rate=None, *, hwaccel=None)
   ##
@@ -155,7 +180,7 @@ proc add_stream(self: OutputContainer, codec_name: PyObject, rate: PyObject = ni
   ##     Configure every output stream before muxing the first packet. Writing
   ##     the file header opens all stream codec contexts, after which structural
   ##     properties such as format, dimensions, layout, and rate cannot change.
-  self.assertOpen()
+  self.assertCanAddStream()
   let codec_obj = Codec(codec_name, "w")
   let codec = codec_obj.raw
   # Assert that this format supports the requested codec.
@@ -171,6 +196,7 @@ proc add_stream(self: OutputContainer, codec_name: PyObject, rate: PyObject = ni
   var cHeight: cint = 0
   var cBitRate: int64 = 0
   var cBitRateTolerance: cint = 0
+  var cSampleRate: cint = 48000
   if codec.`type` == lib.AVMEDIA_TYPE_VIDEO:
     to_avrational(pyOr(rate, 24), cFramerate)
     cWidth = kwargs.pop("width", 640)
@@ -183,15 +209,13 @@ proc add_stream(self: OutputContainer, codec_name: PyObject, rate: PyObject = ni
 
     cBitRate = kwargs.pop("bit_rate", 0)
     cBitRateTolerance = kwargs.pop("bit_rate_tolerance", 32000)
-  # Create new stream in the AVFormatContext, set AVCodecContext values.
+    if rate != nil:
+      cSampleRate = rate
+  # Set AVCodecContext values. The stream comes last, once nothing can
+  # raise: FFmpeg cannot remove one again.
   var ctx: ptr lib.AVCodecContext = lib.avcodec_alloc_context3(codec)
   if ctx == nil:
     raise MemoryError("Could not allocate codec context")
-
-  var stream: ptr lib.AVStream = lib.avformat_new_stream(self.raw, codec)
-  if stream == nil:
-    lib.avcodec_free_context(addr ctx)
-    raise MemoryError("Could not allocate stream")
 
   if hasTimeBase:
     ctx.time_base = cTimeBase
@@ -203,8 +227,6 @@ proc add_stream(self: OutputContainer, codec_name: PyObject, rate: PyObject = ni
     ctx.bit_rate = cBitRate
     ctx.bit_rate_tolerance = cBitRateTolerance
     ctx.framerate = cFramerate
-    stream.avg_frame_rate = ctx.framerate
-    stream.time_base = ctx.time_base
   # Some sane audio defaults
   elif codec.`type` == lib.AVMEDIA_TYPE_AUDIO:
     var `out`: ptr Const[void] = nil
@@ -213,30 +235,35 @@ proc add_stream(self: OutputContainer, codec_name: PyObject, rate: PyObject = ni
       ctx.sample_fmt = cast[ptr lib.AVSampleFormat](`out`)[0]
     ctx.bit_rate = cBitRate
     ctx.bit_rate_tolerance = cBitRateTolerance
-    ctx.sample_rate = (if rate == nil: 48000 else: rate)
-    stream.time_base = ctx.time_base
+    ctx.sample_rate = cSampleRate
     lib.av_channel_layout_default(addr ctx.ch_layout, 2)
   # Some formats want stream headers to be separate
   if (self.raw.oformat.flags and lib.AVFMT_GLOBALHEADER) != 0:
     ctx.flags = ctx.flags or lib.AV_CODEC_FLAG_GLOBAL_HEADER
+  let streamTimeBase = ctx.time_base
+  # The user-land context takes ownership of ctx.
+  let py_codec_context = wrap_codec_context(ctx, codec, hwaccel)
+  if options:
+    py_codec_context.options.update(options)
+  shareOptions(self, py_codec_context)
+  setCodecAttrs(py_codec_context, kwargs)
+  var stream: ptr lib.AVStream = lib.avformat_new_stream(self.raw, codec)
+  if stream == nil:
+    raise MemoryError("Could not allocate stream")
+
+  if codec.`type` == lib.AVMEDIA_TYPE_VIDEO:
+    stream.avg_frame_rate = cFramerate
+    stream.time_base = streamTimeBase
+  elif codec.`type` == lib.AVMEDIA_TYPE_AUDIO:
+    stream.time_base = streamTimeBase
   # Initialise stream codec parameters to populate the codec type.
   #
   # Subsequent changes to the codec context will be applied just before
   # encoding starts in `start_encoding()`.
-  try:
-    err_check(lib.avcodec_parameters_from_context(stream.codecpar, ctx))
-  except Exception:
-    lib.avcodec_free_context(addr ctx)
-    raise
-
-  # Construct the user-land stream, which takes ownership of ctx.
-  let py_codec_context = wrap_codec_context(ctx, codec, hwaccel)
+  err_check(lib.avcodec_parameters_from_context(stream.codecpar, ctx))
   result = wrap_stream(self, stream, py_codec_context)
   self.streams.add_stream(result)
-  if options:
-    py_codec_context.options.update(options)
-  shareOptions(self, py_codec_context)
-  setStreamAttrs(result, py_codec_context, kwargs)
+  setStreamAttrs(result, kwargs)
 
 proc add_mux_stream(self: OutputContainer, codec_name: PyStr, rate: PyObject = nil, kwargs: PyKwargs): Stream {.def.} =
   ## add_mux_stream(codec_name, rate=None)
@@ -250,7 +277,7 @@ proc add_mux_stream(self: OutputContainer, codec_name: PyStr, rate: PyObject = n
   ## :param \**kwargs: Set attributes for the stream (e.g. ``width``, ``height``,
   ##     ``time_base``).
   ## :rtype: The new :class:`~av.stream.Stream`.
-  self.assertOpen()
+  self.assertCanAddStream()
   # Find the codec to get its id and type (try encoder first, then decoder).
   let cCodecName: ptr cchar = codec_name
   var codec: ptr Const[lib.AVCodec] = lib.avcodec_find_encoder_by_name(cCodecName)
@@ -277,6 +304,7 @@ proc add_mux_stream(self: OutputContainer, codec_name: PyStr, rate: PyObject = n
   var cRate: lib.AVRational
   var cWidth: cint = 0
   var cHeight: cint = 0
+  var cSampleRate: cint = 0
   if codecType == lib.AVMEDIA_TYPE_VIDEO:
     if rate != nil:
       to_avrational(rate, cRate)
@@ -286,6 +314,10 @@ proc add_mux_stream(self: OutputContainer, codec_name: PyStr, rate: PyObject = n
     if rate != nil and builtins.type(rate) isnot PyInt:
       raise TypeError("audio stream `rate` must be: int | None")
 
+    if rate != nil:
+      cSampleRate = rate
+  # A stream cannot be removed again, so these raise before there is one.
+  checkStreamAttrs(kwargs)
   # Create stream with no codec context.
   var stream: ptr lib.AVStream = lib.avformat_new_stream(self.raw, nil)
   if stream == nil:
@@ -299,7 +331,7 @@ proc add_mux_stream(self: OutputContainer, codec_name: PyStr, rate: PyObject = n
     if rate != nil:
       stream.avg_frame_rate = cRate
   elif codecType == lib.AVMEDIA_TYPE_AUDIO and rate != nil:
-    stream.codecpar.sample_rate = rate
+    stream.codecpar.sample_rate = cSampleRate
   # Construct the user-land stream (no codec context).
   result = wrap_stream(self, stream, nil)
   self.streams.add_stream(result)
@@ -313,6 +345,7 @@ proc add_stream_from_template(self: OutputContainer, `template`: Stream, opaque:
   ## :param opaque: If True, copy opaque data from the template's codec context.
   ## :param \**kwargs: Set attributes for the stream.
   ## :rtype: The new :class:`~av.stream.Stream`.
+  self.assertCanAddStream()
   var opaque = opaque
   self.assertOpen()
   `template`.container.assertOpen()
@@ -332,22 +365,17 @@ proc add_stream_from_template(self: OutputContainer, `template`: Stream, opaque:
   if lib.avformat_query_codec(self.raw.oformat, codec.id, lib.FF_COMPLIANCE_NORMAL) == 0:
     raise ValueError(&"{self.format.name!r} format does not support {codec_obj.name!r} codec")
 
-  # Create new stream in the AVFormatContext, set AVCodecContext values.
+  # Set AVCodecContext values. The stream comes last, once nothing can
+  # raise: FFmpeg cannot remove one again.
   var ctx: ptr lib.AVCodecContext = lib.avcodec_alloc_context3(codec)
   if ctx == nil:
     raise MemoryError("Could not allocate codec context")
-
-  var stream: ptr lib.AVStream = lib.avformat_new_stream(self.raw, codec)
-  if stream == nil:
-    lib.avcodec_free_context(addr ctx)
-    raise MemoryError("Could not allocate stream")
 
   try:
     err_check(lib.avcodec_parameters_to_context(ctx, `template`.raw.codecpar))
     # Reset the codec tag assuming we are remuxing.
     ctx.codec_tag = 0
     # Copy the template's stream time_base
-    stream.time_base = `template`.raw.time_base
     ctx.time_base = `template`.raw.time_base
     # Some formats want stream headers to be separate
     if (self.raw.oformat.flags and lib.AVFMT_GLOBALHEADER) != 0:
@@ -356,29 +384,36 @@ proc add_stream_from_template(self: OutputContainer, `template`: Stream, opaque:
     # muxing issues. Overwriting the flag set just above is intentional.
     if not opaque:
       ctx.flags = `template`.cctx.flags
-    # Initialize stream codec parameters to populate the codec type.
-    # Subsequent changes to the codec context will be applied just
-    # before encoding starts in `start_encoding()`.
-    err_check(lib.avcodec_parameters_from_context(stream.codecpar, ctx))
   except Exception:
     # Nothing owns ctx until wrap_codec_context() below.
     lib.avcodec_free_context(addr ctx)
     raise
 
-  # Construct the user-land stream, which takes ownership of ctx.
+  # The user-land context takes ownership of ctx.
   let py_codec_context = wrap_codec_context(ctx, codec, nil)
   py_codec_context.ctxFlags.incl templateInitialized
+  setCodecAttrs(py_codec_context, kwargs)
+  var stream: ptr lib.AVStream = lib.avformat_new_stream(self.raw, codec)
+  if stream == nil:
+    raise MemoryError("Could not allocate stream")
+
+  stream.time_base = `template`.raw.time_base
+  # Initialize stream codec parameters to populate the codec type.
+  # Subsequent changes to the codec context will be applied just
+  # before encoding starts in `start_encoding()`.
+  err_check(lib.avcodec_parameters_from_context(stream.codecpar, ctx))
   result = wrap_stream(self, stream, py_codec_context)
   self.streams.add_stream(result)
-  setStreamAttrs(result, py_codec_context, kwargs)
+  setStreamAttrs(result, kwargs)
 
 proc `_ add_stream_without_codec_from_template`(self: OutputContainer, `template`: Stream, kwargs: PyKwargs): Stream {.def.} =
-  self.assertOpen()
+  self.assertCanAddStream()
   `template`.assertOpen()
   let codecType = `template`.raw.codecpar.codec_type
   if codecType notin {lib.AVMEDIA_TYPE_ATTACHMENT, lib.AVMEDIA_TYPE_DATA}:
     raise ValueError(&"template stream of type {`template`.`type`} has no codec context")
 
+  checkStreamAttrs(kwargs)
   var stream: ptr lib.AVStream = lib.avformat_new_stream(self.raw, nil)
   if stream == nil:
     raise MemoryError("Could not allocate stream")
@@ -400,7 +435,13 @@ proc add_attachment(self: OutputContainer, name, mimetype: PyStr, data: PyBytes)
   ##
   ## - Only supported by formats that support attachments (e.g. Matroska).
   ## - No per-packet muxing is required; attachments are written at header time.
-  self.assertOpen()
+  self.assertCanAddStream()
+  # Encoded before there is a stream, which cannot be removed again.
+  let cName: PyBytes = name.encode()
+  let cMimetype: PyBytes = mimetype.encode()
+  if len(data) > high(cint) - lib.AV_INPUT_BUFFER_PADDING_SIZE:
+    raise OverflowError("Attachment data is too large")
+
   # Create stream with no codec (attachments are codec-less).
   var stream: ptr lib.AVStream = lib.avformat_new_stream(self.raw, nil)
   if stream == nil:
@@ -409,15 +450,12 @@ proc add_attachment(self: OutputContainer, name, mimetype: PyStr, data: PyBytes)
   stream.codecpar.codec_type = lib.AVMEDIA_TYPE_ATTACHMENT
   stream.codecpar.codec_id = lib.AV_CODEC_ID_NONE
   # The payload is stored as codecpar.extradata, with FFmpeg's zeroed padding.
-  if len(data) > high(cint) - lib.AV_INPUT_BUFFER_PADDING_SIZE:
-    raise OverflowError("Attachment data is too large")
-
   if data:
     setCodecparExtradata(stream, cast[ptr uint8](cast[ptr cchar](data)), cast[cint](len(data)))
   # Wrap as user-land stream.
   let meta_ptr = addr stream.metadata
-  err_check(lib.av_dict_set(meta_ptr, "filename", name, 0))
-  err_check(lib.av_dict_set(meta_ptr, "mimetype", mimetype, 0))
+  err_check(lib.av_dict_set(meta_ptr, "filename", cName, 0))
+  err_check(lib.av_dict_set(meta_ptr, "mimetype", cMimetype, 0))
   result = wrap_stream(self, stream, nil)
   self.streams.add_stream(result)
 
@@ -430,7 +468,7 @@ proc add_data_stream(self: OutputContainer, codec_name: PyObject = nil, options:
   ## :type codec_name: str | None
   ## :param dict options: Stream options.
   ## :rtype: The new :class:`~av.data.stream.DataStream`.
-  self.assertOpen()
+  self.assertCanAddStream()
   var codec: ptr Const[lib.AVCodec] = nil
   var codecDescriptor: ptr Const[lib.AVCodecDescriptor] = nil
   if codec_name != nil:
@@ -447,6 +485,9 @@ proc add_data_stream(self: OutputContainer, codec_name: PyObject = nil, options:
     let codec_id = (if codec != nil: codec.id else: codecDescriptor.id)
     if lib.avformat_query_codec(self.raw.oformat, codec_id, lib.FF_COMPLIANCE_NORMAL) == 0:
       raise ValueError(&"{self.format.name!r} format does not support {codec_name!r} codec")
+
+  if options and codec == nil:
+    raise ValueError("a data stream without a codec context takes no options")
 
   # The context first, so a failure here does not orphan a stream.
   var ctx: ptr lib.AVCodecContext = nil
@@ -483,9 +524,9 @@ proc add_data_stream(self: OutputContainer, codec_name: PyObject = nil, options:
     py_codec_context = wrap_codec_context(ctx, codec, nil)
   result = wrap_stream(self, stream, py_codec_context)
   self.streams.add_stream(result)
-  if options:
-    py_codec_context.options.update(options)
   if py_codec_context != nil:
+    if options:
+      py_codec_context.options.update(options)
     shareOptions(self, py_codec_context)
 
 proc finalizeForOutput(stream: Stream) =
@@ -508,6 +549,10 @@ method start_encoding(self: OutputContainer) {.cpdef.} =
   self.assertOpen()
   if cfStarted in self.containerFlags:
     return
+  if cfHeaderFailed in self.containerFlags:
+    # The muxer has set itself up once; FFmpeg cannot do that again.
+    raise RuntimeError("Cannot write the header again after it failed")
+
   # TODO: This does NOT handle options coming from 3 sources.
   # This is only a rough approximation of what would be cool to do.
   let used_options: PySetOf[PyStr] = PySet()
@@ -552,6 +597,7 @@ method start_encoding(self: OutputContainer) {.cpdef.} =
     try:
       self.checkError(ret)
     except Exception:
+      self.containerFlags.incl cfHeaderFailed
       # started is never set, so close_output() will not close pb.
       # Nothing else will either, and a stalled header write is an
       # expected path now that it can time out.
@@ -625,6 +671,9 @@ proc mux(self: OutputContainer, packets: PyObject) {.def.} =
     self.mux_one(packets)
   else:
     for packet in packets:
+      if not (packet of Packet):
+        raise TypeError(&"mux() takes packets, not {builtins.type(packet).`=name`}")
+
       self.mux_one(packet)
 
 proc mux_one(self: OutputContainer, packet: Packet) {.def.} =
@@ -632,8 +681,14 @@ proc mux_one(self: OutputContainer, packet: Packet) {.def.} =
   ##
   ## Usually called via :meth:`mux` instead.
   self.assertOpen()
-  if cfStarted notin self.containerFlags and self.bufferForExtradata(packet):
-    return
+  # Packets still held after a failed flush go out first, to keep the order.
+  if cfStarted notin self.containerFlags or self.bufferedPackets:
+    # Checked now: a buffered packet would only fail once it is flushed.
+    if packet.raw.stream_index < 0 or cast[cuint](packet.raw.stream_index) >= self.raw.nb_streams:
+      raise ValueError("Bad Packet stream_index.")
+
+    if self.bufferForExtradata(packet):
+      return
   self.muxPacket(packet)
 
 proc muxPacket(self: OutputContainer, packet: Packet) =
@@ -671,18 +726,33 @@ proc bufferForExtradata(self: OutputContainer, packet: Packet): bool =
               BitStreamFilterContext("extract_extradata", in_stream = stream)
           except Exception:
             discard  # Codec does not support extradata extraction.
-  if not self.extradataBsfs:
+  if not self.extradataBsfs and not self.bufferedPackets:
     return false  # Nothing to wait for; mux normally.
   self.tryExtractExtradata(packet)
-  self.bufferedPackets.append(packet)
+  # Hold our own reference: the caller is free to reuse its packet.
+  let held = Packet()
+  self.checkError(packet.refPadded(held.raw))
+  held.itsStream = packet.itsStream
+  self.bufferedPackets.append(held)
   if self.extradataBsfs:
     return true  # Still waiting on some stream's extradata.
   # All extradata is resolved: write the header and mux the held packets.
-  let buffered = self.bufferedPackets
-  self.bufferedPackets = []
-  for buffered_packet in buffered:
-    self.muxPacket(buffered_packet)
+  self.flushBuffered()
   true
+
+proc flushBuffered(self: OutputContainer) =
+  # The header first, and one packet at a time, so that a failure only
+  # drops the packet that failed. Without a header, none can be written.
+  var started = false
+  try:
+    self.start_encoding()
+    started = true
+  finally:
+    if not started:
+      self.bufferedPackets = []
+  while len(self.bufferedPackets) > 0:
+    let packet: Packet = self.bufferedPackets.pop(0)
+    self.muxPacket(packet)
 
 proc tryExtractExtradata(self: OutputContainer, packet: Packet) =
   let idx: cint = packet.raw.stream_index

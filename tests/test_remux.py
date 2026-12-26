@@ -1,5 +1,6 @@
 import io
 from fractions import Fraction
+from typing import Any
 
 import numpy as np
 import pytest
@@ -283,3 +284,131 @@ def test_remux_clear_initial_padding() -> None:
         audio = container.streams.audio[0]
         assert audio.cctx.initial_padding == 0
         assert sum(f.samples for f in container.decode(audio)) == len(packets) * 1024
+
+
+def _annexb_packets(count: int) -> tuple[list[av.Packet[Any]], int, int]:
+    """H.264 packets with in-band parameter sets, and their width and height."""
+    if "h264_mp4toannexb" not in av.bitstream.bitstream_filters_available:
+        pytest.skip("requires the h264_mp4toannexb bitstream filter")
+
+    packets: list[av.Packet[Any]] = []
+    with av.open(fate_suite("h264/interlaced_crop.mp4")) as input_:
+        stream = input_.streams.video[0]
+        bsf = av.bitstream.BitStreamFilterContext("h264_mp4toannexb", in_stream=stream)
+        for packet in input_.demux(stream):
+            if packet.size == 0:
+                continue
+            for filtered in bsf.filter(packet):
+                filtered.time_base = stream.time_base
+                packets.append(filtered)
+        return packets[:count], stream.cctx.width, stream.cctx.height
+
+
+def test_add_mux_stream_buffered_packets_are_not_aliased() -> None:
+    packets, width, height = _annexb_packets(20)
+    time_base = packets[0].time_base
+    expected = [float(p.pts * p.time_base) for p in packets if p.pts is not None]
+
+    buf = io.BytesIO()
+    with av.open(buf, "w", format="mp4") as output:
+        video = output.add_mux_stream(
+            "h264", width=width, height=height, time_base=time_base
+        )
+        # Never gets a packet, so the packets of the first stream are held
+        # until close().
+        output.add_mux_stream("h264", width=width, height=height, time_base=time_base)
+
+        for packet in packets:
+            packet.stream = video
+            output.mux(packet)
+            # The caller's packet is its own again once it is muxed.
+            packet.pts = packet.dts = None
+
+    buf.seek(0)
+    with av.open(buf, "r") as result:
+        got = [
+            float(p.pts * p.time_base)
+            for p in result.demux(video=0)
+            if p.pts is not None
+        ]
+    assert len(expected) == len(packets)
+    assert got == pytest.approx(expected)
+
+
+def test_add_mux_stream_bad_stream_index_while_buffering() -> None:
+    packets, width, height = _annexb_packets(20)
+    time_base = packets[0].time_base
+
+    buf = io.BytesIO()
+    with (
+        av.open(fate_suite("mpegts/pmtchange.ts")) as other,
+        av.open(buf, "w", format="mp4") as output,
+    ):
+        video = output.add_mux_stream(
+            "h264", width=width, height=height, time_base=time_base
+        )
+        output.add_mux_stream("h264", width=width, height=height, time_base=time_base)
+
+        for i, packet in enumerate(packets):
+            if i == 5:
+                # Rejected now, not when close() flushes what it held.
+                packet.stream = other.streams[9]
+                with pytest.raises(ValueError, match="stream_index"):
+                    output.mux(packet)
+            packet.stream = video
+            output.mux(packet)
+
+    buf.seek(0)
+    with av.open(buf, "r") as result:
+        assert len([p for p in result.demux(video=0) if p.size]) == len(packets)
+
+
+def test_close_after_failed_header() -> None:
+    packets, _, _ = _annexb_packets(3)
+
+    # Without a size, mp4 cannot write the header.
+    output = av.open(io.BytesIO(), "w", format="mp4")
+    stream = output.add_mux_stream("h264")
+    for i, packet in enumerate(packets):
+        packet.stream = stream
+        # FFmpeg cannot write a header twice, so the first failure is final.
+        with pytest.raises(av.ArgumentError if i == 0 else RuntimeError):
+            output.mux(packet)
+    output.close()
+
+    with pytest.raises(RuntimeError, match="mine"):
+        with av.open(io.BytesIO(), "w", format="mp4") as output:
+            packets[0].stream = output.add_mux_stream("h264")
+            with pytest.raises(av.ArgumentError):
+                output.mux(packets[0])
+            raise RuntimeError("mine")
+
+
+def test_add_stream_after_header() -> None:
+    with (
+        av.open(fate_suite("h264/interlaced_crop.mp4")) as input_,
+        av.open(io.BytesIO(), "w", format="mpegts") as output,
+    ):
+        stream = output.add_stream("mpeg4", rate=24)
+        stream.codec_context.width = stream.codec_context.height = 64
+        stream.codec_context.pix_fmt = "yuv420p"
+        output.start_encoding()
+
+        with pytest.raises(ValueError, match="after the header"):
+            output.add_stream("mpeg4", rate=24)
+        with pytest.raises(ValueError, match="after the header"):
+            output.add_mux_stream("h264", width=16, height=16)
+        with pytest.raises(ValueError, match="after the header"):
+            output.add_stream_from_template(input_.streams.video[0])
+        with pytest.raises(ValueError, match="after the header"):
+            output.add_data_stream()
+        with pytest.raises(ValueError, match="after the header"):
+            output.add_attachment("a.txt", "text/plain", b"a")
+        assert len(output.streams) == 1
+
+
+def test_mux_rejects_non_packets() -> None:
+    with av.open(io.BytesIO(), "w", format="matroska") as output:
+        output.add_stream("mpeg4", rate=24)
+        with pytest.raises(TypeError):
+            output.mux([None])  # type: ignore[list-item]

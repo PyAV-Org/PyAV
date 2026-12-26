@@ -194,6 +194,29 @@ class TestPythonIO(TestCase):
             buf = BytesIO(fh.read())
         read(buf, seekable=True)
 
+    def test_size_raises_seek_error(self) -> None:
+        class Failing(BytesIO):
+            fail = False
+
+            def seek(self, offset: int, whence: int = 0) -> int:
+                if self.fail:
+                    raise KeyError("seek failed")
+                return super().seek(offset, whence)
+
+        with open(fate_suite("h264/interlaced_crop.mp4"), "rb") as fh:
+            buf = Failing(fh.read())
+
+        with av.open(buf, "r") as container:
+            buf.fail = True
+            with pytest.raises(KeyError, match="seek failed"):
+                container.size
+            buf.fail = False
+
+            # The exception was not left behind for an unrelated call.
+            with av.open(fate_suite("h264/interlaced_crop.mp4")):
+                pass
+            assert container.size == len(buf.getvalue())
+
     def test_close_while_reading(self) -> None:
         class Closing(BytesIO):
             container: av.container.InputContainer | None = None
@@ -495,3 +518,12 @@ class TestPythonIO(TestCase):
             write(buf)
 
         av.logging.set_level(None)
+
+
+def test_flags_keep_custom_io() -> None:
+    with open(fate_suite("audio-reference/chorusnoise_2ch_44kHz_s16.wav"), "rb") as f:
+        container = av.open(io.BytesIO(f.read()))
+    container.flags = av.container.Flags.gen_pts.value
+    assert container.flags & av.container.Flags.custom_io.value
+    assert container.flags & av.container.Flags.gen_pts.value
+    container.close()

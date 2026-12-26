@@ -86,15 +86,16 @@ type Stream* {.noPythonNew.} = ref object of RootObj
   ##     ``sample_aspect_ratio``, gives a :class:`FutureWarning` instead: it
   ##     will come to mean the stream's field.
   raw* {.exportc: "ptr".}: ptr lib.AVStream
-  container* {.readonly.}: Container
+  container* {.readonly.}: OrNone[Container]   ## None once the garbage collector cleared it
   metadata* {.readonly.}: PyDict
   cctx* {.readonly.}: OrNone[CodecContext]
 
 proc isOpen*(self: Stream): bool {.raises: [].} =
-  self.container.raw != nil
+  # The garbage collector may have cleared the container.
+  self.container != nil and self.container.raw != nil
 
 proc assertOpen*(self: Stream) =
-  if self.container.raw == nil:
+  if not self.isOpen():
     raise AssertionError("Container is not open")
 
 proc assertHasCodecContext*(self: Stream, err: cint = lib.AVERROR_DECODER_NOT_FOUND) =

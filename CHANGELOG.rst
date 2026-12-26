@@ -70,6 +70,8 @@ Fixes:
 - Compute ``AudioFifo`` timestamps without floating-point rounding errors.
 - ``VideoFrame.reformat()`` no longer aborts the process when resizing a hardware frame without naming a format, and raises ``ValueError`` when asked to convert to a hardware pixel format, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``encode_subtitle()`` on a subtitle decoder raises ``ValueError`` instead of crashing, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``OutputContainer.add_data_stream()`` raises ``ValueError`` when given ``options`` without a codec, instead of crashing, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``PacketSideData`` raises ``ValueError`` for an unknown type instead of crashing in ``data_desc``, and knows the ``gain_map_params`` type of FFmpeg 9, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``VideoPlane.update()`` and ``VideoFrame.set_image()`` write the right rows of a frame with a negative line size, such as one from the ``vflip`` filter; ``update()`` wrote past the end of the plane, and ``set_image()`` stored the image upside down, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``VideoFrame.from_numpy_buffer()`` no longer exposes memory past the end of an array that is a view, such as a column crop, and raises ``ValueError`` when the frame would not fit in the array, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - A frame made by ``VideoFrame.from_dlpack()`` from the planes of a read-only frame is read-only too, by :gh-user:`WyattBlue` in (:pr:`2633`).
@@ -84,6 +86,15 @@ Fixes:
 - A ``CodecContext.open()`` that fails no longer leaves ``time_base`` at 1/1000000, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - Setting ``flags``, ``extradata``, ``rc_buffer_size``, or ``bit_rate_tolerance`` on an open encoder raises ``RuntimeError`` instead of crashing the next ``encode()``, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``global_quality`` raises ``OverflowError`` instead of wrapping, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- An ``add_stream()``, ``add_mux_stream()``, ``add_stream_from_template()``, or ``add_attachment()`` call that raises no longer leaves a stream behind or the container unable to add another, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``mux()`` keeps its own reference to a packet it holds until a stream's extradata is known, so the packet can be reused; a packet with a bad stream index raises at once instead of at ``close()``, where it also dropped the packets after it, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``InputContainer.seek()`` gets its own read deadline, so it no longer fails when the ``timeout`` has run out since the last read, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``InputContainer.size`` raises the exception of the file object's ``seek()`` instead of leaving it for a later, unrelated call, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- Adding a stream to an output whose header is written raises ``ValueError`` instead of crashing ``mux()`` or ``close()``, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``mux()`` raises ``RuntimeError`` after the header could not be written, instead of crashing when it writes the header again, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- Assigning ``Container.flags`` no longer clears ``custom_io`` on a container opened from a file object, which crashed ``close()``, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``Packet.iter_sidedata()`` no longer crashes when the packet changes while it is suspended, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``av.open()`` accepts a file object whose ``mode`` is not a string, such as a ``GzipFile`` before Python 3.13, by :gh-user:`WyattBlue` in (:pr:`2633`).
 
 19.X and Below
 --------------
