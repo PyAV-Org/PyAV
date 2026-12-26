@@ -85,7 +85,7 @@ echo ./configure
     --disable-avx512 \
     --disable-everything \
     --enable-hwaccels \
-    --enable-decoder=aac,aac_at,aac_latm,adpcm_ima_amv,amv,ccaption,dnxhd,dvdsub,dvvideo,ffv1,flac,h264,hevc,movtext,mp2,mpeg1video,mpeg2video,mpeg4,opus,pcm_s16le,pcm_s24le,png,qtrle,rawvideo,srt,tiff,webvtt,wrapped_avframe \
+    --enable-decoder=aac,aac_at,aac_latm,adpcm_ima_amv,amv,ass,ccaption,dnxhd,dvdsub,dvvideo,ffv1,flac,h264,hevc,movtext,mp2,mpeg1video,mpeg2video,mpeg4,opus,pcm_s16le,pcm_s24le,png,qtrle,rawvideo,srt,tiff,webvtt,wrapped_avframe \
     --enable-encoder=aac,ac3_fixed,ass,dnxhd,dvvideo,ffv1,flac,gif,h264_nvenc,h264_qsv,h264_vaapi,h264_videotoolbox,libx264,mjpeg,movtext,mp2,mpeg1video,mpeg2video,mpeg4,opus,pcm_s16le,pcm_s24le,png,qtrle,srt,tiff \
     --enable-demuxer=aac,ac3,avi,flac,flv,h264,hevc,image2,image_png_pipe,matroska,mov,mpegps,mpegts,mpegvideo,mxf,ogg,wav,webvtt \
     --enable-muxer=ac3,adts,flac,flv,gif,image2,matroska,mov,mp4,mpeg2video,mpegts,stream_segment,wav,webvtt \

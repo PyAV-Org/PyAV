@@ -69,6 +69,7 @@ Fixes:
 - The type stubs check under Python 3.11 and 3.12: ``Buffer``, ``override``, and ``CapsuleType`` are imported from ``typing_extensions``, by :gh-user:`WyattBlue` in (:pr:`2623`).
 - Compute ``AudioFifo`` timestamps without floating-point rounding errors.
 - ``VideoFrame.reformat()`` no longer aborts the process when resizing a hardware frame without naming a format, and raises ``ValueError`` when asked to convert to a hardware pixel format, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``encode_subtitle()`` on a subtitle decoder raises ``ValueError`` instead of crashing, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``VideoPlane.update()`` and ``VideoFrame.set_image()`` write the right rows of a frame with a negative line size, such as one from the ``vflip`` filter; ``update()`` wrote past the end of the plane, and ``set_image()`` stored the image upside down, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``VideoFrame.from_numpy_buffer()`` no longer exposes memory past the end of an array that is a view, such as a column crop, and raises ``ValueError`` when the frame would not fit in the array, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - A frame made by ``VideoFrame.from_dlpack()`` from the planes of a read-only frame is read-only too, by :gh-user:`WyattBlue` in (:pr:`2633`).
@@ -78,6 +79,11 @@ Fixes:
 - ``Frame.make_writable()`` makes the planes of a frame over a read-only array writable, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``VideoFrame.set_image()`` raises ``ValueError`` for a frame that is not ``rgb24`` or an image of another size, instead of writing RGB bytes into it, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``VideoFrame(width, height)`` raises ``OverflowError`` for a size over ``INT_MAX`` instead of wrapping it, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``CodecContext.stats_out`` holds the first-pass statistics after ``encode()``, where it was always empty, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``encode()`` no longer writes its timestamps into the frame it is given, so the same frame can be encoded more than once, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- A ``CodecContext.open()`` that fails no longer leaves ``time_base`` at 1/1000000, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- Setting ``flags``, ``extradata``, ``rc_buffer_size``, or ``bit_rate_tolerance`` on an open encoder raises ``RuntimeError`` instead of crashing the next ``encode()``, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- ``global_quality`` raises ``OverflowError`` instead of wrapping, by :gh-user:`WyattBlue` in (:pr:`2633`).
 
 19.X and Below
 --------------
