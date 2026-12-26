@@ -265,45 +265,43 @@ proc initNpInfo() =
     npInfo[fmt].packed = name in `_ packed_rgb`
 
 initNpInfo()
+proc flipRow(dst {.noalias.}, src {.noalias.}: ptr uint8, width, bytes_per_pixel: csize_t) {.nogil, raises: [].} =
+  ## Copy a row of pixels in reverse order.
+  if bytes_per_pixel == 1:
+    for x in csize_t(0) ..< width: dst[x] = src[width - 1 - x]
+  elif bytes_per_pixel == 2:
+    for x in csize_t(0) ..< width: memcpy(dst + 2 * x, src + 2 * (width - 1 - x), 2)
+  elif bytes_per_pixel == 4:
+    for x in csize_t(0) ..< width: memcpy(dst + 4 * x, src + 4 * (width - 1 - x), 4)
+  else:
+    for x in csize_t(0) ..< width: memcpy(dst + bytes_per_pixel * x, src + bytes_per_pixel * (width - 1 - x), bytes_per_pixel)
+
 proc copy_bytes_to_plane(img_bytes: PyObject, plane: VideoPlane, bytes_per_pixel: csize_t, flip_horizontal, flip_vertical: bool) =
   let i_buf: MemoryView[Const[uint8]] = img_bytes
-  var iPos: csize_t = 0
   let iStride: csize_t = plane.width * bytes_per_pixel
   let o_buf: MemoryView[uint8] = plane
-  var oPos: csize_t = 0
   let oStride = csize_t(abs(plane.line_size))
+  if iStride == 0 or plane.height == 0:
+    return
+  let height = csize_t(plane.height)
+  let iSize = iStride * height
+  if csize_t(len(i_buf)) < iSize:
+    raise ValueError(&"expected {iSize} bytes for the plane, got {len(i_buf)}")
   if not flip_horizontal:
     # One call copies every row, instead of a slice copy per row.
-    if iStride == 0 or plane.height == 0:
-      return
-    let iSize = iStride * csize_t(plane.height)
-    if csize_t(len(i_buf)) < iSize:
-      raise ValueError(&"expected {iSize} bytes for the plane, got {len(i_buf)}")
     var src: ptr Const[uint8] = addr i_buf[0]
     var srcStride = cint(iStride)
     if flip_vertical:
-      src = addr i_buf[(plane.height - 1) * iStride]
+      src = addr i_buf[(height - 1) * iStride]
       srcStride = -srcStride
     lib.av_image_copy_plane(addr o_buf[0], cint(oStride), src, srcStride, cint(iStride), cint(plane.height))
     return
-  var startRow, endRow, step: cint
-  if flip_vertical:
-    startRow = cint(plane.height) - 1
-    endRow = -1
-    step = -1
-  else:
-    startRow = 0
-    endRow = cint(plane.height)
-    step = 1
-  for row in range(startRow, endRow, step):
-    iPos = row * iStride
-    if flip_horizontal:
-      for i in range(csize_t(0), iStride, bytes_per_pixel):
-        for j in 0 ..< bytes_per_pixel:
-          o_buf[oPos + i + j] = i_buf[iPos + iStride - i - bytes_per_pixel + j]
-    else:
-      o_buf[oPos..<oPos + iStride] = i_buf[iPos..<iPos + iStride]
-    oPos += oStride
+  let src = cast[ptr uint8](addr i_buf[0])
+  let dst: ptr uint8 = addr o_buf[0]
+  let width = csize_t(plane.width)
+  releaseGil:
+    for row in csize_t(0) ..< height:
+      flipRow(dst + row * oStride, src + (if flip_vertical: height - 1 - row else: row) * iStride, width, bytes_per_pixel)
 
 proc copy_array_to_plane(array: PyObject, plane: VideoPlane, bytes_per_pixel: csize_t) =
   var array = array

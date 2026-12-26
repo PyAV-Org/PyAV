@@ -458,7 +458,9 @@ def test_ndarray_gray16be() -> None:
         ("yuva444p16be", (238, 318, 4), "uint16"),
     ],
 )
-def test_ndarray_big_endian_layouts(format: str, shape: tuple, dtype: str) -> None:
+def test_ndarray_big_endian_layouts(
+    format: str, shape: tuple[int, ...], dtype: str
+) -> None:
     # 318 wide: the planes' rows are padded.
     array = numpy.random.randint(0, 1024, size=shape).astype(dtype)
     for layout in (array, array[::-1], numpy.asfortranarray(array)):
@@ -1927,3 +1929,39 @@ def test_reformat_crop() -> None:
     assert small.crop_right == 0
     small.apply_cropping()
     assert (small.width, small.height) == (32, 24)
+
+
+@pytest.mark.parametrize(
+    "format, bytes_per_pixel",
+    [("rgba", 4), ("bayer_bggr8", 1), ("bayer_rggb16le", 2)],
+)
+@pytest.mark.parametrize("flip_horizontal", [False, True])
+@pytest.mark.parametrize("flip_vertical", [False, True])
+def test_from_bytes_flip(
+    format: str, bytes_per_pixel: int, flip_horizontal: bool, flip_vertical: bool
+) -> None:
+    # 318 wide: the plane's rows are padded.
+    width, height = 318, 238
+    pixels = numpy.random.randint(
+        0, 256, size=(height, width, bytes_per_pixel), dtype=numpy.uint8
+    )
+    frame = VideoFrame.from_bytes(
+        pixels.tobytes(),
+        width,
+        height,
+        format,
+        flip_horizontal=flip_horizontal,
+        flip_vertical=flip_vertical,
+    )
+    if flip_horizontal:
+        pixels = pixels[:, ::-1]
+    if flip_vertical:
+        pixels = pixels[::-1]
+    plane = numpy.frombuffer(frame.planes[0], numpy.uint8).reshape(height, -1)
+    assertNdarraysEqual(plane[:, : width * bytes_per_pixel], pixels.reshape(height, -1))
+
+
+@pytest.mark.parametrize("flip_horizontal", [False, True])
+def test_from_bytes_too_short(flip_horizontal: bool) -> None:
+    with pytest.raises(ValueError, match="expected 64 bytes"):
+        VideoFrame.from_bytes(bytes(10), 4, 4, flip_horizontal=flip_horizontal)
