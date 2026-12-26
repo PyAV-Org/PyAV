@@ -1,5 +1,5 @@
 import libav as lib
-from av/video/frame import VideoFrame, alloc_video_frame, setup
+from av/video/frame import VideoFrame, alloc_video_frame, needsPadding, paddedCopy, setup
 from av/frame import copyInternalAttributes
 from py/`enum` import IntEnum, IntFlag
 from av/error import err_check
@@ -229,7 +229,11 @@ proc reformat(self: VideoReformatter, frame: VideoFrame, width, height, format, 
   ##     selection based on the number of available CPUs. Defaults to ``None``: one
   ##     thread for frames under about half a megapixel, where starting threads
   ##     costs more than it saves, and automatic for larger ones.
-  let c_dst_format = resolveFormat(format, frame.format.pix_fmt)
+  # A hardware frame is downloaded first, so it keeps that software format.
+  var c_src_format = frame.format.pix_fmt
+  if frame.raw.hw_frames_ctx != nil:
+    c_src_format = cast[ptr lib.AVHWFramesContext](frame.raw.hw_frames_ctx.data).sw_format
+  let c_dst_format = resolveFormat(format, c_src_format)
   let cWidth: cint = (if width != nil: width else: frame.raw.width)
   let cHeight: cint = (if height != nil: height else: frame.raw.height)
   self.resolveAndReformat(frame, cWidth, cHeight, c_dst_format, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads)
@@ -242,6 +246,8 @@ proc reformat_to(self: VideoReformatter, frame, `out`: VideoFrame, src_colorspac
   ##     a multiple of 16 pixels wide.
   ##
   ## The other arguments are as in :meth:`reformat`.
+  if `out` is frame:
+    raise ValueError("out must not be the frame being converted")
   if `out`.raw.hw_frames_ctx != nil or lib.av_frame_is_writable(`out`.raw) == 0:
     raise ValueError("out must be writable and not a hardware frame")
   # swscale may convert rows in 16-pixel blocks, which can overrun shorter rows
@@ -281,6 +287,10 @@ proc withoutJ(fmt: lib.AVPixelFormat): lib.AVPixelFormat {.raises: [].} =
   of lib.AV_PIX_FMT_YUVJ440P: lib.AV_PIX_FMT_YUV440P
   else: fmt
 
+proc isHwFormat(fmt: lib.AVPixelFormat): bool {.raises: [].} =
+  let desc: ptr Const[lib.AVPixFmtDescriptor] = lib.av_pix_fmt_desc_get(fmt)
+  desc != nil and (desc.flags and lib.AV_PIX_FMT_FLAG_HWACCEL) != 0
+
 proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cint, dst_format: lib.AVPixelFormat, src_colorspace, dst_colorspace, interpolation, src_color_range, dst_color_range, dst_color_trc, dst_color_primaries, threads: cint, dst: OrNone[VideoFrame] = nil): VideoFrame =
   var frame = frame
   var res: cint
@@ -293,6 +303,11 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
     frame_sw.copyInternalAttributes(frame, data_layout = false)
     frame_sw.initUserAttributes()
     frame = frame_sw
+  # swscale aborts on a hardware pixel format.
+  if isHwFormat(cast[lib.AVPixelFormat](frame.raw.format)):
+    raise ValueError(&"Cannot reformat a {frame.format.name} frame that has no hardware frames context")
+  if isHwFormat(dst_format):
+    raise ValueError("Cannot reformat to a hardware pixel format")
   result = (if dst != nil: dst else: alloc_video_frame())
   if dst != nil:
     # a reused out must not keep the previous frame's side data and metadata
@@ -363,9 +378,12 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
     # races with another slice thread (#2431).
     if dst == nil:
       result.setup(dst_format, cuint(width), cuint(height), 0)
+    var src = frame
+    if not noop and frame.needsPadding():
+      src = frame.paddedCopy()
     releaseGil:
       # copy explicitly: swscale's copy can drop chroma rows
-      ret = (if noop: lib.av_frame_copy(result.raw, frame.raw) else: sws_scale_frame(self.raw, result.raw, frame.raw))
+      ret = (if noop: lib.av_frame_copy(result.raw, frame.raw) else: sws_scale_frame(self.raw, result.raw, src.raw))
   finally:
     frame.raw.format = frameSrcFormat
     frame.raw.colorspace = frameSrcColorspace

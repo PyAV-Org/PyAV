@@ -9,7 +9,7 @@ from av/dictionary import Dictionary
 from av/error import err_check
 from av/sidedata/sidedata import get_display_rotation
 from av/utils import check_ndarray
-from av/video/plane import DLManagedTensor, VideoPlane, kCPU, kCuda, kUInt
+from av/video/plane import DLManagedTensor, VideoPlane, kCPU, kCuda, kFloat, kUInt
 from cpython/buffer import Py_buffer, PyBUF_SIMPLE, PyBUF_WRITABLE, PyBuffer_Release, PyObject_GetBuffer
 from cpython/exc import PyErr_Clear
 from cpython/pycapsule import PyCapsule_GetPointer, PyCapsule_IsValid, PyCapsule_SetName
@@ -180,6 +180,10 @@ proc consumeDlpack(obj, stream: PyObject): ptr DLManagedTensor =
   if PyCapsule_SetName(capsule, "used_dltensor") != 0:
     raise RuntimeError("PyCapsule_SetName failed")
 
+proc dlpackReadonly(obj: PyObject): bool =
+  ## DLPack can't say a tensor is read-only, but a plane's frame can.
+  obj of VideoPlane and cast[VideoPlane](obj).frame.readonly
+
 proc dlpackAvbufferFree(opaque: pointer, data: ptr uint8) {.cdecl, nogil, raises: [].} =
   let managed = cast[ptr DLManagedTensor](opaque)
   if managed != nil and managed.deleter != nil:   # DLPack allows no deleter
@@ -276,7 +280,7 @@ proc flipRow(dst {.noalias.}, src {.noalias.}: ptr uint8, width, bytes_per_pixel
   else:
     for x in csize_t(0) ..< width: memcpy(dst + bytes_per_pixel * x, src + bytes_per_pixel * (width - 1 - x), bytes_per_pixel)
 
-proc copy_bytes_to_plane(img_bytes: PyObject, plane: VideoPlane, bytes_per_pixel: csize_t, flip_horizontal, flip_vertical: bool) =
+proc copyBytesToPlane(img_bytes: PyObject, plane: VideoPlane, bytes_per_pixel: csize_t, flip_horizontal, flip_vertical: bool) =
   let i_buf: MemoryView[Const[uint8]] = img_bytes
   let iStride: csize_t = plane.width * bytes_per_pixel
   let o_buf: MemoryView[uint8] = plane
@@ -287,6 +291,12 @@ proc copy_bytes_to_plane(img_bytes: PyObject, plane: VideoPlane, bytes_per_pixel
   let iSize = iStride * height
   if csize_t(len(i_buf)) < iSize:
     raise ValueError(&"expected {iSize} bytes for the plane, got {len(i_buf)}")
+  # The buffer of a bottom-up plane (negative linesize) starts at its last row.
+  var dst: ptr uint8 = addr o_buf[0]
+  var dstStride = cint(oStride)
+  if plane.line_size < 0:
+    dst = dst + (height - 1) * oStride
+    dstStride = -dstStride
   if not flip_horizontal:
     # One call copies every row, instead of a slice copy per row.
     var src: ptr Const[uint8] = addr i_buf[0]
@@ -294,20 +304,21 @@ proc copy_bytes_to_plane(img_bytes: PyObject, plane: VideoPlane, bytes_per_pixel
     if flip_vertical:
       src = addr i_buf[(height - 1) * iStride]
       srcStride = -srcStride
-    lib.av_image_copy_plane(addr o_buf[0], cint(oStride), src, srcStride, cint(iStride), cint(plane.height))
+    lib.av_image_copy_plane(dst, dstStride, src, srcStride, cint(iStride), cint(plane.height))
     return
   let src = cast[ptr uint8](addr i_buf[0])
-  let dst: ptr uint8 = addr o_buf[0]
   let width = csize_t(plane.width)
   releaseGil:
     for row in csize_t(0) ..< height:
-      flipRow(dst + row * oStride, src + (if flip_vertical: height - 1 - row else: row) * iStride, width, bytes_per_pixel)
+      flipRow(dst + ptrdiff_t(row) * dstStride, src + (if flip_vertical: height - 1 - row else: row) * iStride, width, bytes_per_pixel)
 
-proc copy_array_to_plane(array: PyObject, plane: VideoPlane, bytes_per_pixel: csize_t) =
+proc copyArrayToPlane(array: PyObject, plane: VideoPlane, bytes_per_pixel: csize_t) =
   var array = array
+  if array.size == 0:
+    return  # nothing to copy, and a memoryview of it can't be cast
   if not array.flags.c_contiguous:
     array = array.copy()
-  copy_bytes_to_plane(memoryview(array).`cast`("B"), plane, bytes_per_pixel, false, false)
+  copyBytesToPlane(memoryview(array).`cast`("B"), plane, bytes_per_pixel, false, false)
 
 proc copy_array_to_frame(array: PyObject, frame: VideoFrame) =
   ## Copy an array holding the frame's planes one after another, without
@@ -460,7 +471,7 @@ proc copy_array_swapped(array: PyObject, frame: VideoFrame, bytes_per_pixel: csi
   ## Copy an array of pixels to the frame's one plane, with the bytes of
   ## every component, `itemsize` wide, reversed.
   if not array.flags.c_contiguous or not array.flags.aligned:
-    copy_array_to_plane(array, VideoPlane(frame, 0), bytes_per_pixel)
+    copyArrayToPlane(array, VideoPlane(frame, 0), bytes_per_pixel)
     releaseGil:
       swapFrame(frame.raw, itemsize)
     return
@@ -483,7 +494,7 @@ proc views_frame(array: PyObject, frame: VideoFrame): bool =
     base = getattr(base, "base", nil)
   false
 
-proc useful_array(plane: VideoPlane, bytes_per_pixel: cuint = 1, dtype: PyStr = "uint8"): PyObject {.inline.} =
+proc usefulArray(plane: VideoPlane, bytes_per_pixel: cuint = 1, dtype: PyStr = "uint8"): PyObject {.inline.} =
   ## Return the useful part of the VideoPlane as a strided array.
   ##
   ## We are simply creating a view that discards any padding which was added for
@@ -522,8 +533,13 @@ type VideoFrame* {.final.} = ref object of Frame
   itsCudaCtx: OrNone[CudaContext]
   format* {.readonly.}: VideoFormat
   itsDeviceId*: cint
+  isBorrowed*: bool   ## its data is the caller's memory, with no padding
 
 proc `=cinit`(self: VideoFrame, width, height: PyObject = 0, format: PyObject = "yuv420p") =
+  # setup() takes them unsigned, but AVFrame holds a C int.
+  if width > high(cint) or height > high(cint):
+    raise OverflowError("width and height must fit in a C int")
+
   self.setup(get_pix_fmt(format), width, height)
 
 proc setup*(self: VideoFrame, format: lib.AVPixelFormat, width, height: cuint, align: cint = 16) =
@@ -951,6 +967,27 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
     PyBuffer_Release(addr view)
     err_check(res)
     return joined.reshape(-1, frame.raw.width)
+  if frame.raw.width == 0 or frame.raw.height == 0:
+    # No planes are allocated: return an empty array of the usual shape.
+    let h = frame.raw.height
+    let w = frame.raw.width
+    if fmt == lib.AV_PIX_FMT_PAL8:
+      return (np.empty((h, w), dtype = "uint8"), np.zeros((256, 4), dtype = "uint8"))
+    if fmt == lib.AV_PIX_FMT_NV12:
+      return np.empty((0, w), dtype = "uint8")
+    if info.known:
+      let dtype: PyStr = npDtypeNames[info.dtype]
+      var channels = cint(cuint(info.itemsize) div npDtypeSizes[dtype])
+      var planeCount: cint = 0
+      for i in 0 ..< frame.format.raw.nb_components:
+        planeCount = max(planeCount, frame.format.raw.comp[i].plane + 1)
+      if planeCount > 1:
+        channels = planeCount
+      if channels == 1:
+        return np.empty((h, w), dtype = dtype)
+      if planeCount > 1 and not channel_last and fmt in {lib.AV_PIX_FMT_YUV444P, lib.AV_PIX_FMT_YUVJ444P}:
+        return np.empty((channels, h, w), dtype = dtype)
+      return np.empty((h, w, channels), dtype = dtype)
   let planes: PyTupleOf[VideoPlane] = frame.planes
   # cases planes are simply concatenated in shape (height, width, channels)
   if info.known:
@@ -964,7 +1001,7 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
     let swap = info.bigEndian != isBigEndian
     if numPlanes == 1:
       # shortcut, avoid memory copy
-      array = useful_array(planes[0], itemsize, dtype)
+      array = usefulArray(planes[0], itemsize, dtype)
     else:
       # general case
       # Copying whole planes is far cheaper than interleaving them, so
@@ -984,7 +1021,7 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
       else:
         for i in 0 ..< numPlanes:
           # The planes of gbr hold channels 1, 2 and 0 of rgb.
-          let plane_array = useful_array(planes[(if isGbr and i < 3: (i + 2) mod 3 else: i)], itemsize, dtype)
+          let plane_array = usefulArray(planes[(if isGbr and i < 3: (i + 2) mod 3 else: i)], itemsize, dtype)
           if channelFirst:
             array[i] = plane_array
           else:
@@ -1006,19 +1043,25 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
     PyBuffer_Release(addr view)
     return array
   if fmt == lib.AV_PIX_FMT_PAL8:
-    let image = useful_array(planes[0])
+    let image = usefulArray(planes[0])
     let palette = np.frombuffer(planes[1], "i4").astype(">i4").reshape(-1, 1).view(np.uint8)
     return (image, palette)
   if fmt == lib.AV_PIX_FMT_NV12:
-    return np.hstack([useful_array(planes[0]).reshape(-1), useful_array(planes[1], 2).reshape(-1)]).reshape(-1, frame.raw.width)
+    return np.hstack([usefulArray(planes[0]).reshape(-1), usefulArray(planes[1], 2).reshape(-1)]).reshape(-1, frame.raw.width)
   raise ValueError(&"Conversion to numpy array with format `{frame.format.name}` is not yet supported")
 
 proc set_image(self: VideoFrame, img: PyObject) {.def.} =
   ## Update content from a ``PIL.Image``.
   var img = img
+  if self.format.name != "rgb24":
+    raise ValueError(&"set_image() needs an rgb24 frame, not {self.format.name}")
+
+  if img.size[0] != self.raw.width or img.size[1] != self.raw.height:
+    raise ValueError(&"the image is {img.size[0]}x{img.size[1]}, but the frame is {self.raw.width}x{self.raw.height}")
+
   if img.mode != "RGB":
     img = img.convert("RGB")
-  copy_bytes_to_plane(img.tobytes(), self.planes[0], 3, false, false)
+  copyBytesToPlane(img.tobytes(), self.planes[0], 3, false, false)
 
 proc from_image(_: typedesc[VideoFrame], img: PyObject): VideoFrame {.def.} =
   ## Construct a frame from a ``PIL.Image``.
@@ -1183,6 +1226,21 @@ proc from_numpy_buffer(_: typedesc[VideoFrame], array: PyObject, format: PyStr =
   result = alloc_video_frame()
   result.`_ image_fill_pointers_numpy`(array, width, height, linesizes, format)
 
+proc paddedCopy*(frame: VideoFrame): VideoFrame =
+  ## A copy of a frame whose data is the caller's memory. swscale reads a
+  ## narrow row in blocks that run past its end, and that memory has no
+  ## padding there.
+  result = alloc_video_frame()
+  result.raw.format = frame.raw.format
+  result.raw.width = frame.raw.width
+  result.raw.height = frame.raw.height
+  err_check(lib.av_frame_get_buffer(result.raw, 0))
+  err_check(lib.av_frame_copy(result.raw, frame.raw))
+  err_check(lib.av_frame_copy_props(result.raw, frame.raw))
+
+proc needsPadding*(frame: VideoFrame): bool =
+  frame.isBorrowed and frame.raw.width < 16
+
 proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height: PyObject, linesizes: PyTuple, format: PyObject) {.def.} =
   # If you want to use the numpy notation, then you need to include the following lines at the top of the file:
   #      cimport numpy as cnp
@@ -1215,7 +1273,45 @@ proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height: PyOb
   self.raw.height = height
   for i, linesize in linesizes:
     self.raw.linesize[i] = linesize
-  let required = err_check(lib.av_image_fill_pointers(self.raw.data, cast[lib.AVPixelFormat](self.raw.format), self.raw.height, cPtr, self.raw.linesize))
+  var required: Py_ssize_t = err_check(lib.av_image_fill_pointers(self.raw.data, cast[lib.AVPixelFormat](self.raw.format), self.raw.height, cPtr, self.raw.linesize))
+  # The last row ends at its last pixel: a view's row padding there may be
+  # past the end of the memory.
+  let last = len(linesizes) - 1
+  if required > 0:
+    required -= self.raw.linesize[last] - minLinesizes[last]
+  # The planes may use memory of the array this one is a view of (yuv420p
+  # chroma rows in the padding of the array's rows), but no more than that.
+  import py/numpy as np
+  var root = buffer
+  var owner: PyObject = root.base
+  while owner != nil:
+    if not isinstance(owner, np.ndarray):
+      owner = getattr(owner, "base", nil)   # as_strided() puts a holder between
+      if not isinstance(owner, np.ndarray):
+        break
+    root = owner
+    owner = root.base
+  # Memory that is not an array's (a bytearray, an mmap) counts in full.
+  var known = true
+  owner = root.base
+  if owner != nil:
+    try:
+      root = np.frombuffer(owner, np.uint8)
+    except Exception:
+      known = false
+  let rootData: Py_ssize_t = root.ctypes.data
+  var available: Py_ssize_t = rootData - cData + root.itemsize
+  let ndim: int = root.ndim
+  for i in 0 ..< ndim:
+    let stride: Py_ssize_t = root.strides[i]
+    let count: Py_ssize_t = root.shape[i]
+    if stride > 0:
+      available += (count - 1) * stride
+  if root.size == 0:
+    available = 0
+  if known and required > available:
+    raise ValueError(&"the frame needs {required} bytes of the array's memory, which has {available}")
+
   let py_buf = cast[PyObject](buffer)
   # The data is borrowed from the array, which may be read-only. (Read this,
   # which may raise, before taking the reference FFmpeg's buffer will own.)
@@ -1226,6 +1322,7 @@ proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height: PyOb
     Py_DECREF(py_buf)
     raise MemoryError("av_buffer_create failed")
 
+  self.isBorrowed = true
   self.initUserAttributes()
 
 proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb24", channel_last: PyObject = false): VideoFrame {.def.} =
@@ -1278,7 +1375,7 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb
     for i in 0 ..< nbChannels:
       # The planes of gbr hold channels 1, 2 and 0 of rgb.
       let channel: cint = (if isGbr and i < 3: (i + 1) mod 3 else: i)
-      copy_array_to_plane(array[0..^1, 0..^1, channel], VideoPlane(result, i), csize_t(componentSize))
+      copyArrayToPlane(array[0..^1, 0..^1, channel], VideoPlane(result, i), csize_t(componentSize))
     if swap:
       releaseGil:
         swapFrame(result.raw, componentSize)
@@ -1290,7 +1387,9 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb
     check_ndarray(palette, "uint8", 2)
     check_ndarray_shape(palette, palette.shape == (256, 4))
     result = VideoFrame(image.shape[1], image.shape[0], format)
-    copy_array_to_plane(image, VideoPlane(result, 0), 1)
+    if image.size == 0:
+      return  # no planes are allocated, the palette's included
+    copyArrayToPlane(image, VideoPlane(result, 0), 1)
     VideoPlane(result, 1).update(palette.view(">i4").astype("i4").tobytes())
     return
   elif format in {"yuv420p", "yuvj420p"}:
@@ -1355,7 +1454,7 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb
     if format.endswith("be") != isBigEndian:
       copy_array_swapped(array, result, 6, 2)
     else:
-      copy_array_to_plane(array, VideoPlane(result, 0), 6)
+      copyArrayToPlane(array, VideoPlane(result, 0), 6)
     return
   elif format in {"rgbf32be", "rgbf32le"}:
     check_ndarray(array, "float32", 3)
@@ -1364,7 +1463,7 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb
     if format.endswith("be") != isBigEndian:
       copy_array_swapped(array, result, 12, 4)
     else:
-      copy_array_to_plane(array, VideoPlane(result, 0), 12)
+      copyArrayToPlane(array, VideoPlane(result, 0), 12)
     return
   elif format in {"rgba64be", "rgba64le", "bgra64be", "bgra64le"}:
     check_ndarray(array, "uint16", 3)
@@ -1373,7 +1472,7 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb
     if format.endswith("be") != isBigEndian:
       copy_array_swapped(array, result, 8, 2)
     else:
-      copy_array_to_plane(array, VideoPlane(result, 0), 8)
+      copyArrayToPlane(array, VideoPlane(result, 0), 8)
     return
   elif format in {"rgbaf16be", "rgbaf16le"}:
     check_ndarray(array, "float16", 3)
@@ -1382,7 +1481,7 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb
     if format.endswith("be") != isBigEndian:
       copy_array_swapped(array, result, 8, 2)
     else:
-      copy_array_to_plane(array, VideoPlane(result, 0), 8)
+      copyArrayToPlane(array, VideoPlane(result, 0), 8)
     return
   elif format in {"rgbaf32be", "rgbaf32le"}:
     check_ndarray(array, "float32", 3)
@@ -1391,7 +1490,7 @@ proc from_ndarray(_: typedesc[VideoFrame], array: PyObject, format: PyStr = "rgb
     if format.endswith("be") != isBigEndian:
       copy_array_swapped(array, result, 16, 4)
     else:
-      copy_array_to_plane(array, VideoPlane(result, 0), 16)
+      copyArrayToPlane(array, VideoPlane(result, 0), 16)
     return
   elif format == "nv12":
     check_ndarray(array, "uint8", 2)
@@ -1416,9 +1515,9 @@ proc from_bytes(_: typedesc[VideoFrame], img_bytes: PyBytes, width, height: PyIn
   ## :param bool flip_vertical: Mirror the image top-to-bottom while copying.
   result = VideoFrame(width, height, format)
   if format == "rgba":
-    copy_bytes_to_plane(img_bytes, VideoPlane(result, 0), 4, flip_horizontal, flip_vertical)
+    copyBytesToPlane(img_bytes, VideoPlane(result, 0), 4, flip_horizontal, flip_vertical)
   elif format in {"bayer_bggr8", "bayer_rggb8", "bayer_gbrg8", "bayer_grbg8", "bayer_bggr16le", "bayer_rggb16le", "bayer_gbrg16le", "bayer_grbg16le", "bayer_bggr16be", "bayer_rggb16be", "bayer_gbrg16be", "bayer_grbg16be"}:
-    copy_bytes_to_plane(img_bytes, VideoPlane(result, 0), csize_t(if format.endswith("8"): 1 else: 2), flip_horizontal, flip_vertical)
+    copyBytesToPlane(img_bytes, VideoPlane(result, 0), csize_t(if format.endswith("8"): 1 else: 2), flip_horizontal, flip_vertical)
   else:
     raise NotImplementedError(&"Format '{format}' is not supported.")
 
@@ -1637,14 +1736,18 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
       frame.raw.format = swFmt
     let y_ptr = cast[ptr uint8](m0.dl_tensor.data) + cast[csize_t](m0.dl_tensor.byte_offset)
     let uv_ptr = cast[ptr uint8](m1.dl_tensor.data) + cast[csize_t](m1.dl_tensor.byte_offset)
-    frame.raw.buf[0] = lib.av_buffer_create(y_ptr, y_size, dlpackAvbufferFree, cast[pointer](m0), 0)
+    let readonly = dlpackReadonly(planes[0]) or dlpackReadonly(planes[1])
+    let bufFlags: cint = (if readonly: lib.AV_BUFFER_FLAG_READONLY else: 0)
+    frame.readonly = readonly
+    frame.isBorrowed = dev_type0 == kCPU
+    frame.raw.buf[0] = lib.av_buffer_create(y_ptr, y_size, dlpackAvbufferFree, cast[pointer](m0), bufFlags)
     if frame.raw.buf[0] == nil:
       raise MemoryError("av_buffer_create failed for plane 0")
 
     frame.raw.data[0] = y_ptr
     frame.raw.linesize[0] = y_linesize
     m0 = nil
-    frame.raw.buf[1] = lib.av_buffer_create(uv_ptr, uv_size, dlpackAvbufferFree, cast[pointer](m1), 0)
+    frame.raw.buf[1] = lib.av_buffer_create(uv_ptr, uv_size, dlpackAvbufferFree, cast[pointer](m1), bufFlags)
     if frame.raw.buf[1] == nil:
       raise MemoryError("av_buffer_create failed for plane 1")
 
@@ -1702,6 +1805,8 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: l
     raise NotImplementedError("big-endian formats are not supported for DLPack import")
 
   let expectedBits = itemsize * 8
+  let isFloat = (desc.flags and lib.AV_PIX_FMT_FLAG_FLOAT) != 0
+  let expectedCode = (if isFloat: kFloat else: kUInt)
   if device_id != nil and device_id != 0:
     raise ValueError("device_id must be 0 for CPU tensors")
 
@@ -1712,6 +1817,11 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: l
   try:
     frame = alloc_video_frame()
     frame.raw.format = sw_fmt
+    frame.isBorrowed = true
+    for p in 0 ..< nbPlanes:
+      if dlpackReadonly(planes[p]):
+        frame.readonly = true
+    let bufFlags: cint = (if frame.readonly: lib.AV_BUFFER_FLAG_READONLY else: 0)
     for p in 0 ..< nbPlanes:
       m = consumeDlpack(planes[p], stream)
       if m.dl_tensor.device_type != kCPU:
@@ -1720,7 +1830,7 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: l
       if m.dl_tensor.device_id != 0:
         raise ValueError("CPU DLPack tensors must have device_id == 0")
 
-      if m.dl_tensor.dtype.code != kUInt or m.dl_tensor.dtype.bits != expectedBits or m.dl_tensor.dtype.lanes != 1:
+      if m.dl_tensor.dtype.code != expectedCode or m.dl_tensor.dtype.bits != expectedBits or m.dl_tensor.dtype.lanes != 1:
         raise TypeError(&"unexpected dtype for plane {p}")
 
       if m.dl_tensor.ndim != 2:
@@ -1760,7 +1870,7 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: l
       let linesize = cast[PyInt](pitch_elems * itemsize)
       let size = cast[PyInt](linesize * exp_h)
       let raw = cast[ptr uint8](m.dl_tensor.data) + cast[csize_t](m.dl_tensor.byte_offset)
-      frame.raw.buf[p] = lib.av_buffer_create(raw, size, dlpackAvbufferFree, cast[pointer](m), 0)
+      frame.raw.buf[p] = lib.av_buffer_create(raw, size, dlpackAvbufferFree, cast[pointer](m), bufFlags)
       if frame.raw.buf[p] == nil:
         raise MemoryError(&"av_buffer_create failed for plane {p}")
 

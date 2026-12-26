@@ -99,6 +99,16 @@ method bufSize(self: VideoPlane): csize_t =
   self.refresh()
   self.size
 
+method bufPtr(self: VideoPlane): pointer =
+  result = self.frame.raw.extended_data[self.index]
+  let lineSize = self.frame.raw.linesize[self.index]
+  if lineSize < 0 and result != nil:
+    # A bottom-up plane's data points at its first row, the one at the
+    # highest address: the buffer starts at its last row.
+    {.cast(raises: []).}:
+      self.refresh()
+    result = cast[ptr cchar](result) + (cint(self.itsHeight) - 1) * lineSize
+
 proc width(self: VideoPlane): cuint {.def, property.} =
   ## Width of this plane, in pixels.
   self.refresh()
@@ -125,12 +135,7 @@ proc `=getbuffer`(self: VideoPlane, view: ptr Py_buffer, flags: cint) =
     raise ValueError("buffer is not writable")
 
   let size = self.bufSize()
-  var raw: pointer = self.bufPtr()
-  let lineSize = self.frame.raw.linesize[self.index]
-  if lineSize < 0:
-    let height = cint(self.itsHeight)
-    raw = cast[ptr cchar](raw) + (height - 1) * lineSize
-  PyBuffer_FillInfo(view, self, raw, Py_ssize_t(size), not self.bufWriteable(), flags)
+  PyBuffer_FillInfo(view, self, self.bufPtr(), Py_ssize_t(size), not self.bufWriteable(), flags)
   self.bufExported(1)
 
 proc `=releasebuffer`(self: VideoPlane, view: ptr Py_buffer) =
@@ -176,6 +181,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
   let p010le = get_pix_fmt("p010le")
   let p016le = get_pix_fmt("p016le")
   var ndim, bits, itemsize: cint
+  var code = kUInt
   var s0, s1, s2: int64
   var st0, st1, st2: int64
   if swFmt == nv12:
@@ -189,8 +195,9 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
       st1 = 1
     elif self.index == 1:
       ndim = 3
-      s0 = self.frame.raw.height div 2
-      s1 = self.frame.raw.width div 2
+      # the plane's own size: chroma rounds up for an odd frame
+      s0 = int64(self.itsHeight)
+      s1 = int64(self.itsWidth)
       s2 = 2
       st0 = line_size
       st1 = 2
@@ -211,8 +218,8 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
       st1 = 1
     elif self.index == 1:
       ndim = 3
-      s0 = self.frame.raw.height div 2
-      s1 = self.frame.raw.width div 2
+      s0 = int64(self.itsHeight)
+      s1 = int64(self.itsWidth)
       s2 = 2
       st0 = line_size div itemsize
       st1 = 2
@@ -257,6 +264,8 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
     if itemsize == 2 and (desc.flags and lib.AV_PIX_FMT_FLAG_BE) != 0:
       raise NotImplementedError("big-endian formats are not supported for DLPack export")
 
+    if (desc.flags and lib.AV_PIX_FMT_FLAG_FLOAT) != 0:
+      code = kFloat
     bits = itemsize * 8
     if line_size mod itemsize != 0:
       raise ValueError("linesize is not aligned to dtype")
@@ -327,7 +336,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
   managed.dl_tensor.device_type = deviceType
   managed.dl_tensor.device_id = deviceId
   managed.dl_tensor.ndim = ndim
-  managed.dl_tensor.dtype = DLDataType(code = kUInt, bits = uint8(bits), lanes = 1)
+  managed.dl_tensor.dtype = DLDataType(code = code, bits = uint8(bits), lanes = 1)
   managed.dl_tensor.shape = shape
   managed.dl_tensor.strides = strides
   managed.dl_tensor.byte_offset = 0

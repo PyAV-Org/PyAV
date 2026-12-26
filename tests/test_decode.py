@@ -551,6 +551,38 @@ def test_videotoolbox_planes_match_downloaded_frame(path: str, sw_format: str) -
         assert np.array_equal(np.from_dlpack(mapped), np.from_dlpack(plane))
 
 
+def test_hardware_frame_resize_without_format() -> None:
+    device_type = hwaccel_device_type()
+
+    hw_frame = decode_first_video_frame(
+        fate_suite("h264/extradata-reload-multi-stsd.mov"),
+        av.codec.hwaccel.HWAccel(
+            device_type=device_type,
+            is_hw_owned=True,
+            allow_software_fallback=False,
+        ),
+    )
+    assert hw_frame.sw_format is not None
+
+    # Without a format, the downloaded frame keeps its software format.
+    resized = hw_frame.reformat(width=128, height=64)
+    assert resized.format.name == hw_frame.sw_format.name
+    assert (resized.width, resized.height) == (128, 64)
+
+
+def test_videotoolbox_planes_stay_read_only_through_dlpack() -> None:
+    if hwaccel_device_type() != "videotoolbox":
+        pytest.skip("only VideoToolbox frames are mapped")
+
+    frame = decode_first_video_frame(
+        fate_suite("h264/extradata-reload-multi-stsd.mov"),
+        av.codec.hwaccel.HWAccel("videotoolbox", is_hw_owned=True),
+    )
+    imported = av.VideoFrame.from_dlpack(frame.planes, format="nv12")
+    for plane in imported.planes:
+        assert memoryview(plane).readonly
+
+
 def test_hardware_frame_reformat_matches_downloaded_frame() -> None:
     device_type = hwaccel_device_type()
 
