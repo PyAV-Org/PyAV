@@ -169,6 +169,8 @@ proc size(self: InputContainer): OrNone[PyInt] {.def, property.} =
   ## Wraps :ffmpeg:`avio_size`.
   self.assertOpen()
   let size = lib.avio_size(self.raw.pb)
+  # Raise what the file's seek() did, rather than leave it for a later call.
+  self.checkError(0)
   if size >= 0: size else: nil
 
 proc programs(self: InputContainer): PyTuple {.def, property.} =
@@ -250,7 +252,6 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
   var packet: Packet
   var readPacket: ptr lib.AVPacket
   var ret: cint
-  self.set_timeout(self.read_timeout)
   try:
     for stream in streams:
       i = cuint(stream.index)
@@ -273,6 +274,9 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
       lib.av_packet_unref(readPacket)
 
       try:
+        # Armed for this read only: the deadline must not run on while
+        # the caller holds the generator, into a seek() or another read.
+        self.set_timeout(self.read_timeout)
         self.start_timeout()
         self.blockingDepth += 1
         try:
@@ -280,6 +284,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
             ret = lib.av_read_frame(self.raw, readPacket)
         finally:
           self.blockingDepth -= 1
+          self.set_timeout(nil)
 
         self.checkError(ret)
       except EOFError:
@@ -308,7 +313,6 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
         packet.raw.time_base = packet.itsStream.raw.time_base
         yield packet
   finally:
-    self.set_timeout(nil)
     lib.av_packet_free(addr readPacket)
 
 iterator decode(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs): PyObject {.def.} =
@@ -371,12 +375,15 @@ proc seek(self: InputContainer, offset: PyObject, _: KwOnly, backward: bool = tr
   if unsupported_byte_offset:
     flags = flags or lib.AVSEEK_FLAG_BYTE
   let streamIndex: cint = (if stream != nil: stream.index else: -1)
+  self.set_timeout(self.read_timeout)
+  self.start_timeout()
   self.blockingDepth += 1
   try:
     releaseGil:
       ret = lib.av_seek_frame(self.raw, streamIndex, cOffset, flags)
   finally:
     self.blockingDepth -= 1
+    self.set_timeout(nil)
 
   self.checkError(ret)
   self.flush_buffers()

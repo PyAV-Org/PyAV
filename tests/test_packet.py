@@ -211,6 +211,24 @@ class TestPacketSideData:
             ):
                 break
 
+    def test_unknown_type(self) -> None:
+        # FFmpeg has no name for it: `data_desc` used to read a NULL.
+        with pytest.raises(ValueError, match="not a packet side data type"):
+            av.packet.PacketSideData(1000, 4)  # type: ignore[call-arg]
+
+    def test_gain_map_params(self) -> None:
+        dtype = av.packet.packet_sidedata_type_from_literal("gain_map_params")
+        try:
+            sdata = av.packet.PacketSideData(dtype, 8)  # type: ignore[call-arg]
+        except ValueError:
+            raise SkipTest("FFmpeg 8 has no gain_map_params")
+
+        packet = av.Packet(b"data")
+        sdata.to_packet(packet)
+
+        assert packet.has_sidedata("gain_map_params")
+        assert [s.data_type for s in packet.iter_sidedata()] == ["gain_map_params"]
+
     def test_iter(self) -> None:
         with av.open(fate_suite("h264/extradata-reload-multi-stsd.mov")) as container:
             for pkt in container.demux():
@@ -330,3 +348,21 @@ class TestPacketSideData:
         assert original_duration is not None
         assert modified_duration is not None
         assert modified_duration > original_duration
+
+
+def test_stream_none_keeps_stream_index() -> None:
+    with av.open(fate_suite("mpegts/pmtchange.ts")) as container:
+        packet = next(container.demux(container.streams[3]))
+        packet.stream = None
+        assert packet.stream is None
+        assert packet.stream_index == 3
+
+
+def test_iter_sidedata_while_packet_changes() -> None:
+    packet = av.Packet(8)
+    for dtype, size in ((1, 16), (5, 36), (11, 10)):
+        packet.set_sidedata(av.packet.PacketSideData(dtype, size))  # type: ignore[call-arg]
+    iterator = packet.iter_sidedata()
+    assert next(iterator).data_type == "new_extradata"
+    packet.__init__(8)
+    assert list(iterator) == []

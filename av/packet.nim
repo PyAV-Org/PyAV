@@ -14,7 +14,7 @@ export Buffer, ByteSource, Stream
 # Check https://github.com/FFmpeg/FFmpeg/blob/master/libavcodec/packet.h#L41
 # for new additions in the future ffmpeg releases
 # Note: the order must follow that of the AVPacketSideDataType enum def
-let pktSideDataNames: PyTuple = ("palette", "new_extradata", "param_change", "h263_mb_info", "replay_gain", "display_matrix", "stereo_3d", "audio_service_type", "quality_stats", "fallback_track", "cpb_properties", "skip_samples", "jp_dual_mono", "strings_metadata", "subtitle_position", "matroska_block_additional", "webvtt_identifier", "webvtt_settings", "metadata_update", "mpegts_stream_id", "mastering_display_metadata", "spherical", "content_light_level", "a53_cc", "encryption_init_info", "encryption_info", "afd", "prft", "icc_profile", "dovi_conf", "s12m_timecode", "dynamic_hdr10_plus", "iamf_mix_gain_param", "iamf_info_param", "iamf_recon_gain_info_param", "ambient_viewing_environment", "frame_cropping", "lcevc", "3d_reference_displays", "rtcp_sr", "exif", "dynamic_hdr_smpte_2094_app5", "hevc_conf")
+let pktSideDataNames: PyTuple = ("palette", "new_extradata", "param_change", "h263_mb_info", "replay_gain", "display_matrix", "stereo_3d", "audio_service_type", "quality_stats", "fallback_track", "cpb_properties", "skip_samples", "jp_dual_mono", "strings_metadata", "subtitle_position", "matroska_block_additional", "webvtt_identifier", "webvtt_settings", "metadata_update", "mpegts_stream_id", "mastering_display_metadata", "spherical", "content_light_level", "a53_cc", "encryption_init_info", "encryption_info", "afd", "prft", "icc_profile", "dovi_conf", "s12m_timecode", "dynamic_hdr10_plus", "iamf_mix_gain_param", "iamf_info_param", "iamf_recon_gain_info_param", "ambient_viewing_environment", "frame_cropping", "lcevc", "3d_reference_displays", "rtcp_sr", "exif", "dynamic_hdr_smpte_2094_app5", "hevc_conf", "gain_map_params")
 var pktSideDataT: PyObject = nil
 
 proc `=getattr`(name: PyStr): PyObject {.def.} =
@@ -53,6 +53,8 @@ proc from_packet(_: typedesc[PacketSideData], packet: Packet, data_type: PyObjec
   packetSidedataFromPacket(packet.raw, packet_sidedata_type_from_literal(data_type))
 
 proc `=cinit`(self: PacketSideData, dtype: lib.AVPacketSideDataType, size: csize_t) =
+  if lib.av_packet_side_data_name(dtype) == nil:
+    raise ValueError(&"{cint(dtype)} is not a packet side data type")
   self.dtype = dtype
   releaseGil:
     if size == 0:
@@ -291,8 +293,9 @@ proc stream(self: Packet): OrNone[Stream] {.def, property.} =
   ## The :class:`Stream` this packet was demuxed from, or ``None``.
   self.itsStream
 
-proc `stream=`(self: Packet, stream: Stream) {.def.} =
-  self.raw.stream_index = stream.index
+proc `stream=`(self: Packet, stream: OrNone[Stream]) {.def.} =
+  if stream != nil:
+    self.raw.stream_index = stream.index
   self.itsStream = stream
 
 proc time_base(self: Packet): AVRational {.def, property.} =
@@ -438,5 +441,8 @@ iterator iter_sidedata(self: Packet): Iterator[PacketSideData] {.def.} =
   ## iterate over side data of this packet.
   ##
   ## :yield: :class:`~av.packet.PacketSideData` object
-  for i in 0 ..< self.raw.side_data_elems:
+  # The packet may change while this is suspended.
+  var i: cint = 0
+  while i < self.raw.side_data_elems:
     yield packetSidedataFromPacket(self.raw, self.raw.side_data[i].`type`)
+    i += 1

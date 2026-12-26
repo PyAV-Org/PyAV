@@ -666,3 +666,49 @@ def test_codec_context_is_cctx_alias() -> None:
         mux = output.add_mux_stream("h264", width=16, height=16)
         assert mux.cctx is None
         assert mux.codec_context is None
+
+
+def test_add_data_stream_options_need_codec_context() -> None:
+    with av.open(io.BytesIO(), "w", format="mpegts") as output:
+        with pytest.raises(ValueError, match="no options"):
+            output.add_data_stream(options={"a": "b"})
+        with pytest.raises(ValueError, match="no options"):
+            output.add_data_stream("klv", options={"a": "b"})
+
+        assert len(output.streams) == 0
+        assert output.add_data_stream("klv", options={}).index == 0
+
+
+def test_failed_add_stream_leaves_no_stream() -> None:
+    # FFmpeg cannot remove a stream, so nothing may raise once one is made.
+    with (
+        av.open(fate_suite("h264/interlaced_crop.mp4")) as input_,
+        av.open(io.BytesIO(), "w", format="matroska") as output,
+    ):
+        template = input_.streams.video[0]
+
+        with pytest.raises(OverflowError):
+            output.add_stream("aac", rate=2**40)
+        with pytest.raises(ValueError):
+            output.add_stream("mpeg4", pix_fmt="nope")
+        with pytest.raises(OverflowError):
+            output.add_stream("mpeg4", id=2**40)
+        with pytest.raises(OverflowError):
+            output.add_mux_stream("aac", rate=2**40)
+        with pytest.raises(ValueError):
+            output.add_mux_stream("aac", discard="nope")
+        with pytest.raises(AttributeError):
+            output.add_stream_from_template(template, bogus=1)
+        with pytest.raises(OverflowError):
+            output.add_stream_from_template(template, id=2**40)
+        with pytest.raises(UnicodeEncodeError):
+            output.add_attachment("\ud800", "text/plain", b"x")
+
+        assert len(output.streams) == 0
+
+        # The container is still usable.
+        video = output.add_stream("mpeg4", id=7, bit_rate=123456)
+        audio = output.add_mux_stream("aac", rate=44100, id=8)
+        assert (video.index, video.id, video.cctx.bit_rate) == (0, 7, 123456)
+        assert (audio.index, audio.id) == (1, 8)
+        assert len(output.streams) == 2
