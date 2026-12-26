@@ -35,6 +35,7 @@ Features:
 
 - Add ``VideoFrame.reformat_to()`` and ``VideoReformatter.reformat_to()`` to convert into an existing frame, e.g. one from ``VideoFrame.from_numpy_buffer()``, by :gh-user:`yyyar` in (:pr:`2580`).
 - Every stream type has ``drain()``; a stream that can't encode raises, as its ``encode()`` does, by :gh-user:`WyattBlue` in (:pr:`2576`).
+- ``VideoFrame.planes`` maps a VideoToolbox frame to read-only planes in system memory, without a copy.
 - Build abi3t wheels for Python 3.15 and later: one binary that every CPython from 3.15 on loads, with or without the GIL (PEP 803), by :gh-user:`WyattBlue` in (:pr:`2582`, :pr:`2586`).
 - Cython is no longer a build requirement, and the sdist is less than half the size, by :gh-user:`WyattBlue` in (:pr:`2604`).
 - Support Python 3.11 again, by :gh-user:`WyattBlue` in (:pr:`2623`), closes :issue:`2501`.
