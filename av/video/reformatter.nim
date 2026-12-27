@@ -340,6 +340,7 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
   let frameSrcColorspace: lib.AVColorSpace = frame.raw.colorspace
   let frameSrcColorRange: lib.AVColorRange = frame.raw.color_range
   let frameSrcFormat = frame.raw.format
+  let frameSrcFlags = frame.raw.flags
   # The source frame's tags are changed for swscale below, so restore them
   # however this ends, including when allocation or scaling raises.
   var ret: cint
@@ -361,6 +362,10 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
     if src_color_range != lib.AVCOL_RANGE_UNSPECIFIED:
       # So that swscale takes the range asked for, not a J format's.
       frame.raw.format = cint(withoutJ(cast[lib.AVPixelFormat](frame.raw.format)))
+    # swscale scales the fields of a frame flagged as interlaced one by
+    # one, which the scale filter does only when asked (interl=1).
+    frame.raw.flags = frame.raw.flags and not lib.AV_FRAME_FLAG_INTERLACED
+    result.raw.flags = result.raw.flags and not lib.AV_FRAME_FLAG_INTERLACED
     # Shortcut if sws_scale_frame would be a no-op
     let noop = sws_is_noop(result.raw, frame.raw) != 0
     if noop and dst == nil:
@@ -385,6 +390,9 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
       # copy explicitly: swscale's copy can drop chroma rows
       ret = (if noop: lib.av_frame_copy(result.raw, frame.raw) else: sws_scale_frame(self.raw, result.raw, src.raw))
   finally:
+    frame.raw.flags = frameSrcFlags
+    if result != frame:
+      result.raw.flags = result.raw.flags or (frameSrcFlags and lib.AV_FRAME_FLAG_INTERLACED)
     frame.raw.format = frameSrcFormat
     frame.raw.colorspace = frameSrcColorspace
     frame.raw.color_range = frameSrcColorRange

@@ -412,3 +412,42 @@ def test_mux_rejects_non_packets() -> None:
         output.add_stream("mpeg4", rate=24)
         with pytest.raises(TypeError):
             output.mux([None])  # type: ignore[list-item]
+
+
+def test_sample_aspect_ratio_of_stream() -> None:
+    # ffv1 does not carry it, so matroska writes the stream's.
+    buf = io.BytesIO()
+    with av.open(buf, "w", format="matroska") as output:
+        stream = output.add_stream("ffv1", rate=24)
+        stream.codec_context.width = stream.codec_context.height = 64
+        stream.codec_context.pix_fmt = "yuv420p"
+        stream.codec_context.sample_aspect_ratio = Fraction(4, 3)
+        output.mux(stream.encode(av.VideoFrame(64, 64, "yuv420p")))
+        output.mux(stream.encode(None))
+
+    buf.seek(0)
+    with av.open(buf) as result:
+        assert result.streams.video[0].sample_aspect_ratio == Fraction(4, 3)
+
+
+def test_template_keeps_stream_fields() -> None:
+    buf = io.BytesIO()
+    with (
+        av.open(fate_suite("mov/displaymatrix.mov")) as input_,
+        av.open(buf, "w", format="matroska") as output,
+    ):
+        template = input_.streams.video[0]
+        assert template.sample_aspect_ratio == Fraction(1, 2)
+        stream = output.add_stream_from_template(template)
+        assert stream.disposition == template.disposition
+        for packet in input_.demux(template):
+            if packet.dts is not None:
+                packet.stream = stream
+                output.mux(packet)
+
+    buf.seek(0)
+    with av.open(buf) as result:
+        video = result.streams.video[0]
+        assert video.sample_aspect_ratio == Fraction(1, 2)
+        assert video.disposition & av.stream.Disposition.default
+        assert 29 < video.average_rate < 31

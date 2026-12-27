@@ -103,6 +103,11 @@ Fixes:
 - A ``time_base`` assignment that fails leaves the old value whole, and ``AVRational(-2**63, n)`` reduces or raises ``OverflowError`` instead of giving 0, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - ``AudioLayout.name`` is no longer cut off at 128 characters, by :gh-user:`WyattBlue` in (:pr:`2633`).
 - A repeated log message is given to the ``logging.Capture`` it was logged in, not to the next one, by :gh-user:`WyattBlue` in (:pr:`2633`).
+- The flush packets ``demux()`` yields at the end have the ``stream_index`` of their stream instead of 0, by :gh-user:`WyattBlue`.
+- ``VideoFrame.reformat()`` no longer scales the two fields of an interlaced frame apart, which gave different pixels from FFmpeg's ``scale`` filter and failed for some heights, by :gh-user:`WyattBlue`.
+- The sample aspect ratio of an encoder reaches containers that store it themselves, such as Matroska and NUT, and ``add_stream_from_template()`` keeps the template's sample aspect ratio, average frame rate, and disposition, by :gh-user:`WyattBlue`.
+- ``av.filter.loudnorm.stats()`` raises the exception of a file object's ``read()`` instead of returning partial statistics and leaving it for a later, unrelated call, by :gh-user:`WyattBlue`.
+- ``CodecContext.profile = None`` unsets the profile, and an unknown profile name raises ``ValueError`` instead of being ignored, by :gh-user:`WyattBlue`.
 
 19.X and Below
 --------------

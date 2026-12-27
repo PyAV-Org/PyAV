@@ -1970,6 +1970,20 @@ def test_from_bytes_too_short(flip_horizontal: bool) -> None:
         VideoFrame.from_bytes(bytes(10), 4, 4, flip_horizontal=flip_horizontal)
 
 
+def test_reformat_interlaced_frame() -> None:
+    with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
+        frame = next(container.decode(video=0))
+    assert frame.interlaced_frame
+
+    # swscale would scale the two fields apart, which it cannot do for
+    # every height.
+    for height in (180, 182, 270):
+        scaled = frame.reformat(width=320, height=height)
+        assert (scaled.width, scaled.height) == (320, height)
+        assert scaled.interlaced_frame
+    assert frame.interlaced_frame
+
+
 def test_reformat_hardware_format_raises() -> None:
     # swscale aborts the process on a hardware pixel format.
     frame = VideoFrame(16, 16, "yuv420p")

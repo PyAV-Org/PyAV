@@ -398,6 +398,9 @@ proc add_stream_from_template(self: OutputContainer, `template`: Stream, opaque:
     raise MemoryError("Could not allocate stream")
 
   stream.time_base = `template`.raw.time_base
+  stream.sample_aspect_ratio = `template`.raw.sample_aspect_ratio
+  stream.avg_frame_rate = `template`.raw.avg_frame_rate
+  stream.disposition = `template`.raw.disposition
   # Initialize stream codec parameters to populate the codec type.
   # Subsequent changes to the codec context will be applied just
   # before encoding starts in `start_encoding()`.
@@ -538,7 +541,13 @@ proc finalizeForOutput(stream: Stream) =
   # It prefers if we pass it parameters via this other object. Let's just copy what we want.
   err_check(lib.avcodec_parameters_from_context(stream.raw.codecpar, stream.cctx.raw))
   if stream of VideoStream:
-    stream.raw.avg_frame_rate = stream.cctx.raw.framerate
+    # A stream from a template has neither in its codec context when the
+    # container kept them (mov's pasp), and keeps the template's.
+    if stream.cctx.raw.framerate.num != 0:
+      stream.raw.avg_frame_rate = stream.cctx.raw.framerate
+    # Muxers that do not write the bitstream's read the stream's.
+    if stream.cctx.raw.sample_aspect_ratio.num != 0:
+      stream.raw.sample_aspect_ratio = stream.cctx.raw.sample_aspect_ratio
     # avcodec_parameters_from_context() overwrites codecpar.coded_side_data,
     # so inject the display matrix after it, before avformat_write_header().
     if stream.hasDisplayMatrix:
