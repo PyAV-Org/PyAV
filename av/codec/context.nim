@@ -260,6 +260,8 @@ type CodecContext* {.noPythonNew.} = ref object of RootObj
   itsStatsIn: PyBytes
   itsStatsOut: PyBytes   # pass-one stats of the current encode() call
   ctxFlags*: set[CtxFlag]
+  busy*: cint
+    ## libavcodec calls in flight; `enter()` refuses another while nonzero.
 
 proc create(_: typedesc[CodecContext], codec: PyObject, mode: PyObject = nil, hwaccel: OrNone[HWAccel] = nil): CodecContext {.def.} =
   ## Create a new codec context, choosing the appropriate subclass (e.g.
@@ -306,6 +308,14 @@ proc setup(self: CodecContext, raw: ptr lib.AVCodecContext, codec: ptr Const[lib
   # Set reasonable threading defaults.
   self.raw.thread_count = 0  # use as many threads as there are CPUs.
   self.raw.thread_type = 2  # thread within a frame. Does not change the API.
+
+proc enter*(self: CodecContext) =
+  ## Before a libavcodec call that works on the context; `busy` is counted
+  ## down again after it. A logging handler or another thread may get here
+  ## while one is running, and libavcodec cannot be entered twice.
+  if self.busy != 0:
+    raise RuntimeError("Cannot use a CodecContext while it is already encoding or decoding")
+  self.busy += 1
 
 proc assertNotOpen*(self: CodecContext, name: PyObject) =
   if lib.avcodec_is_open(self.raw) != 0:
@@ -455,8 +465,12 @@ method open(self: CodecContext, strict: bool = true) {.cpdef.} =
   let optionsPtr = addr options.raw
   var ret: cint
   # Hardware encoders can take seconds to open, so let other threads run.
-  releaseGil:
-    ret = lib.avcodec_open2(ctx, codec, optionsPtr)
+  self.enter()
+  try:
+    releaseGil:
+      ret = lib.avcodec_open2(ctx, codec, optionsPtr)
+  finally:
+    self.busy -= 1
 
   if ret < 0:
     self.raw.codec = codec
@@ -527,8 +541,12 @@ proc parse(self: CodecContext, raw_input: PyObject = nil): PyListOf[Packet] {.de
     var outSize: cint
     var consumed: cint
     while true:
-      releaseGil:
-        consumed = lib.av_parser_parse2(self.parser, self.raw, addr outData, addr outSize, inData, inSize, lib.AV_NOPTS_VALUE, lib.AV_NOPTS_VALUE, 0)
+      self.enter()
+      try:
+        releaseGil:
+          consumed = lib.av_parser_parse2(self.parser, self.raw, addr outData, addr outSize, inData, inSize, lib.AV_NOPTS_VALUE, lib.AV_NOPTS_VALUE, 0)
+      finally:
+        self.busy -= 1
 
       err_check(consumed)
       if outSize != 0:
@@ -576,8 +594,12 @@ proc is_hwaccel(self: CodecContext): bool {.def, property.} =
 # possible.
 proc sendFrame(self: CodecContext, frame: OrNone[Frame]) =
   var res: cint
-  releaseGil:
-    res = lib.avcodec_send_frame(self.raw, (if frame != nil: frame.raw else: nil))
+  self.enter()
+  try:
+    releaseGil:
+      res = lib.avcodec_send_frame(self.raw, (if frame != nil: frame.raw else: nil))
+  finally:
+    self.busy -= 1
 
   err_check(res, "avcodec_send_frame()")
 
@@ -656,8 +678,12 @@ proc recvFrame(self: CodecContext): OrNone[Frame] =
     self.nextFrame = self.allocNextFrame()
   var frame: Frame = self.nextFrame
   var res: cint
-  releaseGil:
-    res = lib.avcodec_receive_frame(self.raw, frame.raw)
+  self.enter()
+  try:
+    releaseGil:
+      res = lib.avcodec_receive_frame(self.raw, frame.raw)
+  finally:
+    self.busy -= 1
 
   if res == -EAGAIN or res == lib.AVERROR_EOF:
     return
@@ -675,8 +701,12 @@ proc recvPacket(self: CodecContext): OrNone[Packet] =
     self.nextPacket = Packet.`=new`(Packet)
   let packet = self.nextPacket
   var res: cint
-  releaseGil:
-    res = lib.avcodec_receive_packet(self.raw, packet.raw)
+  self.enter()
+  try:
+    releaseGil:
+      res = lib.avcodec_receive_packet(self.raw, packet.raw)
+  finally:
+    self.busy -= 1
 
   # libavcodec empties stats_out at the start of every receive call, so the
   # call that reports EAGAIN would wipe what the ones before it wrote.
@@ -778,9 +808,15 @@ proc decodePacket(self: CodecContext, packet: OrNone[Packet]): PyList =
       lib.av_packet_free(addr padded)
       err_check(res)
     sent = padded
-  releaseGil:
-    res = lib.avcodec_send_packet(self.raw, sent)
-  lib.av_packet_free(addr padded)
+  try:
+    self.enter()
+    try:
+      releaseGil:
+        res = lib.avcodec_send_packet(self.raw, sent)
+    finally:
+      self.busy -= 1
+  finally:
+    lib.av_packet_free(addr padded)
 
   err_check(res, "avcodec_send_packet()")
   var `out`: PyListOf[Frame] = []
@@ -799,7 +835,7 @@ proc decodePacket(self: CodecContext, packet: OrNone[Packet]): PyList =
     `out`.append(frame)
   `out`
 
-method flush_buffers(self: CodecContext) {.cpdef, raises: [].} =
+method flush_buffers(self: CodecContext) {.cpdef.} =
   ## Reset the internal codec state.
   ##
   ## Should be called before you start decoding from a new position e.g.
@@ -812,8 +848,12 @@ method flush_buffers(self: CodecContext) {.cpdef, raises: [].} =
   ## What happens to the packets it holds depends on the encoder, so drain
   ## it with :meth:`encode` first if you need them.
   if lib.avcodec_is_open(self.raw) != 0:
-    releaseGil:
-      lib.avcodec_flush_buffers(self.raw)
+    self.enter()
+    try:
+      releaseGil:
+        lib.avcodec_flush_buffers(self.raw)
+    finally:
+      self.busy -= 1
 
 method setupDecodedFrame(self: CodecContext, frame: Frame, packet: OrNone[Packet]) =
   # Propagate our manual times.

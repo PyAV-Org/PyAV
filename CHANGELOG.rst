@@ -109,6 +109,7 @@ Fixes:
 - ``av.filter.loudnorm.stats()`` raises the exception of a file object's ``read()`` instead of returning partial statistics and leaving it for a later, unrelated call, by :gh-user:`WyattBlue`.
 - ``CodecContext.profile = None`` unsets the profile, and an unknown profile name raises ``ValueError`` instead of being ignored, by :gh-user:`WyattBlue`.
 - ``av.open()`` raises ``ValueError`` for a ``buffer_size`` below 1, instead of hanging on the first write to a file object when it is 0, by :gh-user:`WyattBlue`.
+- Using a container from inside its own file object's ``read()`` or ``write()``, or a ``CodecContext`` from a logging handler while it is decoding or encoding, raises ``RuntimeError`` instead of crashing, by :gh-user:`WyattBlue`.
 
 19.X and Below
 --------------
