@@ -29,14 +29,14 @@ type AVChapterPtrPtr = ptr ptr lib.AVChapter
 proc monotonic(): cdouble {.nogil, inline.} =
   cdouble(lib.av_gettime_relative()) / 1_000_000.0
 
-proc interrupt_cb(p: pointer): cint {.nogil, raises: [].} =
+proc interrupt_cb(p: pointer): cint {.cdecl, nogil, raises: [].} =
   let info: timeout_info = dereference(cast[ptr timeout_info](p))
   if info.timeout < 0:
     # timeout < 0 means no timeout
     return 0
   if monotonic() > info.start_time + info.timeout: 1 else: 0
 
-proc pyav_io_open(s: ptr lib.AVFormatContext, pb: ptr ptr lib.AVIOContext, url: ptr Const[cchar], flags: cint, options: ptr ptr lib.AVDictionary): cint {.nogil, raises: [].} =
+proc pyav_io_open(s: ptr lib.AVFormatContext, pb: ptr ptr lib.AVIOContext, url: ptr Const[cchar], flags: cint, options: ptr ptr lib.AVDictionary): cint {.cdecl, nogil, raises: [].} =
   acquireGil:
     return pyav_io_open_gil(s, pb, url, flags, options)
 
@@ -62,7 +62,7 @@ proc pyav_io_open_gil(s: ptr lib.AVFormatContext, pb: ptr ptr lib.AVIOContext, u
   except Exception:
     return stash_exception()
 
-proc pyav_io_close(s: ptr lib.AVFormatContext, pb: ptr lib.AVIOContext): cint {.nogil, raises: [].} =
+proc pyav_io_close(s: ptr lib.AVFormatContext, pb: ptr lib.AVIOContext): cint {.cdecl, nogil, raises: [].} =
   acquireGil:
     return pyav_io_close_gil(s, pb)
 

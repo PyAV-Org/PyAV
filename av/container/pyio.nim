@@ -90,7 +90,7 @@ proc `=destroy`(self: PyIOFile) =
       # We likely errored badly if we got here, and so we are still responsible.
       lib.av_freep(addr self.buffer)
 
-proc pyio_read*(opaque: pointer, buf: ptr uint8, buf_size: cint): cint {.nogil, raises: [].} =
+proc pyio_read*(opaque: pointer, buf: ptr uint8, buf_size: cint): cint {.cdecl, nogil, raises: [].} =
   acquireGil:
     return pyio_read_gil(opaque, buf, buf_size)
 
@@ -128,7 +128,7 @@ proc readInto(self: PyIOFile, buf: Buf, buf_size: cint): cint =
     return lib.AVERROR_EOF
   cast[cint](n)
 
-proc pyio_write*(opaque: pointer, buf: ptr Const[uint8], buf_size: cint): cint {.nogil, raises: [].} =
+proc pyio_write*(opaque: pointer, buf: ptr Const[uint8], buf_size: cint): cint {.cdecl, nogil, raises: [].} =
   acquireGil:
     return pyio_write_gil(opaque, buf, buf_size)
 
@@ -156,7 +156,7 @@ proc pyio_write_gil(opaque: pointer, buf: BufC, buf_size: cint): cint {.raises: 
   except Exception:
     return stash_exception()
 
-proc pyio_seek*(opaque: pointer, offset: int64, whence: cint): int64 {.nogil, raises: [].} =
+proc pyio_seek*(opaque: pointer, offset: int64, whence: cint): int64 {.cdecl, nogil, raises: [].} =
   # Seek takes the standard flags, but also a ad-hoc one which means that the library
   # wants to know how large the file is. We are generally allowed to ignore this.
   if whence == lib.AVSEEK_SIZE:

@@ -1,3 +1,4 @@
+import std/tables
 import libav as lib
 from av/codec/hwaccel import HWDevice
 from av/filter/context import FilterContext, wrap_filter_context
@@ -31,7 +32,7 @@ type Graph* {.final.} = ref object of RootObj
   `=weakref`: PyObject
   raw {.exportc: "ptr".}: ptr lib.AVFilterGraph
   itsHWDevice: OrNone[HWDevice]
-  nameCounts: PyDict
+  nameCounts: Table[PyStr, int]
   lastName: PyStr   ## the name getUniqueName() last counted
   # Weak references to the wrappers of the graph's filter contexts, by
   # pointer. Weak, as each holds the graph: contextFor() wraps a dropped
@@ -50,7 +51,6 @@ proc `=cinit`(self: Graph, hw_device: PyObject = nil) =
     raise TypeError("hw_device must be an HWDevice or None")
 
   self.configured = false
-  self.nameCounts = {:}
   self.contexts = {:}
 
 proc `=destroy`(self: Graph) =
@@ -78,13 +78,13 @@ proc `threads=`(self: Graph, value: cint) {.def.} =
   self.raw.nb_threads = value
 
 proc getUniqueName(self: Graph, name: PyStr): PyStr =
-  let count = self.nameCounts.get(name, 0)
+  let count = self.nameCounts.getOrDefault(name)
   self.nameCounts[name] = count + 1
   self.lastName = name
-  if count:
-    &"{name}_{count}"
-  else:
+  if count == 0:
     name
+  else:
+    &"{name}_{count}"
 
 proc contextFor*(self: Graph, cCtx: ptr lib.AVFilterContext): FilterContext =
   # The wrapper of one of this graph's filter contexts.
@@ -209,7 +209,7 @@ proc allocContext(self: Graph, filter, name: PyObject): FilterContext =
 proc dropContext(self: Graph, ctx: FilterContext) =
   # Free a context whose init failed: left in the graph, unlinked, it would
   # fail every later configure(). Its name is free again.
-  self.nameCounts[self.lastName] = self.nameCounts[self.lastName] - 1
+  self.nameCounts[self.lastName] -= 1
   discard self.contexts.pop(cast[csize_t](ctx.raw), nil)
   lib.avfilter_free(ctx.raw)
   ctx.raw = nil
