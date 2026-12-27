@@ -185,6 +185,11 @@ class CustomIOLogger:
 
 
 class TestPythonIO(TestCase):
+    def test_buffer_size_must_be_positive(self) -> None:
+        for size in (0, -1):
+            with pytest.raises(ValueError, match="buffer_size"):
+                av.open(io.BytesIO(), "w", format="mpegts", buffer_size=size)
+
     def test_basic_errors(self) -> None:
         self.assertRaises(Exception, av.open, None)
         self.assertRaises(Exception, av.open, None, "w")

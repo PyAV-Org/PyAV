@@ -543,6 +543,8 @@ proc open(file: PyObject, mode, format, options, container_options: PyObject = n
   var mode = mode
   if not (mode == nil or (isinstance(mode, PyStr) and mode == "r" or mode == "w")):
     raise ValueError(&"mode must be 'r', 'w', or None, got: {mode}")
+  if buffer_size < 1:
+    raise ValueError(&"buffer_size must be at least 1, got: {buffer_size}")
 
   if file of PyStr or isPathlibPath(file):
     discard
