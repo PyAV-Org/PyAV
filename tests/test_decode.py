@@ -140,6 +140,14 @@ class TestDecode(TestCase):
                 assert frame.pts is not None
                 assert frame.best_effort_timestamp == frame.pts
 
+    def test_flush_packets_have_stream_index(self) -> None:
+        with av.open(fate_suite("mpegts/pmtchange.ts")) as container:
+            flush = [packet for packet in container.demux() if packet.dts is None]
+            assert len(flush) == len(container.streams)
+            for packet in flush:
+                assert packet.stream is not None
+                assert packet.stream_index == packet.stream.index
+
     def test_flushed_frames_keep_time_base(self) -> None:
         # `decode()` with no packet has no packet to take the time base from;
         # it must fall back to the one the container set on the context.

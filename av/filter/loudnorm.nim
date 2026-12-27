@@ -160,6 +160,7 @@ proc stats*(loudnorm_args: PyStr, stream: AudioStream): PyBytes {.cpdef.} =
     raise
 
   restoreCallback()
+  err_check(0)  # what the file object's read() raised
   if not (configured and jsonCaptured):
     raise RuntimeError("Failed to get loudnorm stats")
 

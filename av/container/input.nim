@@ -309,6 +309,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
       self.assertOpen()
       if includeStream[i]:
         packet = Packet()
+        packet.raw.stream_index = cint(i)
         packet.itsStream = self.streams.streams[i]
         packet.raw.time_base = packet.itsStream.raw.time_base
         yield packet

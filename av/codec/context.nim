@@ -861,15 +861,18 @@ proc profile(self: CodecContext): OrNone[PyStr] {.def, property.} =
     i += 1
 
 proc `profile=`(self: CodecContext, value: PyObject) {.def.} =
-  let desc: ptr Const[lib.AVCodecDescriptor] = lib.avcodec_descriptor_get(self.raw.codec_id)
-  if self.raw.codec == nil or desc == nil or desc.profiles == nil:
+  if value == nil:
+    self.raw.profile = lib.AV_PROFILE_UNKNOWN
     return
-  var i: cint = 0
-  while desc.profiles[i].profile != lib.AV_PROFILE_UNKNOWN:
-    if desc.profiles[i].name == value:
-      self.raw.profile = desc.profiles[i].profile
-      return
-    i += 1
+  let desc: ptr Const[lib.AVCodecDescriptor] = lib.avcodec_descriptor_get(self.raw.codec_id)
+  if self.raw.codec != nil and desc != nil and desc.profiles != nil:
+    var i: cint = 0
+    while desc.profiles[i].profile != lib.AV_PROFILE_UNKNOWN:
+      if desc.profiles[i].name == value:
+        self.raw.profile = desc.profiles[i].profile
+        return
+      i += 1
+  raise ValueError(&"{value!r} is not a profile of this codec; see `profiles`")
 
 proc level(self: CodecContext): cint {.def, property.} =
   ## Codec level.

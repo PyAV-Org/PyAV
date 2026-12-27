@@ -610,6 +610,16 @@ class TestQminQmaxEncoding(TestCase):
 
 
 class TestProfiles(TestCase):
+    def test_profile_unset_and_unknown(self) -> None:
+        ctx = av.CodecContext.create("mpeg4", "w")
+        ctx.profile = "Simple Profile"
+        assert ctx.profile == "Simple Profile"
+        with pytest.raises(ValueError, match="not a profile"):
+            ctx.profile = "nope"
+        assert ctx.profile == "Simple Profile"
+        ctx.profile = None
+        assert ctx.profile is None
+
     def test_profiles(self) -> None:
         """
         Test that we can set different encoder profiles.

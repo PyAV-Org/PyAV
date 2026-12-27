@@ -174,6 +174,28 @@ class TestStreams:
             stats = av.filter.loudnorm.stats("", c.streams.audio[0])
         assert "input_i" in json.loads(stats)
 
+    def test_loudnorm_raises_read_error(self) -> None:
+        class Reader(io.BytesIO):
+            armed = False
+
+            def read(self, size: int | None = -1) -> bytes:
+                if self.armed:
+                    raise KeyError("read failed")
+                return super().read(size)
+
+        with open(
+            fate_suite("audio-reference/chorusnoise_2ch_44kHz_s16.wav"), "rb"
+        ) as f:
+            reader = Reader(f.read())
+        container = av.open(reader, buffer_size=4096)
+        reader.armed = True
+        with pytest.raises(KeyError, match="read failed"):
+            av.filter.loudnorm.stats("i=-24.0", container.streams.audio[0])
+
+        # Nothing is left for an unrelated call to raise.
+        with av.open(fate_suite("h264/interlaced_crop.mp4")) as other:
+            assert len(other.streams) == 1
+
     def test_loudnorm_rejects_output_stream(self) -> None:
         with av.open(io.BytesIO(), "w", format="wav") as output:
             stream = output.add_stream("pcm_s16le", rate=44100)
