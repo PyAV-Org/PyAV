@@ -15,7 +15,7 @@ type AVCodecPrivateData* = object
   hardware_pix_fmt*: lib.AVPixelFormat
   allow_software_fallback*: bool
 
-proc getHwFormat(ctx: ptr lib.AVCodecContext, pix_fmts: ptr Const[lib.AVPixelFormat]): lib.AVPixelFormat {.nogil, raises: [].} =
+proc getHwFormat(ctx: ptr lib.AVCodecContext, pix_fmts: ptr Const[lib.AVPixelFormat]): lib.AVPixelFormat {.cdecl, nogil, raises: [].} =
   # In the case where we requested accelerated decoding, the decoder first calls this function
   # with a list that includes both the hardware format and software formats.
   # First we try to pick the hardware format if it's in the list.
