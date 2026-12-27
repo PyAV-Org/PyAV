@@ -6,6 +6,7 @@ import io
 import os
 import types
 import weakref
+from collections.abc import Callable
 from io import BytesIO
 from re import escape
 from typing import TYPE_CHECKING, Any
@@ -13,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 import av
+from av.filter import loudnorm
 
 from .common import TestCase, fate_png, fate_suite, has_pillow
 from .test_encode import assert_rgb_rotate, write_rgb_rotate
@@ -184,7 +186,46 @@ class CustomIOLogger:
         return MethodLogger(open(url, mode))
 
 
+class ReentrantReader(io.BytesIO):
+    """Calls `hook` from inside the container's own read."""
+
+    hook: Callable[[], object] | None = None
+    errors: list[BaseException]
+
+    def read(self, size: int | None = -1) -> bytes:
+        hook, self.hook = self.hook, None
+        if hook is not None:
+            try:
+                hook()
+            except RuntimeError as e:
+                self.errors.append(e)
+        return super().read(size)
+
+
 class TestPythonIO(TestCase):
+    def test_read_cannot_reenter_container(self) -> None:
+        with open(
+            fate_suite("audio-reference/chorusnoise_2ch_44kHz_s16.wav"), "rb"
+        ) as f:
+            data = f.read()
+
+        for name in ("demux", "seek", "loudnorm"):
+            reader = ReentrantReader(data)
+            reader.errors = []
+            container = av.open(reader, "r", buffer_size=4096)
+            if name == "demux":
+                reader.hook = lambda: next(container.demux())
+            elif name == "seek":
+                reader.hook = lambda: container.seek(0)
+            else:
+                stream = container.streams.audio[0]
+                reader.hook = lambda: loudnorm.stats("i=-24.0", stream)
+
+            assert len(list(container.demux())) > 10
+            assert len(reader.errors) == 1, name
+            assert "already reading or writing" in str(reader.errors[0])
+            container.close()
+
     def test_buffer_size_must_be_positive(self) -> None:
         for size in (0, -1):
             with pytest.raises(ValueError, match="buffer_size"):

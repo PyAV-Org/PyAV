@@ -1,5 +1,5 @@
 import libav as lib
-from av/container/core import Container, ContainerFlag, assertOpen, checkError, closeAllHeld, set_timeout, start_timeout
+from av/container/core import Container, ContainerFlag, assertIdle, assertOpen, checkError, closeAllHeld, set_timeout, start_timeout
 from av/stream import Stream, wrap_stream
 from av/codec/context import CodecContext, wrap_codec_context
 from av/codec/hwaccel import HWAccel
@@ -276,6 +276,7 @@ iterator demux(self: InputContainer, args: varargs[PyObject], kwargs: PyKwargs):
       try:
         # Armed for this read only: the deadline must not run on while
         # the caller holds the generator, into a seek() or another read.
+        self.assertIdle()
         self.set_timeout(self.read_timeout)
         self.start_timeout()
         self.blockingDepth += 1
@@ -376,6 +377,7 @@ proc seek(self: InputContainer, offset: PyObject, _: KwOnly, backward: bool = tr
   if unsupported_byte_offset:
     flags = flags or lib.AVSEEK_FLAG_BYTE
   let streamIndex: cint = (if stream != nil: stream.index else: -1)
+  self.assertIdle()
   self.set_timeout(self.read_timeout)
   self.start_timeout()
   self.blockingDepth += 1

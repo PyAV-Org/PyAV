@@ -1,6 +1,6 @@
 import libav as lib
 from av/audio/stream import AudioStream
-from av/container/core import Container, ContainerFlag
+from av/container/core import Container, ContainerFlag, assertIdle
 from av/error import err_check
 from av/logging import restoreCallback, vsnprintf
 from libc/errno import EAGAIN
@@ -109,6 +109,8 @@ proc stats*(loudnorm_args: PyStr, stream: AudioStream): PyBytes {.cpdef.} =
   # The stream is decoded by reading its container.
   if cfWriteable in container.containerFlags:
     raise ValueError("loudnorm stats need a stream of an input container")
+  # The container is closed below, which a read in progress cannot survive.
+  container.assertIdle()
   let streamIndex = stream.index
   var formatPtr: ptr lib.AVFormatContext = container.raw
   container.raw = nil

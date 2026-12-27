@@ -411,6 +411,12 @@ proc flags(self: Container): cint {.def, property.} =
   self.assertOpen()
   self.raw.flags
 
+proc assertIdle*(self: Container) =
+  ## Before a libavformat call that reads or writes. The container's own
+  ## file object or another thread may get here while one is running.
+  if self.blockingDepth != 0:
+    raise RuntimeError("Cannot use a container while it is already reading or writing")
+
 proc `flags=`(self: Container, value: cint) {.def.} =
   self.assertOpen()
   # FFmpeg would close the AVIOContext of a file object as its own.

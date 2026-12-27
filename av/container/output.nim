@@ -1,5 +1,5 @@
 import libav as lib
-from av/container/core import Container, ContainerFlag, assertOpen, checkError, closeAllHeld, set_timeout, start_timeout
+from av/container/core import Container, ContainerFlag, assertIdle, assertOpen, checkError, closeAllHeld, set_timeout, start_timeout
 from av/packet import Packet, rebaseTime, refPadded
 from av/stream import Stream, assertOpen, wrap_stream
 from av/bitstream import BitStreamFilterContext
@@ -85,10 +85,13 @@ proc close_output(selfArg: OutputContainer) =
   if selfArg.raw == nil:
     return  # Already closed.
   var heldRes: cint = 0
-  selfArg.blockingDepth += 1
+  var entered = false
   try:
+    # Muxing counts its own calls, and refuses while one is running.
     if selfArg.packet_ptr != nil and selfArg.bufferedPackets:
       selfArg.flushBuffered()
+    selfArg.blockingDepth += 1
+    entered = true
     if cfStarted in selfArg.containerFlags and cfDone notin selfArg.containerFlags:
       # If the underlying Python IO file was already closed (e.g. during
       # GC finalization where cycle ordering is undefined), skip the
@@ -130,7 +133,8 @@ proc close_output(selfArg: OutputContainer) =
     # Files io_open made that the muxer left open (e.g. after a failed
     # trailer).
     heldRes = selfArg.closeAllHeld()
-    selfArg.blockingDepth -= 1
+    if entered:
+      selfArg.blockingDepth -= 1
   if heldRes < 0:
     selfArg.checkError(heldRes)
 
@@ -558,6 +562,7 @@ method start_encoding(self: OutputContainer) {.cpdef.} =
   self.assertOpen()
   if cfStarted in self.containerFlags:
     return
+  self.assertIdle()
   if cfHeaderFailed in self.containerFlags:
     # The muxer has set itself up once; FFmpeg cannot do that again.
     raise RuntimeError("Cannot write the header again after it failed")
@@ -701,6 +706,7 @@ proc mux_one(self: OutputContainer, packet: Packet) {.def.} =
   self.muxPacket(packet)
 
 proc muxPacket(self: OutputContainer, packet: Packet) =
+  self.assertIdle()
   self.start_encoding()
   # Assert the packet is in stream time.
   if packet.raw.stream_index < 0 or cast[cuint](packet.raw.stream_index) >= self.raw.nb_streams:
