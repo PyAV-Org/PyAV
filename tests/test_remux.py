@@ -451,3 +451,33 @@ def test_template_keeps_stream_fields() -> None:
         assert video.sample_aspect_ratio == Fraction(1, 2)
         assert video.disposition & av.stream.Disposition.default
         assert 29 < video.average_rate < 31
+
+
+def test_template_copies_timecode_track() -> None:
+    # mov writes a tmcd data stream for the timecode; copying it needs its rate.
+    source = io.BytesIO()
+    with av.open(source, "w", format="mov") as output:
+        output.metadata["timecode"] = "01:00:00:00"
+        stream = output.add_stream("mpeg4", rate=24)
+        stream.codec_context.width = stream.codec_context.height = 64
+        stream.codec_context.pix_fmt = "yuv420p"
+        for i in range(3):
+            frame = av.VideoFrame(64, 64, "yuv420p")
+            frame.pts = i
+            output.mux(stream.encode(frame))
+        output.mux(stream.encode(None))
+
+    source.seek(0)
+    buf = io.BytesIO()
+    with av.open(source, "r") as input_, av.open(buf, "w", format="mov") as output:
+        assert len(input_.streams.data) == 1
+        streams = {s.index: output.add_stream_from_template(s) for s in input_.streams}
+        for packet in input_.demux():
+            if packet.dts is not None:
+                packet.stream = streams[packet.stream_index]
+                output.mux(packet)
+
+    buf.seek(0)
+    with av.open(buf) as result:
+        assert len(result.streams.data) == 1
+        assert result.streams.data[0].metadata["timecode"] == "01:00:00:00"

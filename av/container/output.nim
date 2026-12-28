@@ -428,6 +428,8 @@ proc `_ add_stream_without_codec_from_template`(self: OutputContainer, `template
   err_check(lib.avcodec_parameters_copy(stream.codecpar, `template`.raw.codecpar))
   # Mirror basic properties that are not derived from a codec context.
   stream.time_base = `template`.raw.time_base
+  # mov's tmcd track needs it.
+  stream.avg_frame_rate = `template`.raw.avg_frame_rate
   stream.start_time = `template`.raw.start_time
   stream.duration = `template`.raw.duration
   stream.disposition = `template`.raw.disposition
