@@ -111,6 +111,7 @@ Fixes:
 - ``av.open()`` raises ``ValueError`` for a ``buffer_size`` below 1, instead of hanging on the first write to a file object when it is 0, by :gh-user:`WyattBlue`.
 - Using a container from inside its own file object's ``read()`` or ``write()``, or a ``CodecContext`` from a logging handler while it is decoding or encoding, raises ``RuntimeError`` instead of crashing, by :gh-user:`WyattBlue`.
 - ``add_stream_from_template()`` copies the average frame rate of a data stream, so remuxing a .mov with a timecode track no longer fails at ``close()`` with "avg_frame_rate not set for tmcd track", by :gh-user:`leocarboo`.
+- Packets from ``BitStreamFilterContext.filter()`` have the time base the filter puts them in, and packets given to it are rescaled to the time base of ``in_stream``, so remuxing through ``setts=time_base=...`` no longer changes the speed, by :gh-user:`c4p0`.
 
 19.X and Below
 --------------
