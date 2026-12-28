@@ -600,3 +600,42 @@ class TestFilters(TestCase):
             44100,
             1024,
         )
+
+    def test_push_rebases_to_source_time_base(self) -> None:
+        graph = Graph()
+        src = graph.add_buffer(
+            width=32, height=32, format="yuv420p", time_base=Fraction(1, 24)
+        )
+        graph.link_nodes(src, graph.add("buffersink"))
+
+        for pts, time_base in ((24, Fraction(1, 24)), (90000, Fraction(1, 90000))):
+            frame = VideoFrame(32, 32, "yuv420p")
+            frame.pts = pts
+            frame.time_base = time_base
+            graph.push(frame)
+            out = graph.vpull()
+            assert out.pts == 24
+            assert out.time_base == Fraction(1, 24)
+            # The caller's frame keeps its own times.
+            assert frame.pts == pts
+            assert frame.time_base == time_base
+
+        # Without a time base, the timestamps are taken to be in the source's.
+        frame = VideoFrame(32, 32, "yuv420p")
+        frame.pts = 25
+        graph.push(frame)
+        assert graph.vpull().pts == 25
+
+    def test_push_rebases_narrow_numpy_frame(self) -> None:
+        graph = Graph()
+        src = graph.add_buffer(
+            width=8, height=8, format="rgb24", time_base=Fraction(1, 24)
+        )
+        graph.link_nodes(src, graph.add("buffersink"))
+
+        frame = VideoFrame.from_numpy_buffer(np.zeros((8, 8, 3), np.uint8), "rgb24")
+        frame.pts = 1000
+        frame.time_base = Fraction(1, 1000)
+        graph.push(frame)
+        assert graph.vpull().pts == 24
+        assert frame.pts == 1000

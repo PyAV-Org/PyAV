@@ -10,7 +10,7 @@ from av/audio/layout import AudioLayout
 from av/error import err_check
 from av/filter/filter import Filter
 from libc/string import strcmp
-from av/frame import Frame
+from av/frame import Frame, rebaseTime
 from av/rational import AVRational, from_avrational
 from av/video/format import VideoFormat
 from av/video/frame import VideoFrame, alloc_video_frame, needsPadding, paddedCopy
@@ -106,6 +106,16 @@ proc writeFrame*(self: Graph, cCtx: ptr lib.AVFilterContext, frame: OrNone[Frame
   var src = frame
   if frame of VideoFrame and cast[VideoFrame](frame).needsPadding():
     src = cast[VideoFrame](frame).paddedCopy()   # for a scale filter
+    src.itsTimeBase = frame.itsTimeBase
+  # A source takes every timestamp to be in its own time base.
+  let dst = cCtx.outputs[0].time_base
+  if frame != nil and frame.itsTimeBase.num != 0 and dst.num != 0 and (frame.itsTimeBase.num != dst.num or frame.itsTimeBase.den != dst.den):
+    if src is frame:
+      # Rebase a reference, not the caller's frame.
+      src = (if frame of VideoFrame: Frame(alloc_video_frame()) else: Frame(alloc_audio_frame()))
+      err_check(lib.av_frame_ref(src.raw, frame.raw))
+      src.itsTimeBase = frame.itsTimeBase
+    src.rebaseTime(dst)
   let framePtr: ptr lib.AVFrame = (if src == nil: nil else: src.raw)
   var res: cint
   releaseGil:

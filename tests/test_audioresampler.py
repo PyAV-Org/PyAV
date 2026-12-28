@@ -371,3 +371,25 @@ def test_retry_after_failed_setup() -> None:
         (f.format.name, f.layout.name, f.sample_rate) == ("s16", "mono", 44100)
         for f in oframes
     )
+
+
+def test_pts_time_base_change() -> None:
+    # Frames after the first can come in another time base.
+    resampler = AudioResampler("s16", "mono", 16000)
+    out = []
+    for i, time_base in enumerate(
+        (Fraction(1, 48000), Fraction(1, 48000), Fraction(1, 96000))
+    ):
+        frame = AudioFrame(format="fltp", layout="stereo", samples=960)
+        frame.sample_rate = 48000
+        frame.time_base = time_base
+        frame.pts = int(i * 960 / (48000 * time_base))
+        out += resampler.resample(frame)
+    out += resampler.resample(None)
+
+    position = 0
+    for frame in out:
+        assert frame.pts == position
+        assert frame.time_base == Fraction(1, 16000)
+        position += frame.samples
+    assert position == 960
