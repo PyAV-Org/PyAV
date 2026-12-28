@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from fractions import Fraction
 from typing import Any
 
 import pytest
@@ -105,6 +106,45 @@ def test_filter_setts_uses_stream_time_base() -> None:
             res_packets.extend(ctx.filter(p))
 
         assert [p.pts for p in res_packets] == expected
+
+
+def test_filter_setts_changes_time_base() -> None:
+    with av.open(fate_suite("h264/interlaced_crop.mp4"), "r") as container:
+        stream = container.streams.video[0]
+        time_base = Fraction(1, 1000)
+        assert stream.time_base != time_base
+        ctx = BitStreamFilterContext("setts=pts=PTS:dts=DTS:time_base=1/1000", stream)
+
+        expected = []
+        res_packets = []
+        for p in container.demux(stream):
+            if p.pts is not None:
+                expected.append(float(p.pts * p.time_base))
+            res_packets.extend(ctx.filter(p))
+
+        assert [p.time_base for p in res_packets] == [time_base] * len(expected)
+        for res_packet, seconds in zip(res_packets, expected):
+            assert res_packet.pts is not None
+            result = float(res_packet.pts * res_packet.time_base)
+            assert abs(result - seconds) <= 0.0005
+
+
+def test_filter_rescales_to_input_time_base() -> None:
+    with av.open(fate_suite("h264/interlaced_crop.mp4"), "r") as container:
+        stream = container.streams.video[0]
+        ctx = BitStreamFilterContext("setts=pts=PTS+1/TB", stream)
+
+        packet = next(container.demux(stream))
+        packet.time_base = Fraction(1, 10)
+        packet.pts = packet.dts = 20
+
+        # setts holds a packet until the next one, or the end.
+        (result,) = ctx.filter(packet) + ctx.filter(None)
+        assert result.pts is not None
+        assert result.pts * result.time_base == 3
+        # The caller's packet keeps its own times.
+        assert packet.pts == 20
+        assert packet.time_base == Fraction(1, 10)
 
 
 def test_filter_in_stream_codec_and_name() -> None:

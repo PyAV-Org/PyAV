@@ -76,6 +76,10 @@ method filter(self: BitStreamFilterContext, packet: OrNone[Packet] = nil): PyLis
       raise MemoryError("Failed to allocate a packet")
     res = packet.refPadded(tmp)
     if res >= 0:
+      # The filter reads timestamps in its input time base.
+      if tmp.time_base.num != 0 and self.raw.time_base_in.num != 0:
+        lib.av_packet_rescale_ts(tmp, tmp.time_base, self.raw.time_base_in)
+        tmp.time_base = self.raw.time_base_in
       releaseGil:
         res = lib.av_bsf_send_packet(self.raw, tmp)
     lib.av_packet_free(addr tmp)   # unreferences it if the filter did not
@@ -91,6 +95,9 @@ method filter(self: BitStreamFilterContext, packet: OrNone[Packet] = nil): PyLis
     err_check(res)
     if res != 0:
       return output
+    # A filter can change the time base, but leaves the packet's as it was.
+    if self.raw.time_base_out.num != 0:
+      new_packet.raw.time_base = self.raw.time_base_out
     output.append(new_packet)
 
 method flush(self: BitStreamFilterContext) {.cpdef, raises: [].} =

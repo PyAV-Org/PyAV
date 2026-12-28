@@ -505,6 +505,7 @@ type AVBSFContext* {.importc: "struct AVBSFContext".} = object
   par_in*: ptr AVCodecParameters
   par_out*: ptr AVCodecParameters
   time_base_in*: AVRational
+  time_base_out*: AVRational
 
 proc av_bsf_list_parse_str*(str: ptr Const[cchar], bsf: ptr ptr AVBSFContext): cint
 proc av_bsf_init*(ctx: ptr AVBSFContext): cint
