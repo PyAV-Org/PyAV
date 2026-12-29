@@ -198,6 +198,10 @@ proc dlpackBuffer(managed: ptr DLManagedTensor, data: ptr uint8, linesize, rowSi
   ## A buffer of the memory a tensor's rows use, which frees the tensor. The
   ## last row ends at its last pixel: the tensor may be a view, whose row
   ## padding there may be past the end of the memory.
+  # Checked here, as once the buffer is made, the tensor is no longer the
+  # caller's to free on an error.
+  if abs(linesize) > high(cint):
+    raise OverflowError("the tensor's row stride is too large")
   var start = data
   var size: int64 = 0
   if height > 0 and rowSize > 0:
