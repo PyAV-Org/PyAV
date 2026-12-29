@@ -22,7 +22,7 @@ type Frame* = ref object of RootObj
   exports*: cint   ## buffer views of its planes, which pin its data
   readonly*: bool
 
-proc `=cinit`(self: Frame, args: varargs[PyObject], kwargs: PyKwargs) =
+proc `=cinit`(self: Frame) =
   self.raw = lib.av_frame_alloc()
 
 proc `=destroy`(self: Frame) =
