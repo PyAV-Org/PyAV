@@ -1,17 +1,16 @@
 import libav as lib
-import py/numbers
-import py/warnings
+import py/[numbers, warnings]
 from av/error import err_check
 from py/av/error import UnusedOptionWarning
 
-# ffmpeg command-line flags that are not FFmpeg options, and what to use in
-# PyAV instead.
-let `_ QUANTIZER` = "for a fixed quantizer, set qmin and qmax"
-let `_ CLI_HINTS`: PyDict = {"q": `_ QUANTIZER`, "qscale": `_ QUANTIZER`, "c": "choose the codec with add_stream()", "codec": "choose the codec with add_stream()", "vcodec": "choose the codec with add_stream()", "acodec": "choose the codec with add_stream()", "r": "set the frame rate with add_stream(rate=...)", "s": "set the stream's width and height", "pix_fmt": "set the stream's pix_fmt", "f": "choose the format with av.open(format=...)", "vf": "filter frames with av.filter.Graph", "af": "filter frames with av.filter.Graph", "filter_complex": "filter frames with av.filter.Graph", "ss": "seek with container.seek()", "map": "choose streams with container.streams", "loglevel": "set the level with av.logging.set_level()"}
-proc `_ option_hint`(key: PyStr): OrNone[PyStr] {.def.} =
-  let (base, `_`, specifier) = key.partition(":")
-  if base in `_ CLI_HINTS`:
-    return &"{key!r} is an ffmpeg command-line flag: {`_ CLI_HINTS`[base]}"
+# FFmpeg cli flags that are not FFmpeg options, and what to use in PyAV instead.
+let quantizer: PyStr = "for a fixed quantizer, set qmin and qmax"
+let cliHints: PyDict = {"q": quantizer, "qscale": quantizer, "c": "choose the codec with add_stream()", "codec": "choose the codec with add_stream()", "vcodec": "choose the codec with add_stream()", "acodec": "choose the codec with add_stream()", "r": "set the frame rate with add_stream(rate=...)", "s": "set the stream's width and height", "pix_fmt": "set the stream's pix_fmt", "f": "choose the format with av.open(format=...)", "vf": "filter frames with av.filter.Graph", "af": "filter frames with av.filter.Graph", "filter_complex": "filter frames with av.filter.Graph", "ss": "seek with container.seek()", "map": "choose streams with container.streams", "loglevel": "set the level with av.logging.set_level()"}
+proc optionHint(key: PyStr): OrNone[PyStr] =
+  let (base, _, specifier) = key.partition(":")
+  let hint = cliHints.get(base)
+  if hint != nil:
+    return &"{key!r} is an ffmpeg command-line flag: {hint}"
   if specifier:
     # e.g. "b:v": options given to a stream are for that stream already.
     &"{key!r} has an ffmpeg stream specifier; drop it and use {base!r}"
@@ -24,7 +23,7 @@ proc warn_unused_options(user: PyStr, unused: PyDict) {.def.} =
     var message = &"{user} did not use these options: {unused}"
     var hints = PyList()
     for key in unused:
-      let hint = `_ option_hint`(key)
+      let hint = optionHint(key)
       if hint != nil:
         hints.add hint
     if hints:
