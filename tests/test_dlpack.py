@@ -29,9 +29,13 @@ def _plane_to_2d(
 ) -> numpy.ndarray:
     itemsize = numpy.dtype(dtype).itemsize
     assert plane.line_size % itemsize == 0
-    pitch_elems = plane.line_size // itemsize
-    arr = numpy.frombuffer(memoryview(plane), dtype=dtype).reshape(height, pitch_elems)
-    return arr[:, :width]
+    # The buffer may end with the last row's last pixel.
+    return numpy.ndarray(
+        (height, width),
+        dtype=dtype,
+        buffer=memoryview(plane),
+        strides=(plane.line_size, itemsize),
+    )
 
 
 def _get_cuda_backend() -> tuple[str, Any] | None:
@@ -125,8 +129,8 @@ def test_video_frame_from_dlpack_nv12_cpu_with_pitch_and_dlpack_export() -> None
 
     assert frame.planes[0].line_size == width + pad
     assert frame.planes[1].line_size == width + pad
-    assert frame.planes[0].buffer_size == (width + pad) * height
-    assert frame.planes[1].buffer_size == (width + pad) * (height // 2)
+    assert frame.planes[0].buffer_size == (width + pad) * height - pad
+    assert frame.planes[1].buffer_size == (width + pad) * (height // 2) - pad
 
     y_plane = _plane_to_2d(frame.planes[0], height, width, numpy.uint8)
     uv_plane = _plane_to_2d(frame.planes[1], height // 2, width, numpy.uint8)
@@ -414,6 +418,36 @@ def test_video_frame_from_dlpack_yuv420p_with_pitch() -> None:
     assertNdarraysEqual(numpy.from_dlpack(frame.planes[0]), y)
     assertNdarraysEqual(numpy.from_dlpack(frame.planes[1]), u)
     assertNdarraysEqual(numpy.from_dlpack(frame.planes[2]), v)
+
+
+@pytest.mark.parametrize("flip", [False, True])
+def test_video_frame_from_dlpack_plane_ends_in_array(flip: bool) -> None:
+    # The padding after the last row of a view is not the array's memory.
+    width, height, pad = 64, 48, 16
+    step = -1 if flip else 1
+
+    def make(rows: int, dtype: numpy.typing.DTypeLike) -> numpy.ndarray:
+        base = numpy.arange(rows * (width + pad), dtype=dtype)
+        return base.reshape(rows, width + pad)[::step, pad:]
+
+    for format, dtype, row_counts in (
+        ("gray", numpy.uint8, (height,)),
+        ("gray16le", numpy.uint16, (height,)),
+        ("nv12", numpy.uint8, (height, height // 2)),
+        ("p010le", numpy.uint16, (height, height // 2)),
+    ):
+        arrays = tuple(make(rows, dtype) for rows in row_counts)
+        frame = VideoFrame.from_dlpack(arrays, format=format)
+        for plane, array in zip(frame.planes, arrays):
+            rows = len(array)
+            start, end = numpy.lib.array_utils.byte_bounds(array)
+            assert plane.line_size == array.strides[0]
+            assert plane.buffer_ptr == start
+            assert plane.buffer_size == end - start
+            assert len(bytes(plane)) == plane.buffer_size
+            view = numpy.frombuffer(plane, numpy.uint8)
+            assert view[0] == array[::step].view(numpy.uint8)[0, 0]
+            assert view[-1] == array[::step].view(numpy.uint8)[rows - 1, -1]
 
 
 def test_video_frame_from_dlpack_planar_wrong_plane_count() -> None:

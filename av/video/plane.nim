@@ -81,12 +81,15 @@ proc refresh(self: VideoPlane) =
     # insisting that the buffer size be based on the extent of linesize, and
     # ignore it's direction.
     self.size = abs(linesize) * self.itsHeight
-    # Cropping moves the data pointer into the buffer, so the last row can
-    # end past the allocation. Clamp to what the plane's buffer holds.
-    if frame.raw.hw_frames_ctx == nil and linesize >= 0:
+    # The buffer can end with the last pixel of a borrowed plane, and cropping
+    # moves the data pointer into it, so the padding of the last row can be
+    # past its end. Clamp to what the plane's buffer holds.
+    if frame.raw.hw_frames_ctx == nil:
       let buf: ptr lib.AVBufferRef = lib.av_frame_get_plane_buffer(frame.raw, index)
       if buf != nil:
-        let start: ptr cuchar = frame.raw.data[index]
+        var start: ptr cuchar = frame.raw.data[index]
+        if linesize < 0:   # as in bufPtr()
+          start = start + (cint(self.itsHeight) - 1) * linesize
         var `end`: ptr cuchar = buf.data + buf.size
         if buf.data <= start and start < `end` and cast[csize_t](`end` - start) < self.size:
           self.size = csize_t(`end` - start)
