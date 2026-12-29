@@ -88,7 +88,7 @@ proc close_output(selfArg: OutputContainer) =
   var entered = false
   try:
     # Muxing counts its own calls, and refuses while one is running.
-    if selfArg.packet_ptr != nil and selfArg.bufferedPackets:
+    if selfArg.packetPtr != nil and selfArg.bufferedPackets:
       selfArg.flushBuffered()
     selfArg.blockingDepth += 1
     entered = true
@@ -139,7 +139,7 @@ proc close_output(selfArg: OutputContainer) =
     selfArg.checkError(heldRes)
 
 type OutputContainer* {.final.} = ref object of Container
-  packet_ptr: ptr lib.AVPacket
+  packetPtr: ptr lib.AVPacket
   extradataBsfs: PyDict
   bufferedPackets: PyListOf[Packet]
 
@@ -148,14 +148,14 @@ proc openOutput*(self: OutputContainer) =
   self.extradataBsfs = {:}
   self.bufferedPackets = []
   releaseGil:
-    self.packet_ptr = lib.av_packet_alloc()
+    self.packetPtr = lib.av_packet_alloc()
 
-  if self.packet_ptr == nil:
+  if self.packetPtr == nil:
     raise MemoryError("Could not allocate packet")
 
 proc `=destroy`(self: OutputContainer) =
   releaseGil:
-    lib.av_packet_free(addr self.packet_ptr)
+    lib.av_packet_free(addr self.packetPtr)
 
 proc assertCanAddStream(self: OutputContainer) =
   self.assertOpen()
@@ -724,13 +724,13 @@ proc muxPacket(self: OutputContainer, packet: Packet) =
   packet.rebaseTime(stream.time_base)
   # Make another reference to the packet, as `av_interleaved_write_frame()`
   # takes ownership of the reference.
-  self.checkError(packet.refPadded(self.packet_ptr))
+  self.checkError(packet.refPadded(self.packetPtr))
   var ret: cint
   arm_write_timeout(self)
   self.blockingDepth += 1
   try:
     releaseGil:
-      ret = lib.av_interleaved_write_frame(self.raw, self.packet_ptr)
+      ret = lib.av_interleaved_write_frame(self.raw, self.packetPtr)
   finally:
     self.blockingDepth -= 1
     self.set_timeout(nil)

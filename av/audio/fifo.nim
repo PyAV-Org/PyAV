@@ -23,7 +23,7 @@ proc `=destroy`(self: AudioFifo) =
 
 proc ptsOf(self: AudioFifo, samples: uint64): int64 {.raises: [].} =
   let sampleTime = lib.AVRational(num: 1, den: self.`template`.raw.sample_rate)
-  lib.av_rescale_q_rnd(int64(samples), sampleTime, self.`template`.itsTimeBase, lib.AV_ROUND_DOWN)
+  lib.av_rescale_q_rnd(int64(samples), sampleTime, self.`template`.raw.time_base, lib.AV_ROUND_DOWN)
 
 method write(self: AudioFifo, frame: OrNone[AudioFrame]) {.cpdef.} =
   ## write(frame)
@@ -50,10 +50,10 @@ method write(self: AudioFifo, frame: OrNone[AudioFrame]) {.cpdef.} =
     self.`template`.copyInternalAttributes(frame)
     self.`template`.initUserAttributes()
     # Figure out our "time_base".
-    if frame.itsTimeBase.num == 0 or frame.raw.sample_rate == 0:
+    if frame.raw.time_base.num == 0 or frame.raw.sample_rate == 0:
       self.pts_per_sample = 0
     else:
-      self.pts_per_sample = frame.itsTimeBase.den / PyFloat(frame.itsTimeBase.num)
+      self.pts_per_sample = frame.raw.time_base.den / PyFloat(frame.raw.time_base.num)
       self.pts_per_sample /= cdouble(frame.raw.sample_rate)
     self.raw = lib.av_audio_fifo_alloc(cast[lib.AVSampleFormat](frame.raw.format), frame.layout.nb_channels, frame.raw.nb_samples * 2)
     # Just a default number of samples; it will adjust.
@@ -61,7 +61,7 @@ method write(self: AudioFifo, frame: OrNone[AudioFrame]) {.cpdef.} =
       raise RuntimeError("Could not allocate AVAudioFifo.")
 
   # Make sure nothing changed.
-  elif frame.raw.format != self.`template`.raw.format or frame.raw.sample_rate != self.`template`.raw.sample_rate or lib.av_channel_layout_compare(addr frame.raw.ch_layout, addr self.`template`.raw.ch_layout) != 0 or frame.itsTimeBase.num != 0 and self.`template`.itsTimeBase.num != 0 and (frame.itsTimeBase.num != self.`template`.itsTimeBase.num or frame.itsTimeBase.den != self.`template`.itsTimeBase.den):
+  elif frame.raw.format != self.`template`.raw.format or frame.raw.sample_rate != self.`template`.raw.sample_rate or lib.av_channel_layout_compare(addr frame.raw.ch_layout, addr self.`template`.raw.ch_layout) != 0 or frame.raw.time_base.num != 0 and self.`template`.raw.time_base.num != 0 and (frame.raw.time_base.num != self.`template`.raw.time_base.num or frame.raw.time_base.den != self.`template`.raw.time_base.den):
     raise ValueError("Frame does not match AudioFifo parameters.")
 
   # Assert that the PTS are what we expect.

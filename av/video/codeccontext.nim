@@ -122,7 +122,6 @@ method prepareFramesForEncode(self: VideoCodecContext, input: OrNone[Frame]): Py
       # Stamp a reference, so the caller's frame can be encoded again.
       var newVframe = VideoFrame(raw: lib.av_frame_alloc())
       err_check(lib.av_frame_ref(newVframe.raw, vframe.raw))
-      newVframe.itsTimeBase = vframe.itsTimeBase
       vframe = newVframe
 
     vframe.rebaseTime(self.raw.time_base)   # frame_num counts in it
