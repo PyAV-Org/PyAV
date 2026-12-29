@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import mmap
 import os
 from collections.abc import Iterator
 from fractions import Fraction
@@ -367,6 +368,14 @@ class TestCodecContext(TestCase):
         # The parser is able to determine the byte position for this stream,
         # so at least some packets should carry it through.
         assert any(p.pos is not None for p in packets)
+
+    def test_parse_too_large(self) -> None:
+        ctx = Codec("h264").create()
+        # Anonymous memory which is never touched, so it costs nothing.
+        with mmap.mmap(-1, 2**31) as memory, memoryview(memory) as data:
+            with pytest.raises(OverflowError, match="parser input is too large"):
+                ctx.parse(data)
+        assert ctx.parse(b"") == []
 
     def test_failed_open_preserves_codec(self) -> None:
         # A failed avcodec_open2() runs FFmpeg's cleanup, which clears
