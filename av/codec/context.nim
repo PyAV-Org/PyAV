@@ -675,7 +675,6 @@ proc refFrame(self: CodecContext, frame: Frame, isVideo: bool): Frame =
   let raw = lib.av_frame_alloc()
   result = (if isVideo: VideoFrame(raw: raw) else: AudioFrame(raw: raw))
   err_check(lib.av_frame_ref(result.raw, frame.raw))
-  result.itsTimeBase = frame.itsTimeBase
 
 proc recvFrame(self: CodecContext): OrNone[Frame] =
   if self.nextFrame == nil:
@@ -738,7 +737,7 @@ proc prepareAndTimeRebaseFramesForEncode(self: CodecContext, frame: Frame): PyLi
   for i in 0 ..< len(result):
     var prepared = result[i]
     if prepared != nil:
-      let tb = prepared.itsTimeBase
+      let tb = prepared.raw.time_base
       if prepared is frame and (tb.num != self.raw.time_base.num or tb.den != self.raw.time_base.den):
         # Rebase a reference, not the caller's frame.
         prepared = self.refFrame(prepared, self.raw.codec_type == lib.AVMEDIA_TYPE_VIDEO)
@@ -863,9 +862,9 @@ method setupDecodedFrame(self: CodecContext, frame: Frame, packet: OrNone[Packet
   # `decode()`, so fall back to the time base the container set on the
   # context; `demux()`'s drain packets carry it themselves.
   if packet != nil:
-    frame.itsTimeBase = packet.raw.time_base
+    frame.raw.time_base = packet.raw.time_base
   else:
-    frame.itsTimeBase = self.raw.pkt_timebase
+    frame.raw.time_base = self.raw.pkt_timebase
 
 proc name(self: CodecContext): PyStr {.def, property.} =
   ## The name of the underlying codec, e.g. ``'h264'``.

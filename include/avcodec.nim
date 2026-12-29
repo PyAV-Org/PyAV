@@ -350,6 +350,7 @@ type AVFrame* {.importc: "struct AVFrame".} = object
   pict_type*: AVPictureType
   repeat_pict*: cint
   pts*: int64
+  time_base*: AVRational
   pkt_dts*: int64
   best_effort_timestamp*: int64
   opaque*: pointer

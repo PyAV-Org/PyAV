@@ -18,10 +18,9 @@ type Frame* = ref object of RootObj
   ## Base class for audio and video frames.
   ##
   ## See also :class:`~av.audio.frame.AudioFrame` and :class:`~av.video.frame.VideoFrame`.
-  raw* {.exportc: "ptr".}: ptr lib.AVFrame
-  itsTimeBase*: lib.AVRational
-  readonly*: bool
+  raw*: ptr lib.AVFrame
   exports*: cint   ## buffer views of its planes, which pin its data
+  readonly*: bool
 
 proc `=cinit`(self: Frame, args: varargs[PyObject], kwargs: PyKwargs) =
   self.raw = lib.av_frame_alloc()
@@ -34,7 +33,6 @@ proc `=repr`(self: Frame): PyStr =
 
 proc copyInternalAttributes*(self, source: Frame, data_layout: bool = true) =
   # Mimic another frame
-  self.itsTimeBase = source.itsTimeBase
   discard lib.av_frame_copy_props(self.raw, source.raw)
   if data_layout:
     # TODO: Assert we don't have any data yet.
@@ -50,16 +48,16 @@ proc rebaseTime*(self: Frame, dst: lib.AVRational) =
   if dst.num == 0:
     raise ValueError("Cannot rebase to zero time.")
 
-  if self.itsTimeBase.num == 0:
-    self.itsTimeBase = dst
+  if self.raw.time_base.num == 0:
+    self.raw.time_base = dst
     return
-  if self.itsTimeBase.num == dst.num and self.itsTimeBase.den == dst.den:
+  if self.raw.time_base.num == dst.num and self.raw.time_base.den == dst.den:
     return
   if self.raw.pts != lib.AV_NOPTS_VALUE:
-    self.raw.pts = lib.av_rescale_q(self.raw.pts, self.itsTimeBase, dst)
+    self.raw.pts = lib.av_rescale_q(self.raw.pts, self.raw.time_base, dst)
   if self.raw.duration != 0:
-    self.raw.duration = lib.av_rescale_q(self.raw.duration, self.itsTimeBase, dst)
-  self.itsTimeBase = dst
+    self.raw.duration = lib.av_rescale_q(self.raw.duration, self.raw.time_base, dst)
+  self.raw.time_base = dst
 
 proc dts(self: Frame): OrNone[PyInt] {.def, property.} =
   ## The decoding timestamp copied from the :class:`~av.packet.Packet` that triggered returning this frame in :attr:`time_base` units.
@@ -104,18 +102,18 @@ proc time(self: Frame): OrNone[PyFloat] {.def, property.} =
   ##
   ## This is the time at which the frame should be shown to the user.
   if self.raw.pts == lib.AV_NOPTS_VALUE: nil
-  elif self.itsTimeBase.den == 0: NaN   # no time base
-  else: PyFloat(self.raw.pts) * self.itsTimeBase.num / self.itsTimeBase.den
+  elif self.raw.time_base.den == 0: NaN   # no time base
+  else: PyFloat(self.raw.pts) * self.raw.time_base.num / self.raw.time_base.den
 
 proc time_base(self: Frame): AVRational {.def, property.} =
   ## The unit of time (in fractional seconds) in which timestamps are expressed.
   ##
   ## ``AVRational(0, 1)`` if unset.
-  if self.itsTimeBase.num == 0: AVRational(0, 1)
-  else: from_avrational(self.itsTimeBase)
+  if self.raw.time_base.num == 0: AVRational(0, 1)
+  else: from_avrational(self.raw.time_base)
 
 proc `time_base=`(self: Frame, value: PyObject) {.def.} =
-  to_avrational(value, self.itsTimeBase)
+  to_avrational(value, self.raw.time_base)
 
 proc is_corrupt(self: Frame): bool {.def, property.} =
   ## Is this frame corrupt?

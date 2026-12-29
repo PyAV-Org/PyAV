@@ -15,7 +15,7 @@ type DeviceInfo {.pyclass.} = ref object
   media_types: PyListOf[PyStr]
 
 proc `=repr`(self: DeviceInfo): PyStr =
-  let default = (if self.is_default: " (default)" else: "")
+  let default = if self.is_default: " (default)" else: ""
   &"<av.DeviceInfo {self.name!r} {self.description!r}{default}>"
 
 proc buildDeviceList(device_list: ptr lib.AVDeviceInfoList): PyListOf[DeviceInfo] =
