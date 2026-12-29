@@ -479,6 +479,7 @@ proc av_parser_close*(s: ptr AVCodecParserContext)
 type AVCodecParameters* {.importc: "struct AVCodecParameters".} = object
   codec_type*: AVMediaType
   codec_id*: AVCodecID
+  codec_tag*: uint32
   extradata*: ptr uint8
   extradata_size*: cint
   width*: cint

@@ -426,6 +426,12 @@ proc `_ add_stream_without_codec_from_template`(self: OutputContainer, `template
     raise MemoryError("Could not allocate stream")
 
   err_check(lib.avcodec_parameters_copy(stream.codecpar, `template`.raw.codecpar))
+  # Drop a codec tag the output format maps to another codec, as the ffmpeg
+  # CLI does when stream copying: the muxer would reject it.
+  let tags = self.raw.oformat.codec_tag
+  var formatTag: cuint
+  if tags != nil and lib.av_codec_get_id(tags, stream.codecpar.codec_tag) != stream.codecpar.codec_id and lib.av_codec_get_tag2(tags, stream.codecpar.codec_id, formatTag) != 0:
+    stream.codecpar.codec_tag = 0
   # Mirror basic properties that are not derived from a codec context.
   stream.time_base = `template`.raw.time_base
   # mov's tmcd track needs it.

@@ -67,6 +67,8 @@ type AVInputFormat* {.importc: "struct AVInputFormat".} = object
   flags*: cint
   priv_class*: ptr Const[AVClass]
 
+type AVCodecTag* {.importc: "struct AVCodecTag".} = object
+
 type AVOutputFormat* {.importc: "struct AVOutputFormat".} = object
   name*: ptr Const[cchar]
   long_name*: ptr Const[cchar]
@@ -75,6 +77,7 @@ type AVOutputFormat* {.importc: "struct AVOutputFormat".} = object
   video_codec*: AVCodecID
   subtitle_codec*: AVCodecID
   flags*: cint
+  codec_tag*: ptr Const[ptr Const[AVCodecTag]]
   priv_class*: ptr Const[AVClass]
 
 let AVFMT_NOFILE*: cint
@@ -157,6 +160,8 @@ proc avio_open2*(s: ptr ptr AVIOContext, url: ptr Const[cchar], flags: cint, int
 proc avio_size*(s: ptr AVIOContext): int64
 proc av_guess_format*(short_name, filename, mime_type: ptr Const[cchar]): ptr Const[AVOutputFormat]
 proc avformat_query_codec*(ofmt: ptr Const[AVOutputFormat], codec_id: AVCodecID, std_compliance: cint): cint
+proc av_codec_get_id*(tags: ptr Const[ptr Const[AVCodecTag]], tag: cuint): AVCodecID
+proc av_codec_get_tag2*(tags: ptr Const[ptr Const[AVCodecTag]], id: AVCodecID, tag: var cuint): cint
 proc avio_flush*(s: ptr AVIOContext)
 proc avio_close*(s: ptr AVIOContext): cint
 proc avio_closep*(s: ptr ptr AVIOContext): cint
