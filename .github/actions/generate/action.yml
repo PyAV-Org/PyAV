@@ -20,7 +20,7 @@ runs:
         # vendored dist/ sources needs the nim package from nimble.
         nim_root="$(dirname "$(dirname "$(command -v nim)")")"
         [ -d "$nim_root/dist/checksums" ] || nimble install -y nim
-        (cd "$src" && nimble build -y)
+        (cd "$src" && nim c --hints:off -o:nimext src/nimext.nim)
         echo "NIMEXT=$src/nimext" >> "$GITHUB_ENV"
     - name: Generate
       shell: bash

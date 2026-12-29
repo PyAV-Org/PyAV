@@ -80,7 +80,7 @@ Building from the latest source on Linux or macOS
 The C sources are generated from PyAV's Nim sources by `nimext <https://github.com/PyAV-Org/nimext>`_, which a Git checkout needs. With Nim 2.2 or later installed::
 
     git clone https://github.com/PyAV-Org/nimext.git
-    (cd nimext && nimble build -y)
+    (cd nimext && nim c -o:nimext src/nimext.nim)
     export NIMEXT=$PWD/nimext/nimext
 
 Then::
