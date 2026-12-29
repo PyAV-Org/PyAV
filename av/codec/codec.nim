@@ -99,9 +99,6 @@ proc `=cinit`(self: Codec, name: PyObject, mode: PyObject = "r") =
     raise ValueError("Invalid mode; must be \"r\" or \"w\".", mode)
 
   self.setup(name)
-  # Sanity check.
-  if (mode == "w") != self.is_encoder:
-    raise RuntimeError("Found codec does not match mode.", name, mode)
 
 proc setup(self: Codec, name: PyObject = nil) =
   if self.raw == nil:
@@ -111,10 +108,6 @@ proc setup(self: Codec, name: PyObject = nil) =
     self.desc = lib.avcodec_descriptor_get(self.raw.id)
     if self.desc == nil:
       raise RuntimeError(&"No codec descriptor for {name!r}.")
-
-  # Sanity check.
-  if self.is_encoder and lib.av_codec_is_decoder(self.raw) != 0:
-    raise RuntimeError("%s is both encoder and decoder.")
 
 proc `=repr`(self: Codec): PyStr =
   let mode = self.mode
