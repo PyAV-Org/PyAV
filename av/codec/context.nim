@@ -451,15 +451,13 @@ method open(self: CodecContext, strict: bool = true) {.cpdef.} =
   # open must not leave it behind.
   let savedTimeBase = self.raw.time_base
   if self.raw.time_base.num == 0 and self.is_encoder:
-    if self.`type` == "video":
+    if self.raw.codec_type == lib.AVMEDIA_TYPE_VIDEO:
       self.raw.time_base.num = pyOr(self.raw.framerate.den, 1)
       self.raw.time_base.den = pyOr(self.raw.framerate.num, lib.AV_TIME_BASE)
-    elif self.`type` == "audio":
-      self.raw.time_base.num = 1
-      self.raw.time_base.den = self.raw.sample_rate
+    elif self.raw.codec_type == lib.AVMEDIA_TYPE_AUDIO:
+      self.raw.time_base = lib.AVRational(num: 1, den: self.raw.sample_rate)
     else:
-      self.raw.time_base.num = 1
-      self.raw.time_base.den = lib.AV_TIME_BASE
+      self.raw.time_base = lib.AVRational(num: 1, den: lib.AV_TIME_BASE)
   try:
     self.setupEncodeHwframes()
   except Exception:
@@ -490,7 +488,9 @@ method open(self: CodecContext, strict: bool = true) {.cpdef.} =
   for k, v in (self.options or {:}).items():
     if k in options and k notin shared:
       unused[k] = v
-  warn_unused_options(&"The {codec.name} {(if self.is_encoder: \"encoder\" else: \"decoder\")}", unused)
+
+  let ende = if self.is_encoder: "en" else: "de"
+  warn_unused_options(&"The {codec.name} {ende}coder", unused)
   self.options = PyDict(options)
 
 proc `=destroy`(self: CodecContext) =
@@ -501,8 +501,7 @@ proc `=destroy`(self: CodecContext) =
     releaseGil:
       lib.avcodec_free_context(addr self.raw)
 
-  if self.parser != nil:
-    lib.av_parser_close(self.parser)
+  lib.av_parser_close(self.parser)
 
 proc `=repr`(self: CodecContext): PyStr =
   let typeName = self.`type` or "<notype>"
@@ -680,7 +679,7 @@ proc refFrame(self: CodecContext, frame: Frame, isVideo: bool): Frame =
 
 proc recvFrame(self: CodecContext): OrNone[Frame] =
   if self.nextFrame == nil:
-    self.nextFrame = (if self of VideoCodecContext: VideoFrame(raw: lib.av_frame_alloc())
+    self.nextFrame = (if self.raw.codec_type == lib.AVMEDIA_TYPE_VIDEO: VideoFrame(raw: lib.av_frame_alloc())
                       else: AudioFrame(raw: lib.av_frame_alloc()))
   var frame: Frame = self.nextFrame
   var res: cint
