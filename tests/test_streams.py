@@ -82,6 +82,7 @@ class TestStreams:
             "data.ts",
             "data_source.ts",
             "data_copy.ts",
+            "data_copy.mp4",
             "data_with_codec.ts",
             "data_invalid.ts",
             "out.mkv",
@@ -431,6 +432,33 @@ class TestStreams:
                     remuxed_payloads.append(payload)
 
         assert remuxed_payloads == copied_payloads
+
+    def test_data_stream_from_template_to_other_format(self) -> None:
+        # MPEG-TS tags the stream with its stream_type, which MP4 rejects.
+        payloads = [b"payload-a", b"payload-b", b"payload-c"]
+
+        with av.open("data_source.ts", "w") as source:
+            source_stream = source.add_data_stream()
+            for i, payload in enumerate(payloads):
+                packet = av.Packet(payload)
+                packet.pts = packet.dts = i * 3000
+                packet.stream = source_stream
+                source.mux(packet)
+
+        with av.open("data_source.ts") as input_container:
+            input_stream = input_container.streams.data[0]
+            with av.open("data_copy.mp4", "w") as output_container:
+                output_stream = output_container.add_stream_from_template(input_stream)
+                for data_packet in input_container.demux(input_stream):
+                    if data_packet.dts is None:
+                        continue
+                    data_packet.duration = 3000
+                    data_packet.stream = output_stream
+                    output_container.mux(data_packet)
+
+        with av.open("data_copy.mp4") as remuxed:
+            stream = remuxed.streams.data[0]
+            assert [bytes(p) for p in remuxed.demux(stream) if p.size] == payloads
 
     def test_data_stream_with_codec(self) -> None:
         """Test adding a data stream with a specific codec name."""
