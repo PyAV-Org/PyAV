@@ -194,6 +194,20 @@ proc dlpackAvbufferFree(opaque: pointer, data: ptr uint8) {.cdecl, nogil, raises
   if managed != nil and managed.deleter != nil:   # DLPack allows no deleter
     managed.deleter(managed)
 
+proc dlpackBuffer(managed: ptr DLManagedTensor, data: ptr uint8, linesize, rowSize, height: int64, flags: cint): ptr lib.AVBufferRef =
+  ## A buffer of the memory a tensor's rows use, which frees the tensor. The
+  ## last row ends at its last pixel: the tensor may be a view, whose row
+  ## padding there may be past the end of the memory.
+  var start = data
+  var size: int64 = 0
+  if height > 0 and rowSize > 0:
+    size = abs(linesize) * (height - 1) + rowSize
+    if linesize < 0:
+      start = start + linesize * (height - 1)   # the last row comes first
+  result = lib.av_buffer_create(start, csize_t(size), dlpackAvbufferFree, cast[pointer](managed), flags)
+  if result == nil:
+    raise MemoryError("av_buffer_create failed")
+
 proc numpyAvbufferFree(opaque: pointer, data: ptr uint8) {.cdecl, nogil, raises: [].} =
   if opaque != nil:
     acquireGil:
@@ -1664,7 +1678,6 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
     else:
       y_pitch_elems = cast[int64](width)
     let y_linesize = cast[PyInt](y_pitch_elems * itemsize)
-    let y_size = cast[PyInt](y_linesize * height)
     let uv_ndim = m1.dl_tensor.ndim
     let uv_h_expected = height div 2
     var uv_pitch_elems: int64
@@ -1700,7 +1713,6 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
       raise ValueError("plane 1 must be 2D or 3D")
 
     let uv_linesize = cast[PyInt](uv_pitch_elems * itemsize)
-    let uv_size = cast[PyInt](uv_linesize * (height div 2))
     frame = VideoFrame(raw: lib.av_frame_alloc())
     frame.raw.width = width
     frame.raw.height = height
@@ -1736,17 +1748,11 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
     let bufFlags: cint = (if readonly: lib.AV_BUFFER_FLAG_READONLY else: 0)
     frame.readonly = readonly
     frame.isBorrowed = dev_type0 == kCPU
-    frame.raw.buf[0] = lib.av_buffer_create(y_ptr, y_size, dlpackAvbufferFree, cast[pointer](m0), bufFlags)
-    if frame.raw.buf[0] == nil:
-      raise MemoryError("av_buffer_create failed for plane 0")
-
+    frame.raw.buf[0] = dlpackBuffer(m0, y_ptr, y_linesize, width * itemsize, height, bufFlags)
     frame.raw.data[0] = y_ptr
     frame.raw.linesize[0] = y_linesize
     m0 = nil
-    frame.raw.buf[1] = lib.av_buffer_create(uv_ptr, uv_size, dlpackAvbufferFree, cast[pointer](m1), bufFlags)
-    if frame.raw.buf[1] == nil:
-      raise MemoryError("av_buffer_create failed for plane 1")
-
+    frame.raw.buf[1] = dlpackBuffer(m1, uv_ptr, uv_linesize, width * itemsize, height div 2, bufFlags)
     frame.raw.data[1] = uv_ptr
     frame.raw.linesize[1] = uv_linesize
     m1 = nil
@@ -1864,12 +1870,8 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: l
       else:
         pitch_elems = cast[int64](exp_w)
       let linesize = cast[PyInt](pitch_elems * itemsize)
-      let size = cast[PyInt](linesize * exp_h)
       let raw = cast[ptr uint8](m.dl_tensor.data) + cast[csize_t](m.dl_tensor.byte_offset)
-      frame.raw.buf[p] = lib.av_buffer_create(raw, size, dlpackAvbufferFree, cast[pointer](m), bufFlags)
-      if frame.raw.buf[p] == nil:
-        raise MemoryError(&"av_buffer_create failed for plane {p}")
-
+      frame.raw.buf[p] = dlpackBuffer(m, raw, linesize, exp_w * itemsize, exp_h, bufFlags)
       frame.raw.data[p] = raw
       frame.raw.linesize[p] = linesize
       m = nil
