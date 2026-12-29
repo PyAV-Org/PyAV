@@ -420,7 +420,7 @@ proc find_best_pix_fmt_of_list(pix_fmts, src_pix_fmt: PyObject, has_alpha: PyObj
   else:
     src = get_pix_fmt(cast[PyStr](src_pix_fmt))
   n = len(pix_fmts)
-  cList = cast[ptr lib.AVPixelFormat](malloc((n + 1) * sizeof(lib.AVPixelFormat)))
+  cList = cast[ptr lib.AVPixelFormat](malloc(csize_t((n + 1) * sizeof(lib.AVPixelFormat))))
   if cList == nil:
     raise MemoryError()
 

@@ -48,11 +48,11 @@ proc create(_: typedesc[SubtitleSet], text: PyBytes, start, `end`: PyInt, pts: P
   result.proxy.struct.end_display_time = `end`
   result.proxy.struct.pts = pts
   result.proxy.struct.num_rects = 1
-  result.proxy.struct.rects = cast[ptr ptr lib.AVSubtitleRect](lib.av_mallocz(sizeof(ptr lib.AVSubtitleRect)))
+  result.proxy.struct.rects = cast[ptr ptr lib.AVSubtitleRect](lib.av_mallocz(csize_t(sizeof(ptr lib.AVSubtitleRect))))
   if result.proxy.struct.rects == nil:
     raise MemoryError("Failed to allocate subtitle rects array")
 
-  let rect = cast[ptr lib.AVSubtitleRect](lib.av_mallocz(sizeof(lib.AVSubtitleRect)))
+  let rect = cast[ptr lib.AVSubtitleRect](lib.av_mallocz(csize_t(sizeof(lib.AVSubtitleRect))))
   if rect == nil:
     lib.av_free(result.proxy.struct.rects)
     result.proxy.struct.rects = nil
