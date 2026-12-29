@@ -1,5 +1,5 @@
 import libav as lib
-from av/container/core import Container, ContainerFlag, assertIdle, assertOpen, checkError, closeAllHeld, set_timeout, start_timeout
+from av/container/core import Container, ContainerFlag, assertIdle, assertOpen, checkError, closeAllHeld, closeOwnFile, set_timeout, start_timeout
 from av/packet import Packet, rebaseTime, refPadded
 from av/stream import Stream, assertOpen, wrap_stream
 from av/bitstream import BitStreamFilterContext
@@ -92,6 +92,7 @@ proc close_output(selfArg: OutputContainer) =
       selfArg.flushBuffered()
     selfArg.blockingDepth += 1
     entered = true
+    arm_write_timeout(selfArg)
     if cfStarted in selfArg.containerFlags and cfDone notin selfArg.containerFlags:
       # If the underlying Python IO file was already closed (e.g. during
       # GC finalization where cycle ordering is undefined), skip the
@@ -104,24 +105,24 @@ proc close_output(selfArg: OutputContainer) =
       # we must absolutely set enum.done.
       var ret: cint
       try:
-        arm_write_timeout(selfArg)
         releaseGil:
           ret = lib.av_write_trailer(selfArg.raw)
 
         selfArg.checkError(ret)
       finally:
-        if selfArg.file == nil and (selfArg.raw.oformat.flags and lib.AVFMT_NOFILE) == 0:
-          # No fresh deadline: the trailer and this flush share one,
-          # so closing cannot outlast the timeout. The point here is
-          # to stop the flush hanging, not to report on it, so its
-          # return goes unchecked as it always has.
-          releaseGil:
-            discard lib.avio_closep(addr selfArg.raw.pb)
-
-        selfArg.set_timeout(nil)
         selfArg.containerFlags.incl cfDone
   finally:
+    if not entered:   # flushing the held packets failed
+      selfArg.blockingDepth += 1
+      arm_write_timeout(selfArg)
     selfArg.streams = StreamContainer()
+    # However this ends, as nothing can close the file once the context is
+    # gone. No fresh deadline: the trailer and this flush share one, so
+    # closing cannot outlast the timeout. The point here is to stop the
+    # flush hanging, not to report on it, so its return goes unchecked as
+    # it always has.
+    selfArg.closeOwnFile()
+    selfArg.set_timeout(nil)
     # Drop the context so a closed output reports itself as closed:
     # Container._assert_open() tests for a NULL ptr, which demuxing gets
     # for free from avformat_close_input(). Muxing has no such call, and
@@ -133,8 +134,7 @@ proc close_output(selfArg: OutputContainer) =
     # Files io_open made that the muxer left open (e.g. after a failed
     # trailer).
     heldRes = selfArg.closeAllHeld()
-    if entered:
-      selfArg.blockingDepth -= 1
+    selfArg.blockingDepth -= 1
   if heldRes < 0:
     selfArg.checkError(heldRes)
 
@@ -620,9 +620,7 @@ method start_encoding(self: OutputContainer) {.cpdef.} =
       self.checkError(ret)
     except Exception:
       self.containerFlags.incl cfHeaderFailed
-      # started is never set, so close_output() will not close pb.
-      # Nothing else will either, and a stalled header write is an
-      # expected path now that it can time out.
+      # Nothing more can be written, so don't hold the file until close().
       if openedPb:
         releaseGil:
           discard lib.avio_closep(addr self.raw.pb)

@@ -1,4 +1,5 @@
 import io
+import os
 from fractions import Fraction
 from typing import Any
 
@@ -382,6 +383,41 @@ def test_close_after_failed_header() -> None:
             with pytest.raises(av.ArgumentError):
                 output.mux(packets[0])
             raise RuntimeError("mine")
+
+
+def _count_open_files() -> int:
+    return len(os.listdir("/dev/fd"))
+
+
+@pytest.mark.skipif(not os.path.isdir("/dev/fd"), reason="needs /dev/fd")
+def test_close_after_failed_start_closes_file() -> None:
+    before = _count_open_files()
+    output = av.open(sandboxed("failed_start.mkv"), "w")
+    output.add_mux_stream("h264", width=16, height=16)
+    output.metadata["title"] = 5  # type: ignore[assignment]
+    with pytest.raises(AttributeError):
+        output.start_encoding()
+    output.close()
+    assert _count_open_files() == before
+
+
+@pytest.mark.skipif(not os.path.isdir("/dev/fd"), reason="needs /dev/fd")
+def test_close_after_failed_flush_closes_file() -> None:
+    before = _count_open_files()
+    path = sandboxed("failed_flush.mp4")
+    output = av.open(path, "w")
+    packet = av.Packet(b"\0\0\0\1\x09\xf0")
+    packet.stream = output.add_mux_stream("h264", width=16, height=16)
+    packet.time_base = Fraction(1, 25)
+    packet.pts, packet.dts = 5, 10  # which no muxer takes
+    # Holds what is muxed, until this stream's extradata is known too.
+    output.add_mux_stream("h264", width=16, height=16)
+    output.mux(packet)
+    with pytest.raises(av.ArgumentError):
+        output.close()
+    assert _count_open_files() == before
+    # What was written before the failure is in the file.
+    assert os.path.getsize(path) > 0
 
 
 def test_add_stream_after_header() -> None:

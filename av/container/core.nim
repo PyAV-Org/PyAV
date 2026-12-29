@@ -325,11 +325,14 @@ proc openContainer(self: Container, `file _`, format_name, options, container_op
     warn_unused_options("The demuxer", unused)
   self.format = (if format != nil: format else: build_container_format(self.raw.iformat, self.raw.oformat))
 
-proc `=destroy`(self: Container) =
+proc closeOwnFile*(self: Container) =
+  ## Close the file avio_open2 opened for an output, if it is still open.
   if self.raw != nil and cfWriteable in self.containerFlags and self.file == nil and self.raw.pb != nil and heldPyIO(self.raw.pb) == nil and (self.raw.oformat.flags and lib.AVFMT_NOFILE) == 0:
-    # An output dropped without close(): close the file avio_open2 opened.
     releaseGil:
       discard lib.avio_closep(addr self.raw.pb)
+
+proc `=destroy`(self: Container) =
+  self.closeOwnFile()   # an output dropped without close()
   releaseGil:
     lib.avformat_free_context(self.raw)
   if self.closeAllHeld() < 0:
