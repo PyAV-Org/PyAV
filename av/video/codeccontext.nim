@@ -1,7 +1,7 @@
 import libav as lib
-from av/codec/context import CodecContext, assertNotOpen, refFrame
+from av/codec/context import CodecContext, assertNotOpen
 from av/video/format import VideoFormat, get_pix_fmt, get_video_format
-from av/video/frame import VideoFrame, alloc_video_frame
+from av/video/frame import VideoFrame
 from av/video/reformatter import VideoReformatter
 from av/codec/hwaccel import HWAccel
 from av/error import err_check
@@ -83,7 +83,7 @@ proc encodeUploadFrame(self: VideoCodecContext, vframe: VideoFrame): VideoFrame 
     if self.reformatter == nil:
       self.reformatter = VideoReformatter()
     vframe = self.reformatter.reformat(vframe, framesCtx.width, framesCtx.height, get_video_format(framesCtx.sw_format, framesCtx.width, framesCtx.height), threads = self.reformatThreads())
-  result = alloc_video_frame()
+  result = VideoFrame(raw: lib.av_frame_alloc())
   var res: cint
   var transferRes: cint = 0
   releaseGil:
@@ -120,13 +120,14 @@ method prepareFramesForEncode(self: VideoCodecContext, input: OrNone[Frame]): Py
   if vframe.raw.pts == lib.AV_NOPTS_VALUE:
     if vframe is input:
       # Stamp a reference, so the caller's frame can be encoded again.
-      vframe = cast[VideoFrame](self.refFrame(vframe))
+      var newVframe = VideoFrame(raw: lib.av_frame_alloc())
+      err_check(lib.av_frame_ref(newVframe.raw, vframe.raw))
+      newVframe.itsTimeBase = vframe.itsTimeBase
+      vframe = newVframe
+
     vframe.rebaseTime(self.raw.time_base)   # frame_num counts in it
     vframe.raw.pts = self.raw.frame_num
   [vframe]
-
-method allocNextFrame(self: VideoCodecContext): Frame =
-  alloc_video_frame()
 
 method setupDecodedFrame(self: VideoCodecContext, frame: Frame, packet: Packet) =
   CodecContext.setupDecodedFrame(self, frame, packet)
@@ -146,7 +147,7 @@ proc transferHwframe*(self: VideoCodecContext, frame: Frame): Frame =
   if self.hwaccel_ctx.is_hw_owned:
     cast[VideoFrame](frame).itsDeviceId = self.hwaccel_ctx.device_id
     return frame
-  result = self.allocNextFrame()
+  result = VideoFrame(raw: lib.av_frame_alloc())
   var res: cint
   releaseGil:
     res = lib.av_hwframe_transfer_data(result.raw, frame.raw, 0)

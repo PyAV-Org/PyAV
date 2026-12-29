@@ -9,9 +9,6 @@ from cpython/buffer import Py_buffer, PyBUF_SIMPLE, PyBUF_WRITABLE, PyBuffer_Rel
 from libc/string import memcpy
 export AudioFormat, AudioLayout, Frame
 
-proc alloc_audio_frame*(): AudioFrame =
-  AudioFrame(raw: lib.av_frame_alloc())  # as Frame's =cinit does
-
 let format_dtypes = PyDict(dbl = "f8", dblp = "f8", flt = "f4", fltp = "f4", s16 = "i2", s16p = "i2", s32 = "i4", s32p = "i4", u8 = "u1", u8p = "u1")
 type AudioFrame* {.final.} = ref object of Frame
   ## A frame of audio.
@@ -95,7 +92,7 @@ proc from_ndarray(_: typedesc[AudioFrame], array: PyObject, format: PyObject = "
         raise ValueError(&"Expected planar `array.shape[0]` to equal `{nb_channels}` but got `{array.shape[0]}`")
 
       samples = array.shape[1]
-    result = alloc_audio_frame()
+    result = AudioFrame(raw: lib.av_frame_alloc())
     result.setup(sampleFmt, cLayout, samples, 1)
   finally:
     lib.av_channel_layout_uninit(addr cLayout)

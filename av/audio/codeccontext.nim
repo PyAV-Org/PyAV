@@ -27,9 +27,6 @@ method prepareFramesForEncode(self: AudioCodecContext, input_frame: OrNone[Frame
   if input_frame == nil:
     result.append(nil)  # drain if input frame is None
 
-method allocNextFrame(self: AudioCodecContext): Frame =
-  alloc_audio_frame()
-
 method setupDecodedFrame(self: AudioCodecContext, frame: Frame, packet: Packet) =
   CodecContext.setupDecodedFrame(self, frame, packet)
   let aframe = cast[AudioFrame](frame)
