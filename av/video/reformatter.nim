@@ -1,5 +1,5 @@
 import libav as lib
-from av/video/frame import VideoFrame, alloc_video_frame, needsPadding, paddedCopy, setup
+from av/video/frame import VideoFrame, needsPadding, paddedCopy, setup
 from av/frame import copyInternalAttributes
 from py/`enum` import IntEnum, IntFlag
 from av/error import err_check
@@ -295,7 +295,7 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
   var frame = frame
   var res: cint
   if frame.raw.hw_frames_ctx != nil:
-    let frame_sw = alloc_video_frame()
+    let frame_sw = VideoFrame(raw: lib.av_frame_alloc())
     releaseGil:
       res = lib.av_hwframe_transfer_data(frame_sw.raw, frame.raw, 0)
 
@@ -308,11 +308,15 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
     raise ValueError(&"Cannot reformat a {frame.format.name} frame that has no hardware frames context")
   if isHwFormat(dst_format):
     raise ValueError("Cannot reformat to a hardware pixel format")
-  result = (if dst != nil: dst else: alloc_video_frame())
-  if dst != nil:
+
+  if dst == nil:
+    result = VideoFrame(raw: lib.av_frame_alloc())
+  else:
     # a reused out must not keep the previous frame's side data and metadata
+    result = dst
     lib.av_frame_side_data_free(addr result.raw.side_data, addr result.raw.nb_side_data)
     lib.av_dict_free(addr result.raw.metadata)
+
   result.copyInternalAttributes(frame, data_layout = false)
   result.raw.format = dst_format
   result.raw.width = width

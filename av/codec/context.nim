@@ -1,23 +1,30 @@
 import libav as lib
+
+from libc/errno import EAGAIN
+from libc/string import memcpy, memset, strcmp
+
+from cpython/bytes import PyBytes_FromString, PyBytes_FromStringAndSize
+
+from py/`enum` import Flag, IntEnum, IntFlag
+from py/av/dictionary import warn_unused_options
+from py/av/error import InvalidDataError
+from py/av/packet import packet_sidedata_type_to_literal
+
 from av/buffer import ByteSource, bytesource
 from av/codec/codec import Codec, wrap_codec
 from av/codec/hwaccel import HWAccel
 from av/frame import Frame, rebaseTime
 from av/packet import Packet, needsPadding, refPadded
-from py/`enum` import Flag, IntEnum, IntFlag
 from av/dictionary import Dictionary
 from av/error import err_check
 from av/rational import from_avrational, AVRational
 from av/utils import to_avrational
-from cpython/bytes import PyBytes_FromString, PyBytes_FromStringAndSize
-from libc/errno import EAGAIN
-from libc/string import memcpy, memset, strcmp
-from py/av/dictionary import warn_unused_options
-from py/av/error import InvalidDataError
-from py/av/packet import packet_sidedata_type_to_literal
 from av/subtitles/codeccontext import SubtitleCodecContext, decodeSubtitlePacket
 from av/video/codeccontext import VideoCodecContext, setupHwaccel, transferHwframe
 from av/audio/codeccontext import AudioCodecContext
+from av/video/frame import VideoFrame
+from av/audio/frame import AudioFrame
+
 export ByteSource, Codec, HWAccel, Frame, Packet
 
 proc toPyBytes(data: ptr uint8, size: csize_t): PyBytes =
@@ -663,19 +670,18 @@ proc setupEncodeHwframes(self: CodecContext) =
 method prepareFramesForEncode(self: CodecContext, frame: OrNone[Frame]): PyListOf[OrNone[Frame]] =
   [frame]
 
-proc refFrame*(self: CodecContext, frame: Frame): Frame =
+proc refFrame(self: CodecContext, frame: Frame, isVideo: bool): Frame =
   ## A new frame sharing `frame`'s data, for the encoder to stamp with its
   ## own times in place of the caller's frame.
-  result = self.allocNextFrame()
+  let raw = lib.av_frame_alloc()
+  result = (if isVideo: VideoFrame(raw: raw) else: AudioFrame(raw: raw))
   err_check(lib.av_frame_ref(result.raw, frame.raw))
   result.itsTimeBase = frame.itsTimeBase
 
-method allocNextFrame(self: CodecContext): Frame =
-  raise NotImplementedError("Base CodecContext cannot decode.")
-
 proc recvFrame(self: CodecContext): OrNone[Frame] =
   if self.nextFrame == nil:
-    self.nextFrame = self.allocNextFrame()
+    self.nextFrame = (if self of VideoCodecContext: VideoFrame(raw: lib.av_frame_alloc())
+                      else: AudioFrame(raw: lib.av_frame_alloc()))
   var frame: Frame = self.nextFrame
   var res: cint
   self.enter()
@@ -686,15 +692,11 @@ proc recvFrame(self: CodecContext): OrNone[Frame] =
     self.busy -= 1
 
   if res == -EAGAIN or res == lib.AVERROR_EOF:
-    return
-  err_check(res, "avcodec_receive_frame()")
-  if self of VideoCodecContext:
-    frame = self.transferHwframe(frame)
-  if res == 0:
-    self.nextFrame = nil
-    frame
+    return nil
   else:
-    nil
+    err_check(res, "avcodec_receive_frame()")
+    self.nextFrame = nil
+    return (if self of VideoCodecContext: self.transferHwframe(frame) else: frame)
 
 proc recvPacket(self: CodecContext): OrNone[Packet] =
   if self.nextPacket == nil:
@@ -740,7 +742,7 @@ proc prepareAndTimeRebaseFramesForEncode(self: CodecContext, frame: Frame): PyLi
       let tb = prepared.itsTimeBase
       if prepared is frame and (tb.num != self.raw.time_base.num or tb.den != self.raw.time_base.den):
         # Rebase a reference, not the caller's frame.
-        prepared = self.refFrame(prepared)
+        prepared = self.refFrame(prepared, self.raw.codec_type == lib.AVMEDIA_TYPE_VIDEO)
         result[i] = prepared
       prepared.rebaseTime(self.raw.time_base)
 

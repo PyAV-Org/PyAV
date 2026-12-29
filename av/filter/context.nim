@@ -2,12 +2,12 @@ import std/algorithm
 import libav as lib
 from av/filter/filter import Filter
 from av/filter/graph import Graph, readFrame, writeFrame
-from av/audio/frame import alloc_audio_frame
+from av/audio/frame import AudioFrame
 from av/dictionary import Dictionary
 from av/error import err_check
 from av/filter/link import FilterPad, alloc_filter_pads
 from av/frame import Frame
-from av/video/frame import alloc_video_frame
+from av/video/frame import VideoFrame
 from libc/errno import EAGAIN
 from libc/string import strlen
 export Filter, Graph
@@ -16,7 +16,8 @@ var kindOther: cuchar = 0
 var kindSource: cuchar = 1  # buffer / abuffer
 var kindVideoSink: cuchar = 2  # buffersink
 var kindAudioSink: cuchar = 3  # abuffersink
-proc wrap_filter_context*(graph: Graph, filter: Filter, raw: ptr lib.AVFilterContext, inited: bool = false): FilterContext =
+
+proc initFilterContext*(graph: Graph, filter: Filter, raw: ptr lib.AVFilterContext, inited: bool = false): FilterContext =
   let self = FilterContext(graph: graph, filter: filter, raw: raw, inited: inited)
   let name = filter.name
   if name == "buffer" or name == "abuffer":
@@ -31,7 +32,7 @@ proc wrap_filter_context*(graph: Graph, filter: Filter, raw: ptr lib.AVFilterCon
 
 type FilterContext* {.final, noPythonNew.} = ref object of RootObj
   `=weakref`: PyObject
-  raw* {.exportc: "ptr".}: ptr lib.AVFilterContext
+  raw*: ptr lib.AVFilterContext
   graph* {.readonly.}: Graph
   filter* {.readonly.}: Filter
   inited: bool
@@ -124,7 +125,8 @@ proc receiveFrame*(self: FilterContext): OrNone[Frame] =
   var frame = self.spare
   self.spare = nil
   if frame == nil:
-    frame = (if self.kind == kindVideoSink: alloc_video_frame() else: alloc_audio_frame())
+    let raw = lib.av_frame_alloc()
+    frame = (if self.kind == kindVideoSink: VideoFrame(raw: raw) else: AudioFrame(raw: raw))
   let res = self.graph.readFrame(self.raw, frame)
   if res == -EAGAIN or res == lib.AVERROR_EOF:
     # A failed get leaves the frame empty, so it can be used next time.
@@ -141,9 +143,9 @@ proc pull(self: FilterContext): Frame {.def.} =
   ## :raises BlockingIOError: When more input must be pushed before a
   ##     frame is available.
   if self.kind == kindVideoSink:
-    result = alloc_video_frame()
+    result = VideoFrame(raw: lib.av_frame_alloc())
   elif self.kind == kindAudioSink:
-    result = alloc_audio_frame()
+    result = AudioFrame(raw: lib.av_frame_alloc())
   else:
     # Delegate to the output.
     let outputs = self.outputs

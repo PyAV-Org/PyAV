@@ -1,19 +1,21 @@
 import std/tables
 import libav as lib
+
+import py/[warnings, weakref]
+from libc/string import strcmp
+
 from av/codec/hwaccel import HWDevice
-from av/filter/context import FilterContext, wrap_filter_context
-import py/warnings
-import py/weakref
+from av/filter/context import FilterContext, initFilterContext
 from av/audio/format import AudioFormat
-from av/audio/frame import AudioFrame, alloc_audio_frame
+from av/audio/frame import AudioFrame
 from av/audio/layout import AudioLayout
 from av/error import err_check
 from av/filter/filter import Filter
-from libc/string import strcmp
 from av/frame import Frame
 from av/rational import AVRational, from_avrational
 from av/video/format import VideoFormat
-from av/video/frame import VideoFrame, alloc_video_frame, needsPadding, paddedCopy
+from av/video/frame import VideoFrame, needsPadding, paddedCopy
+
 export HWDevice, FilterContext
 
 proc templateCtx(`template`: PyObject): PyObject =
@@ -30,10 +32,10 @@ type Graph* {.final.} = ref object of RootObj
   ##     ``hwupload``. A reference is attached to every filter which declares
   ##     ``AVFILTER_FLAG_HWDEVICE`` before that filter is initialized.
   `=weakref`: PyObject
-  raw {.exportc: "ptr".}: ptr lib.AVFilterGraph
+  raw: ptr lib.AVFilterGraph
   itsHWDevice: OrNone[HWDevice]
   nameCounts: Table[PyStr, int]
-  lastName: PyStr   ## the name getUniqueName() last counted
+  lastName: PyStr
   # Weak references to the wrappers of the graph's filter contexts, by
   # pointer. Weak, as each holds the graph: contextFor() wraps a dropped
   # one again.
@@ -54,9 +56,7 @@ proc `=cinit`(self: Graph, hw_device: PyObject = nil) =
   self.contexts = {:}
 
 proc `=destroy`(self: Graph) =
-  if self.raw != nil:
-    # This frees the graph, filter contexts, links, etc..
-    lib.avfilter_graph_free(addr self.raw)
+  lib.avfilter_graph_free(addr self.raw)
 
 proc hw_device(self: Graph): HWDevice {.def, property.} =
   ## The hardware device supplied when this graph was created.
@@ -86,19 +86,19 @@ proc getUniqueName(self: Graph, name: PyStr): PyStr =
   else:
     &"{name}_{count}"
 
-proc contextFor*(self: Graph, cCtx: ptr lib.AVFilterContext): FilterContext =
+proc contextFor*(self: Graph, ctx: ptr lib.AVFilterContext): FilterContext =
   # The wrapper of one of this graph's filter contexts.
-  let key = cast[csize_t](cCtx)
+  let key = cast[csize_t](ctx)
   let held = self.contexts.get(key)
   if held != nil:
     let ctx = held()
     if ctx != nil:
       return ctx
   # The graph made this context itself, or its wrapper was dropped.
-  result = wrap_filter_context(self, Filter(raw: cCtx.filter), cCtx, inited = true)
+  result = initFilterContext(self, Filter(raw: ctx.filter), ctx, inited = true)
   self.contexts[key] = weakref.ref(result)
 
-proc writeFrame*(self: Graph, cCtx: ptr lib.AVFilterContext, frame: OrNone[Frame]) =
+proc writeFrame*(self: Graph, ctx: ptr lib.AVFilterContext, frame: OrNone[Frame]) =
   # Push a frame, or None for EOF, into one of this graph's sources.
   # av_buffersrc_write_frame() dereferences graph internals that only
   # exist after configuration; pushing first would segfault.
@@ -109,18 +109,18 @@ proc writeFrame*(self: Graph, cCtx: ptr lib.AVFilterContext, frame: OrNone[Frame
   let framePtr: ptr lib.AVFrame = (if src == nil: nil else: src.raw)
   var res: cint
   releaseGil:
-    res = lib.av_buffersrc_write_frame(cCtx, framePtr)
+    res = lib.av_buffersrc_write_frame(ctx, framePtr)
   err_check(res)
 
-proc readFrame*(self: Graph, cCtx: ptr lib.AVFilterContext, frame: Frame): cint =
+proc readFrame*(self: Graph, ctx: ptr lib.AVFilterContext, frame: Frame): cint =
   # Fill frame from one of this graph's sinks and return FFmpeg's result.
   self.configure()
   var res: cint
   releaseGil:
-    res = lib.av_buffersink_get_frame(cCtx, frame.raw)
+    res = lib.av_buffersink_get_frame(ctx, frame.raw)
   if res >= 0:
     frame.initUserAttributes()
-    frame.time_base = from_avrational(cCtx.inputs[0].time_base)
+    frame.time_base = from_avrational(ctx.inputs[0].time_base)
   res
 
 proc pushToSources(self: Graph, frame: OrNone[Frame], at: cint, video, audio: bool) =
@@ -130,10 +130,10 @@ proc pushToSources(self: Graph, frame: OrNone[Frame], at: cint, video, audio: bo
     if (pass == 0 and video) or (pass == 1 and audio):
       let name: ptr Const[cchar] = (if pass == 0: "buffer" else: "abuffer")
       for i in 0 ..< self.raw.nb_filters:
-        let cCtx = self.raw.filters[i]
-        if strcmp(cCtx.filter.name, name) == 0:
+        let ctx = self.raw.filters[i]
+        if strcmp(ctx.filter.name, name) == 0:
           if at < 0 or count == at:
-            self.writeFrame(cCtx, frame)
+            self.writeFrame(ctx, frame)
           count += 1
   if at >= count:
     raise IndexError(&"buffer source index {at} out of range; found {count}")
@@ -144,18 +144,20 @@ proc pullFromSink(self: Graph, video, audio: bool): Frame =
   var isVideo = false
   var count: cint = 0
   for i in 0 ..< self.raw.nb_filters:
-    let cCtx = self.raw.filters[i]
-    if video and strcmp(cCtx.filter.name, "buffersink") == 0:
-      sink = cCtx
+    let ctx = self.raw.filters[i]
+    if video and strcmp(ctx.filter.name, "buffersink") == 0:
+      sink = ctx
       isVideo = true
       count += 1
-    elif audio and strcmp(cCtx.filter.name, "abuffersink") == 0:
-      sink = cCtx
+    elif audio and strcmp(ctx.filter.name, "abuffersink") == 0:
+      sink = ctx
       isVideo = false
       count += 1
   if count != 1:
     raise ValueError(&"can only auto-pull with single sink; found {count}")
-  result = (if isVideo: alloc_video_frame() else: alloc_audio_frame())
+
+  let raw = lib.av_frame_alloc()
+  result = (if isVideo: VideoFrame(raw: raw) else: AudioFrame(raw: raw))
   err_check(self.readFrame(sink, result))
 
 method configure(self: Graph, auto_buffer: bool = true, force: bool = false) {.cpdef.} =
@@ -184,16 +186,13 @@ proc link_nodes(self: Graph, nodes: varargs[PyObject]): Graph {.def.} =
 
 proc allocContext(self: Graph, filter, name: PyObject): FilterContext =
   # A new context of filter in this graph, not yet inited.
-  var cy_filter: Filter
-  if isinstance(filter, PyStr):
-    cy_filter = Filter(filter)
-  elif filter of Filter:
-    cy_filter = filter
-  else:
-    raise TypeError("filter must be a string or Filter")
-
+  let cy_filter = (
+    if filter of PyStr: Filter(filter)
+    elif filter of Filter: filter
+    else: raise TypeError("filter must be a string or Filter")
+  )
   let uniqueName: PyStr = self.getUniqueName(name or cy_filter.name)
-  let raw: ptr lib.AVFilterContext = lib.avfilter_graph_alloc_filter(self.raw, cy_filter.raw, uniqueName)
+  let raw = lib.avfilter_graph_alloc_filter(self.raw, cy_filter.raw, uniqueName)
   if raw == nil:
     raise RuntimeError("Could not allocate AVFilterContext")
 
@@ -203,7 +202,7 @@ proc allocContext(self: Graph, filter, name: PyObject): FilterContext =
       raise MemoryError("Could not reference graph hardware device")
 
   # Manually construct this context (so we can return it).
-  result = wrap_filter_context(self, cy_filter, raw)
+  result = initFilterContext(self, cy_filter, raw)
   self.contexts[cast[csize_t](raw)] = weakref.ref(result)
 
 proc dropContext(self: Graph, ctx: FilterContext) =
@@ -313,7 +312,7 @@ proc add_abuffer(self: Graph, `template`, sample_rate, format, layout, channels,
 
   if not time_base:
     time_base = AVRational(1, sample_rate)
-  let kwargs = {"sample_rate": &"{sample_rate}", "sample_fmt": AudioFormat(format).name, "time_base": &"{time_base}"}
+  var kwargs = {"sample_rate": &"{sample_rate}", "sample_fmt": AudioFormat(format).name, "time_base": &"{time_base}"}
   if layout:
     kwargs["channel_layout"] = AudioLayout(layout).name
   if channels:
@@ -328,9 +327,9 @@ proc set_audio_frame_size(self: Graph, frame_size: PyObject) {.def.} =
 
   var found = false
   for i in 0 ..< self.raw.nb_filters:
-    let cCtx = self.raw.filters[i]
-    if strcmp(cCtx.filter.name, "abuffersink") == 0:
-      lib.av_buffersink_set_frame_size(cCtx, frame_size)
+    let ctx = self.raw.filters[i]
+    if strcmp(ctx.filter.name, "abuffersink") == 0:
+      lib.av_buffersink_set_frame_size(ctx, frame_size)
       found = true
   if not found:
     raise ValueError("missing abuffersink filter")

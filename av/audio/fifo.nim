@@ -1,5 +1,5 @@
 import libav as lib
-from av/audio/frame import AudioFrame, alloc_audio_frame, setup
+from av/audio/frame import AudioFrame, setup
 from av/frame import copyInternalAttributes
 from av/error import err_check
 export AudioFrame
@@ -46,7 +46,7 @@ method write(self: AudioFifo, frame: OrNone[AudioFrame]) {.cpdef.} =
   if self.raw == nil:
     # Hold onto a copy of the attributes of the first frame to populate
     # output frames with.
-    self.`template` = alloc_audio_frame()
+    self.`template` = AudioFrame(raw: lib.av_frame_alloc())
     self.`template`.copyInternalAttributes(frame)
     self.`template`.initUserAttributes()
     # Figure out our "time_base".
@@ -98,7 +98,7 @@ method read(self: AudioFifo, samples: cint = 0, partial: bool = false): OrNone[A
       samples = bufferedSamples
     else:
       return
-  result = alloc_audio_frame()
+  result = AudioFrame(raw: lib.av_frame_alloc())
   result.copyInternalAttributes(self.`template`)
   result.setup(cast[lib.AVSampleFormat](self.`template`.raw.format), self.`template`.raw.ch_layout, cuint(samples), 1)
   # Align?

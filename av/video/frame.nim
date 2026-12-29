@@ -1,22 +1,27 @@
 import libav as lib
+
+from libc/stddef import ptrdiff_t
+from libc/string import memcpy
 from libc/stdint import uintptr_t
+
+from cpython/buffer import Py_buffer, PyBUF_SIMPLE, PyBUF_WRITABLE, PyBuffer_Release, PyObject_GetBuffer
+from cpython/exc import PyErr_Clear
+from cpython/pycapsule import PyCapsule_GetPointer, PyCapsule_IsValid, PyCapsule_SetName
+from cpython/`ref` import Py_DECREF, Py_INCREF
+
+import py/threading
+from py/`enum` import IntEnum
+
 from av/frame import Frame
 from av/video/format import VideoFormat, get_pix_fmt, get_video_format
 from av/video/reformatter import VideoReformatter
-import py/threading
-from py/`enum` import IntEnum
 from av/dictionary import Dictionary
 from av/error import err_check
 from av/sidedata/sidedata import get_display_rotation
 from av/utils import check_ndarray
 from av/video/plane import DLManagedTensor, VideoPlane, kCPU, kCuda, kFloat, kUInt
-from cpython/buffer import Py_buffer, PyBUF_SIMPLE, PyBUF_WRITABLE, PyBuffer_Release, PyObject_GetBuffer
-from cpython/exc import PyErr_Clear
-from cpython/pycapsule import PyCapsule_GetPointer, PyCapsule_IsValid, PyCapsule_SetName
-from cpython/`ref` import Py_DECREF, Py_INCREF
 from hwcontext_cuda import AVCUDADeviceContext, CUstream
-from libc/stddef import ptrdiff_t
-from libc/string import memcpy
+
 export uintptr_t, Frame, VideoFormat, VideoReformatter
 
 # Holds the VideoReformatter shared by all frames converted on this thread.
@@ -204,25 +209,15 @@ var npPixFmtDtypes: PyDictOf[PyStr, (cuint, PyStr)] = {"abgr": (4, "uint8"), "ar
 let `_ plane_per_channel_fmts`: PyDict = {"bayer_bggr16be": (1, 2, "uint16"), "bayer_bggr16le": (1, 2, "uint16"), "bayer_bggr8": (1, 1, "uint8"), "bayer_gbrg16be": (1, 2, "uint16"), "bayer_gbrg16le": (1, 2, "uint16"), "bayer_gbrg8": (1, 1, "uint8"), "bayer_grbg16be": (1, 2, "uint16"), "bayer_grbg16le": (1, 2, "uint16"), "bayer_grbg8": (1, 1, "uint8"), "bayer_rggb16be": (1, 2, "uint16"), "bayer_rggb16le": (1, 2, "uint16"), "bayer_rggb8": (1, 1, "uint8"), "bgr8": (1, 1, "uint8"), "gbrap": (4, 1, "uint8"), "gbrap10be": (4, 2, "uint16"), "gbrap10le": (4, 2, "uint16"), "gbrap12be": (4, 2, "uint16"), "gbrap12le": (4, 2, "uint16"), "gbrap14be": (4, 2, "uint16"), "gbrap14le": (4, 2, "uint16"), "gbrap16be": (4, 2, "uint16"), "gbrap16le": (4, 2, "uint16"), "gbrapf32be": (4, 4, "float32"), "gbrapf32le": (4, 4, "float32"), "gbrp": (3, 1, "uint8"), "gbrp10be": (3, 2, "uint16"), "gbrp10le": (3, 2, "uint16"), "gbrp12be": (3, 2, "uint16"), "gbrp12le": (3, 2, "uint16"), "gbrp14be": (3, 2, "uint16"), "gbrp14le": (3, 2, "uint16"), "gbrp16be": (3, 2, "uint16"), "gbrp16le": (3, 2, "uint16"), "gbrp9be": (3, 2, "uint16"), "gbrp9le": (3, 2, "uint16"), "gbrpf32be": (3, 4, "float32"), "gbrpf32le": (3, 4, "float32"), "gray": (1, 1, "uint8"), "gray10be": (1, 2, "uint16"), "gray10le": (1, 2, "uint16"), "gray12be": (1, 2, "uint16"), "gray12le": (1, 2, "uint16"), "gray14be": (1, 2, "uint16"), "gray14le": (1, 2, "uint16"), "gray16be": (1, 2, "uint16"), "gray16le": (1, 2, "uint16"), "gray8": (1, 1, "uint8"), "gray9be": (1, 2, "uint16"), "gray9le": (1, 2, "uint16"), "grayf32be": (1, 4, "float32"), "grayf32le": (1, 4, "float32"), "rgb8": (1, 1, "uint8"), "yuv444p": (3, 1, "uint8"), "yuv444p16be": (3, 2, "uint16"), "yuv444p16le": (3, 2, "uint16"), "yuva444p16be": (4, 2, "uint16"), "yuva444p16le": (4, 2, "uint16"), "yuvj444p": (3, 1, "uint8")}
 # The bytes in an item of each numpy dtype named above.
 var npDtypeSizes: PyDictOf[PyStr, cuint] = {"uint8": 1, "uint16": 2, "float16": 2, "float32": 4}
-proc alloc_video_frame*(): VideoFrame =
-  ## Get a mostly uninitialized VideoFrame.
-  ##
-  ## You MUST call VideoFrame._init(...) or VideoFrame.initUserAttributes()
-  ## before exposing to the user.
-  VideoFrame(raw: lib.av_frame_alloc())  # as Frame's =cinit does
 
-proc `_ check_crop`(value, other, size, names: PyObject): PyObject {.def.} =
-  var value = value
+proc `_ check_crop`(value, other, size, names: PyObject): PyInt {.def.} =
   # Mirror av_frame_apply_cropping(): the two crops on an axis must leave at
   # least one pixel. Some hardware filters read these fields unchecked.
-  value = PyInt(value)
-  if value < 0:
+  result = PyInt(value)
+  if result < 0:
     raise ValueError(&"{names[0]} must not be negative")
-
-  if value and value + other >= size:
+  if result and result + other >= size:
     raise ValueError(&"{names[0]} + {names[1]} must be less than the frame {names[2]} ({size}), got {value} + {other}")
-
-  value
 
 type PictureType {.pyclass.} = ref object of IntEnum
   NONE = lib.AV_PICTURE_TYPE_NONE  # Undefined
@@ -235,10 +230,11 @@ type PictureType {.pyclass.} = ref object of IntEnum
   BI = lib.AV_PICTURE_TYPE_BI  # BI type
 
 let isBigEndian: bool = cpuEndian == bigEndian
+
 proc byteswap_array(array: PyObject, big_endian: bool): PyObject {.inline.} =
-  # A cast to the other byte order swaps as it copies, several times faster
-  # than byteswap().
-  if isBigEndian != big_endian: array.astype(array.dtype.newbyteorder()).view(array.dtype) else: array
+  # A cast to the other byte order swaps as it copies, several times faster than byteswap()
+  if isBigEndian != big_endian: array.astype(array.dtype.newbyteorder()).view(array.dtype)
+  else: array
 
 # Planar RGB that swscale packs without changing a value, on several threads,
 # for to_ndarray. Not 9 to 14 bit, which it rescales to 16.
@@ -579,7 +575,7 @@ proc `=repr`(self: VideoFrame): PyStr =
 proc planes(self: VideoFrame): PyTuple {.def, property.} =
   ## A tuple of :class:`.VideoPlane` objects.
   if self.raw.format == cint(lib.AV_PIX_FMT_VIDEOTOOLBOX):
-    let mapped = alloc_video_frame()
+    let mapped = VideoFrame(raw: lib.av_frame_alloc())
     var res: cint
     releaseGil:
       res = lib.av_hwframe_map(mapped.raw, self.raw, lib.AV_HWFRAME_MAP_READ)
@@ -1223,14 +1219,14 @@ proc from_numpy_buffer(_: typedesc[VideoFrame], array: PyObject, format: PyStr =
   if format.startswith("gbr"):
     # The planar copy drops any row padding the input had.
     linesizes = (array.strides[1],) * array.shape[0]
-  result = alloc_video_frame()
+  result = VideoFrame(raw: lib.av_frame_alloc())
   result.`_ image_fill_pointers_numpy`(array, width, height, linesizes, format)
 
 proc paddedCopy*(frame: VideoFrame): VideoFrame =
   ## A copy of a frame whose data is the caller's memory. swscale reads a
   ## narrow row in blocks that run past its end, and that memory has no
   ## padding there.
-  result = alloc_video_frame()
+  result = VideoFrame(raw: lib.av_frame_alloc())
   result.raw.format = frame.raw.format
   result.raw.width = frame.raw.width
   result.raw.height = frame.raw.height
@@ -1705,7 +1701,7 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
 
     let uv_linesize = cast[PyInt](uv_pitch_elems * itemsize)
     let uv_size = cast[PyInt](uv_linesize * (height div 2))
-    frame = alloc_video_frame()
+    frame = VideoFrame(raw: lib.av_frame_alloc())
     frame.raw.width = width
     frame.raw.height = height
     if dev_type0 == kCuda:
@@ -1815,7 +1811,7 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: l
   var frame: OrNone[VideoFrame] = nil
   var m: ptr DLManagedTensor = nil
   try:
-    frame = alloc_video_frame()
+    frame = VideoFrame(raw: lib.av_frame_alloc())
     frame.raw.format = sw_fmt
     frame.isBorrowed = true
     for p in 0 ..< nbPlanes:
