@@ -292,8 +292,8 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
   if refRes < 0:
     lib.av_frame_free(addr frameRef)
   err_check(refRes)
-  let shape = cast[ptr int64](malloc(ndim * sizeof(int64)))
-  let strides = cast[ptr int64](malloc(ndim * sizeof(int64)))
+  let shape = cast[ptr int64](malloc(csize_t(ndim * sizeof(int64))))
+  let strides = cast[ptr int64](malloc(csize_t(ndim * sizeof(int64))))
   if shape == nil or strides == nil:
     if shape != nil:
       free(shape)
@@ -314,7 +314,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
     strides[0] = st0
     strides[1] = st1
     strides[2] = st2
-  let ctx = cast[ptr pointer](malloc(3 * sizeof(pointer)))
+  let ctx = cast[ptr pointer](malloc(csize_t(3 * sizeof(pointer))))
   if ctx == nil:
     free(shape)
     free(strides)
@@ -324,7 +324,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
   ctx[0] = cast[pointer](frameRef)
   ctx[1] = cast[pointer](shape)
   ctx[2] = cast[pointer](strides)
-  let managed = cast[ptr DLManagedTensor](malloc(sizeof(DLManagedTensor)))
+  let managed = cast[ptr DLManagedTensor](malloc(csize_t(sizeof(DLManagedTensor))))
   if managed == nil:
     free(ctx)
     free(shape)
