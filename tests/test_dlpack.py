@@ -1,4 +1,5 @@
 import gc
+import sys
 from fractions import Fraction
 from typing import Any
 
@@ -448,6 +449,26 @@ def test_video_frame_from_dlpack_plane_ends_in_array(flip: bool) -> None:
             view = numpy.frombuffer(plane, numpy.uint8)
             assert view[0] == array[::step].view(numpy.uint8)[0, 0]
             assert view[-1] == array[::step].view(numpy.uint8)[rows - 1, -1]
+
+
+@pytest.mark.parametrize("stride", [2**31, -(2**31)])
+def test_video_frame_from_dlpack_stride_too_large(stride: int) -> None:
+    def make(rows: int, stride: int = 16) -> numpy.ndarray:
+        # The rows are never read, so they need not exist.
+        return numpy.lib.stride_tricks.as_strided(
+            numpy.zeros(16, dtype=numpy.uint8), (rows, 16), (stride, 1)
+        )
+
+    for format, arrays in (
+        ("gray", (make(2, stride),)),
+        ("nv12", (make(2, stride), make(1))),
+        ("nv12", (make(4), make(2, stride))),
+    ):
+        refs = [sys.getrefcount(array) for array in arrays]
+        with pytest.raises(OverflowError, match="stride is too large"):
+            VideoFrame.from_dlpack(arrays, format=format)
+        # Each tensor was freed, and only once.
+        assert [sys.getrefcount(array) for array in arrays] == refs
 
 
 def test_video_frame_from_dlpack_planar_wrong_plane_count() -> None:
