@@ -532,6 +532,8 @@ proc parse(self: CodecContext, raw_input: PyObject = nil): PyListOf[Packet] {.de
       raise ValueError(&"No parser for {self.raw.codec.name}")
 
   let source: ByteSource = bytesource(raw_input, allow_none = true)
+  if source != nil and source.length > csize_t(high(cint) - lib.AV_INPUT_BUFFER_PADDING_SIZE):
+    raise OverflowError("parser input is too large")
   var inSize: cint = (if source != nil: cast[cint](source.length) else: 0)
   # The parser may read past the input's end, so it gets a padded copy.
   var padded: ptr cuchar = nil
