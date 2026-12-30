@@ -235,10 +235,14 @@ class TestPythonIO(TestCase):
         self.assertRaises(Exception, av.open, None)
         self.assertRaises(Exception, av.open, None, "w")
 
-    def test_reading_from_buffer(self) -> None:
+    def test_reading(self) -> None:
         with open(fate_suite("mpeg2/mpeg2_field_encoding.ts"), "rb") as fh:
-            buf = BytesIO(fh.read())
-        read(buf, seekable=True)
+            data = fh.read()
+            fh.seek(0)
+            read(fh, seekable=True)
+        read(BytesIO(data), seekable=True)
+        read(ReadOnlyBuffer(data), seekable=False)
+        read(ReadOnlyPipe(data), seekable=False)
 
     def test_size_raises_seek_error(self) -> None:
         class Failing(BytesIO):
@@ -291,20 +295,6 @@ class TestPythonIO(TestCase):
         # This used to overflow FFmpeg's I/O buffer.
         with pytest.raises(ValueError, match="expected at most"):
             av.open(Greedy(), format="mpegts")
-
-    def test_reading_from_buffer_no_seek(self) -> None:
-        with open(fate_suite("mpeg2/mpeg2_field_encoding.ts"), "rb") as fh:
-            buf = ReadOnlyBuffer(fh.read())
-        read(buf, seekable=False)
-
-    def test_reading_from_file(self) -> None:
-        with open(fate_suite("mpeg2/mpeg2_field_encoding.ts"), "rb") as fh:
-            read(fh, seekable=True)
-
-    def test_reading_from_pipe_readonly(self) -> None:
-        with open(fate_suite("mpeg2/mpeg2_field_encoding.ts"), "rb") as fh:
-            buf = ReadOnlyPipe(fh.read())
-        read(buf, seekable=False)
 
     def test_reading_from_write_readonly(self) -> None:
         with open(fate_suite("mpeg2/mpeg2_field_encoding.ts"), "rb") as fh:

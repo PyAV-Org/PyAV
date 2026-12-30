@@ -48,21 +48,13 @@ class TestVideoFormats(TestCase):
         assert fmt.chroma_width(1024) == 512
         assert fmt.chroma_height(1024) == 512
         for i, comp in enumerate(fmt.components):
-            comp = fmt.components[i]
             assert comp.plane == i
             assert comp.bits == 8
-        assert not fmt.components[0].is_chroma
-        assert fmt.components[1].is_chroma
-        assert fmt.components[2].is_chroma
-        assert fmt.components[0].is_luma
-        assert not fmt.components[1].is_luma
-        assert not fmt.components[2].is_luma
-        assert not fmt.components[0].is_alpha
-        assert not fmt.components[1].is_alpha
-        assert not fmt.components[2].is_alpha
-        assert fmt.components[0].width == 640
-        assert fmt.components[1].width == 320
-        assert fmt.components[2].width == 320
+        for i, comp in enumerate(fmt.components[:3]):
+            assert comp.is_luma == (i == 0)
+            assert comp.is_chroma == (i != 0)
+            assert not comp.is_alpha
+            assert comp.width == (640 if i == 0 else 320)
 
     def test_yuva420p_inspection(self) -> None:
         fmt = VideoFormat("yuva420p", 640, 480)

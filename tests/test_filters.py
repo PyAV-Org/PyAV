@@ -36,6 +36,28 @@ def generate_audio_frame(
     return frame
 
 
+def add_video_buffer(
+    graph: Graph, size: int = 64, format: str = "rgb24"
+) -> FilterContext:
+    return graph.add_buffer(
+        width=size, height=size, format=format, time_base=Fraction(1, 24)
+    )
+
+
+def audio_graph(*filters: tuple[str, str]) -> Graph:
+    """A configured graph from stereo fltp at 48 kHz, through `filters`."""
+    graph = Graph()
+    src = graph.add_abuffer(
+        format="fltp",
+        sample_rate=48000,
+        layout="stereo",
+        time_base=Fraction(1, 48000),
+    )
+    nodes = [graph.add(name, args) for name, args in filters]
+    graph.link_nodes(src, *nodes, graph.add("abuffersink")).configure()
+    return graph
+
+
 def pull_until_blocked(graph: Graph) -> list[av.VideoFrame]:
     frames: list[av.VideoFrame] = []
     while True:
@@ -170,67 +192,29 @@ class TestFilters(TestCase):
         assert early_link.output.context.name == late_link.output.context.name
         assert early_link.input.context.name == late_link.input.context.name
 
-    def test_auto_find_sink(self) -> None:
-        graph = Graph()
-        src = graph.add("testsrc")
-        src.link_to(graph.add("buffersink"))
-        graph.configure()
+    def test_pull_without_sink(self) -> None:
+        for delegate in (False, True):
+            graph = Graph()
+            src = graph.add("testsrc")
+            src.link_to(graph.add("buffersink"))
+            graph.configure()
 
-        frame = graph.vpull()
-
-        if has_pillow:
-            frame.to_image().save(self.sandboxed("mandelbrot3.png"))
-
-    def test_delegate_sink(self) -> None:
-        graph = Graph()
-        src = graph.add("testsrc")
-        src.link_to(graph.add("buffersink"))
-        graph.configure()
-
-        frame = src.pull()
-        assert isinstance(frame, av.VideoFrame)
-
-        if has_pillow:
-            frame.to_image().save(self.sandboxed("mandelbrot4.png"))
+            frame = src.pull() if delegate else graph.vpull()
+            assert isinstance(frame, av.VideoFrame)
+            if has_pillow:
+                frame.to_image().save(self.sandboxed(f"mandelbrot{3 + delegate}.png"))
 
     def test_audio_buffer_sink(self) -> None:
-        graph = Graph()
-        audio_buffer = graph.add_abuffer(
-            format="fltp",
-            sample_rate=48000,
-            layout="stereo",
-            time_base=Fraction(1, 48000),
-        )
-        audio_buffer.link_to(graph.add("abuffersink"))
-        graph.configure()
-
-        try:
-            graph.pull()
-        except OSError as e:
-            # we haven't pushed any input so expect no frames / EAGAIN
-            if e.errno != errno.EAGAIN:
-                raise
+        # We haven't pushed any input, so expect no frames.
+        with pytest.raises(OSError) as raised:
+            audio_graph().pull()
+        assert raised.value.errno == errno.EAGAIN
 
     def test_audio_buffer_resample(self) -> None:
-        graph = Graph()
-        graph.link_nodes(
-            graph.add_abuffer(
-                format="fltp",
-                sample_rate=48000,
-                layout="stereo",
-                time_base=Fraction(1, 48000),
-            ),
-            graph.add(
-                "aformat", "sample_fmts=s16:sample_rates=44100:channel_layouts=stereo"
-            ),
-            graph.add("abuffersink"),
-        ).configure()
-
-        graph.push(
-            generate_audio_frame(
-                0, input_format="fltp", layout="stereo", sample_rate=48000
-            )
+        graph = audio_graph(
+            ("aformat", "sample_fmts=s16:sample_rates=44100:channel_layouts=stereo")
         )
+        graph.push(generate_audio_frame(0, "fltp", sample_rate=48000))
         out_frame = graph.pull()
         assert isinstance(out_frame, av.AudioFrame)
         assert out_frame.format.name == "s16"
@@ -238,47 +222,17 @@ class TestFilters(TestCase):
         assert out_frame.sample_rate == 44100
 
     def test_audio_buffer_frame_size(self) -> None:
-        graph = Graph()
-        graph.link_nodes(
-            graph.add_abuffer(
-                format="fltp",
-                sample_rate=48000,
-                layout="stereo",
-                time_base=Fraction(1, 48000),
-            ),
-            graph.add("abuffersink"),
-        ).configure()
+        graph = audio_graph()
         graph.set_audio_frame_size(256)
-        graph.push(
-            generate_audio_frame(
-                0,
-                input_format="fltp",
-                layout="stereo",
-                sample_rate=48000,
-                frame_size=1024,
-            )
-        )
+        graph.push(generate_audio_frame(0, "fltp", sample_rate=48000))
         out_frame = graph.pull()
         assert isinstance(out_frame, av.AudioFrame)
         assert out_frame.sample_rate == 48000
         assert out_frame.samples == 256
 
     def test_audio_buffer_volume_filter(self) -> None:
-        graph = Graph()
-        graph.link_nodes(
-            graph.add_abuffer(
-                format="fltp",
-                sample_rate=48000,
-                layout="stereo",
-                time_base=Fraction(1, 48000),
-            ),
-            graph.add("volume", volume="0.5"),
-            graph.add("abuffersink"),
-        ).configure()
-
-        input_frame = generate_audio_frame(
-            0, input_format="fltp", layout="stereo", sample_rate=48000
-        )
+        graph = audio_graph(("volume", "volume=0.5"))
+        input_frame = generate_audio_frame(0, "fltp", sample_rate=48000)
         graph.push(input_frame)
 
         out_frame = graph.pull()
@@ -286,25 +240,10 @@ class TestFilters(TestCase):
         assert out_frame.format.name == "fltp"
         assert out_frame.layout.name == "stereo"
         assert out_frame.sample_rate == 48000
-
-        input_data = input_frame.to_ndarray()
-        output_data = out_frame.to_ndarray()
-
-        assert np.allclose(input_data * 0.5, output_data)
+        assert np.allclose(input_frame.to_ndarray() * 0.5, out_frame.to_ndarray())
 
     def test_audio_frame_metadata(self) -> None:
-        graph = Graph()
-        graph.link_nodes(
-            graph.add_abuffer(
-                format="fltp",
-                sample_rate=48000,
-                layout="stereo",
-                time_base=Fraction(1, 48000),
-            ),
-            graph.add("ebur128", "metadata=1"),
-            graph.add("abuffersink"),
-        ).configure()
-
+        graph = audio_graph(("ebur128", "metadata=1"))
         frame = AudioFrame.from_ndarray(
             np.zeros((2, 4800), dtype=np.float32),
             format="fltp",
@@ -480,9 +419,7 @@ class TestFilters(TestCase):
         graph.configure()
         assert graph.configured
 
-        src = graph.add_buffer(
-            width=64, height=64, format="rgb24", time_base=Fraction(1, 24)
-        )
+        src = add_video_buffer(graph)
         sink = graph.add("buffersink")
         assert not graph.configured
         src.link_to(sink)
@@ -496,9 +433,7 @@ class TestFilters(TestCase):
 
     def test_process_command_before_configure(self) -> None:
         graph = Graph()
-        src = graph.add_buffer(
-            width=64, height=64, format="rgb24", time_base=Fraction(1, 24)
-        )
+        src = add_video_buffer(graph)
         scale = graph.add("scale", "32:32")
         sink = graph.add("buffersink")
         src.link_to(scale)
@@ -509,9 +444,7 @@ class TestFilters(TestCase):
 
     def test_process_command_without_arg(self) -> None:
         graph = Graph()
-        src = graph.add_buffer(
-            width=64, height=64, format="rgb24", time_base=Fraction(1, 24)
-        )
+        src = add_video_buffer(graph)
         scale = graph.add("scale", "32:32")
         sink = graph.add("buffersink")
         graph.link_nodes(src, scale, sink)
@@ -530,9 +463,7 @@ class TestFilters(TestCase):
 
     def test_extend_running_graph(self) -> None:
         graph = Graph()
-        src = graph.add_buffer(
-            width=32, height=32, format="rgb24", time_base=Fraction(1, 24)
-        )
+        src = add_video_buffer(graph, 32)
         sink = graph.add("buffersink")
         src.link_to(sink)
         frame = VideoFrame(32, 32, "rgb24")
@@ -540,9 +471,7 @@ class TestFilters(TestCase):
         src.push(frame)
         assert sink.pull().pts == 0
 
-        src2 = graph.add_buffer(
-            width=16, height=16, format="gray", time_base=Fraction(1, 24)
-        )
+        src2 = add_video_buffer(graph, 16, "gray")
         sink2 = graph.add("buffersink")
         src2.link_to(sink2)
         frame2 = VideoFrame(16, 16, "gray")
@@ -572,9 +501,7 @@ class TestFilters(TestCase):
                 width=-5, height=32, format="rgb24", time_base=Fraction(1, 24)
             )
 
-        src = graph.add_buffer(
-            width=32, height=32, format="rgb24", time_base=Fraction(1, 24)
-        )
+        src = add_video_buffer(graph, 32)
         sink = graph.add("buffersink")
         src.link_to(sink)
         frame = VideoFrame(32, 32, "rgb24")

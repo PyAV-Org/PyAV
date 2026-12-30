@@ -107,32 +107,22 @@ class TestProperties:
     def test_str_input_is_utf8(self) -> None:
         assert bytes(av.Packet("né")) == "né".encode()
 
-    def test_rescale_ts(self) -> None:
+    @pytest.mark.parametrize(
+        "time_base, expected",
+        [(fractions.Fraction(1, 1000), (100, 90, 4)), (None, (1000, 900, 40))],
+    )
+    def test_rescale_ts(
+        self, time_base: fractions.Fraction | None, expected: tuple[int, int, int]
+    ) -> None:
         packet = av.Packet()
-        packet.time_base = fractions.Fraction(1, 1000)
-        packet.pts = 1000
-        packet.dts = 900
-        packet.duration = 40
+        if time_base is not None:
+            packet.time_base = time_base
+        packet.pts, packet.dts, packet.duration = 1000, 900, 40
 
         packet.rescale_ts(av.AVRational(1, 100))
 
         assert packet.time_base == fractions.Fraction(1, 100)
-        assert packet.pts == 100
-        assert packet.dts == 90
-        assert packet.duration == 4
-
-    def test_rescale_ts_without_source_time_base(self) -> None:
-        packet = av.Packet()
-        packet.pts = 1000
-        packet.dts = 900
-        packet.duration = 40
-
-        packet.rescale_ts(av.AVRational(1, 100))
-
-        assert packet.time_base == fractions.Fraction(1, 100)
-        assert packet.pts == 1000
-        assert packet.dts == 900
-        assert packet.duration == 40
+        assert (packet.pts, packet.dts, packet.duration) == expected
 
     def test_rescale_ts_rejects_zero_time_base(self) -> None:
         packet = av.Packet()
@@ -146,41 +136,21 @@ class TestProperties:
         with pytest.raises(TypeError, match="time_base must be an AVRational"):
             packet.rescale_ts(fractions.Fraction(1, 100))  # type: ignore[arg-type]
 
-    def test_is_keyframe(self) -> None:
-        with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
-            stream = container.streams.video[0]
-            for i, packet in enumerate(container.demux(stream)):
-                if i in (0, 21, 45, 69, 93, 117):
-                    assert packet.is_keyframe
-                else:
-                    assert not packet.is_keyframe
-
-    def test_is_corrupt(self) -> None:
-        with av.open(fate_suite("mov/white_zombie_scrunch-part.mov")) as container:
-            stream = container.streams.video[0]
-            for i, packet in enumerate(container.demux(stream)):
-                if i == 65:
-                    assert packet.is_corrupt
-                else:
-                    assert not packet.is_corrupt
-
-    def test_is_discard(self) -> None:
-        with av.open(fate_suite("mov/mov-1elist-ends-last-bframe.mov")) as container:
-            stream = container.streams.video[0]
-            for i, packet in enumerate(container.demux(stream)):
-                if i == 46:
-                    assert packet.is_discard
-                else:
-                    assert not packet.is_discard
-
-    def test_is_disposable(self) -> None:
-        with av.open(fate_suite("hap/HAPQA_NoSnappy_127x1.mov")) as container:
-            stream = container.streams.video[0]
-            for i, packet in enumerate(container.demux(stream)):
-                if i == 0:
-                    assert packet.is_disposable
-                else:
-                    assert not packet.is_disposable
+    @pytest.mark.parametrize(
+        "flag, path, indices",
+        [
+            ("keyframe", "h264/interlaced_crop.mp4", (0, 21, 45, 69, 93, 117)),
+            ("corrupt", "mov/white_zombie_scrunch-part.mov", (65,)),
+            ("discard", "mov/mov-1elist-ends-last-bframe.mov", (46,)),
+            ("disposable", "hap/HAPQA_NoSnappy_127x1.mov", (0,)),
+        ],
+    )
+    def test_flags(self, flag: str, path: str, indices: tuple[int, ...]) -> None:
+        with av.open(fate_suite(path)) as container:
+            packets = list(container.demux(video=0))
+        assert len(packets) > indices[-1]
+        for i, packet in enumerate(packets):
+            assert getattr(packet, f"is_{flag}") == (i in indices)
 
     def test_set_duration(self) -> None:
         with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:

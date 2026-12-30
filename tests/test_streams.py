@@ -527,14 +527,6 @@ class TestStreams:
 
         input_.close()
 
-        with av.open(out1_path) as c:
-            attachments = c.streams.attachments
-            assert len(attachments) == 1
-            att = attachments[0]
-            assert att.name == "attachment.txt"
-            assert att.mimetype == "text/plain"
-            assert att.data == b"hello\n"
-
         out2_path = "remuxed_attachment.mkv"
         with av.open(out1_path) as ic, av.open(out2_path, "w") as oc:
             stream_map = {}
@@ -551,13 +543,14 @@ class TestStreams:
                     raise ValueError("Expected a VideoStream")
                 oc.mux(packet)
 
-        with av.open(out2_path) as c:
-            attachments = c.streams.attachments
-            assert len(attachments) == 1
-            att = attachments[0]
-            assert att.name == "attachment.txt"
-            assert att.mimetype == "text/plain"
-            assert att.data == b"hello\n"
+        for path in (out1_path, out2_path):
+            with av.open(path) as c:
+                attachments = c.streams.attachments
+                assert len(attachments) == 1
+                att = attachments[0]
+                assert att.name == "attachment.txt"
+                assert att.mimetype == "text/plain"
+                assert att.data == b"hello\n"
 
     def test_unknown_stream_type(self) -> None:
         ts_data = _make_unknown_stream_ts()
@@ -643,7 +636,7 @@ def test_audio_format_layout_passthrough_deprecated() -> None:
             assert stream.layout.name == "mono"
 
 
-def test_video_format_passthrough_deprecated() -> None:
+def test_video_passthrough_deprecated() -> None:
     with av.open(io.BytesIO(), "w", format="mp4") as output:
         stream = output.add_stream("mpeg4", rate=24)
         assert isinstance(stream, av.VideoStream)
@@ -651,35 +644,18 @@ def test_video_format_passthrough_deprecated() -> None:
         with pytest.warns(DeprecationWarning, match=r"cctx\.format"):
             stream.format = av.VideoFormat("yuv420p", 32, 32)
         assert stream.cctx.width == 32
-
         with pytest.warns(DeprecationWarning, match=r"cctx\.format"):
             assert stream.format is not None
 
-
-def test_video_thread_type_passthrough_deprecated() -> None:
-    with av.open(io.BytesIO(), "w", format="mp4") as output:
-        stream = output.add_stream("mpeg4", rate=24)
-        assert isinstance(stream, av.VideoStream)
-
-        with pytest.warns(DeprecationWarning, match=r"cctx\.thread_type"):
-            stream.thread_type = "AUTO"
-        assert stream.cctx.thread_type == av.codec.context.ThreadType.AUTO
-
-        with pytest.warns(DeprecationWarning, match=r"cctx\.thread_type"):
-            assert stream.thread_type == av.codec.context.ThreadType.AUTO
-
-
-def test_video_thread_count_passthrough_deprecated() -> None:
-    with av.open(io.BytesIO(), "w", format="mp4") as output:
-        stream = output.add_stream("mpeg4", rate=24)
-        assert isinstance(stream, av.VideoStream)
-
-        with pytest.warns(DeprecationWarning, match=r"cctx\.thread_count"):
-            stream.thread_count = 2
-        assert stream.cctx.thread_count == 2
-
-        with pytest.warns(DeprecationWarning, match=r"cctx\.thread_count"):
-            assert stream.thread_count == 2
+        for name, value, expected in (
+            ("thread_type", "AUTO", av.codec.context.ThreadType.AUTO),
+            ("thread_count", 2, 2),
+        ):
+            with pytest.warns(DeprecationWarning, match=rf"cctx\.{name}"):
+                setattr(stream, name, value)
+            assert getattr(stream.cctx, name) == expected
+            with pytest.warns(DeprecationWarning, match=rf"cctx\.{name}"):
+                assert getattr(stream, name) == expected
 
 
 def test_codec_context_passthrough_deprecated() -> None:

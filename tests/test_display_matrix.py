@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import struct
+from collections.abc import Callable
 from typing import cast
 
 import numpy as np
@@ -78,33 +79,31 @@ def _has_encoder(name: str) -> bool:
     return True
 
 
-def _encode(codec_name: str, matrix: list[int] | None) -> io.BytesIO:
-    buf = io.BytesIO()
-    container = av.open(buf, "w", format="mp4")
-    stream = cast(VideoStream, container.add_stream(codec_name, rate=24))
-    stream.cctx.width = WIDTH
-    stream.cctx.height = HEIGHT
-    stream.cctx.pix_fmt = "yuv420p"
-
-    if matrix is not None:
-        stream.set_display_matrix(matrix)
-
-    for i in range(DURATION):
-        img = np.full((HEIGHT, WIDTH, 3), (i * 8) % 256, dtype=np.uint8)
-        frame = av.VideoFrame.from_ndarray(img, format="rgb24")
-        for packet in stream.encode(frame):
-            container.mux(packet)
-    for packet in stream.encode():
-        container.mux(packet)
-    container.close()
-
-    buf.seek(0)
-    return buf
-
-
 def _read_frame(buf: io.BytesIO) -> av.VideoFrame:
     with av.open(buf, "r", format="mp4") as container:
         return next(container.decode(video=0))
+
+
+def _encode(
+    configure: Callable[[VideoStream], object], codec_name: str = "mpeg4"
+) -> av.VideoFrame:
+    """The first decoded frame of a video whose stream `configure` set up."""
+    buf = io.BytesIO()
+    with av.open(buf, "w", format="mp4") as container:
+        stream = cast(VideoStream, container.add_stream(codec_name, rate=24))
+        configure(stream)
+        stream.cctx.width = WIDTH
+        stream.cctx.height = HEIGHT
+        stream.cctx.pix_fmt = "yuv420p"
+
+        for i in range(DURATION):
+            img = np.full((HEIGHT, WIDTH, 3), (i * 8) % 256, dtype=np.uint8)
+            frame = av.VideoFrame.from_ndarray(img, format="rgb24")
+            container.mux(stream.encode(frame))
+        container.mux(stream.encode())
+
+    buf.seek(0)
+    return _read_frame(buf)
 
 
 def _read_matrix(frame: av.VideoFrame) -> list[int] | None:
@@ -121,7 +120,7 @@ def test_exif_orientation_roundtrip(codec_name: str, orientation: int) -> None:
         pytest.skip(f"encoder {codec_name} not available")
 
     expected = matrix_to_ints(EXIF_MATRICES[orientation])
-    frame = _read_frame(_encode(codec_name, expected))
+    frame = _encode(lambda stream: stream.set_display_matrix(expected), codec_name)
     got = _read_matrix(frame)
 
     identity = matrix_to_ints(np.eye(3))
@@ -144,29 +143,11 @@ def test_exif_orientation_roundtrip(codec_name: str, orientation: int) -> None:
 @pytest.mark.parametrize("degrees,expected", [(0, 0), (90, 90), (180, 180), (270, -90)])
 def test_set_display_rotation_roundtrip(degrees: int, expected: int) -> None:
     # The public angle is counter-clockwise, matching VideoFrame.rotation.
-    buf = io.BytesIO()
-    container = av.open(buf, "w", format="mp4")
-    stream = container.add_stream("mpeg4", rate=24)
-    stream.cctx.width = WIDTH
-    stream.cctx.height = HEIGHT
-    stream.cctx.pix_fmt = "yuv420p"
-    stream.set_display_rotation(degrees)
-    for i in range(DURATION):
-        frame = av.VideoFrame.from_ndarray(
-            np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8), format="rgb24"
-        )
-        for packet in stream.encode(frame):
-            container.mux(packet)
-    for packet in stream.encode():
-        container.mux(packet)
-    container.close()
-
-    buf.seek(0)
-    rotation = _read_frame(buf).rotation
+    frame = _encode(lambda stream: stream.set_display_rotation(degrees))
     if abs(expected) == 180:
-        assert abs(rotation) == 180
+        assert abs(frame.rotation) == 180
     else:
-        assert rotation == expected
+        assert frame.rotation == expected
 
 
 @pytest.mark.parametrize("orientation", sorted(EXIF_VIA_ROTATION))
@@ -176,51 +157,30 @@ def test_convenience_reaches_all_exif_orientations(orientation: int) -> None:
     degrees, hflip, vflip = EXIF_VIA_ROTATION[orientation]
     expected = matrix_to_ints(EXIF_MATRICES[orientation])
 
-    buf = io.BytesIO()
-    container = av.open(buf, "w", format="mp4")
-    stream = container.add_stream("mpeg4", rate=24)
-    stream.cctx.width = WIDTH
-    stream.cctx.height = HEIGHT
-    stream.cctx.pix_fmt = "yuv420p"
-    stream.set_display_rotation(degrees, hflip=hflip, vflip=vflip)
-    for i in range(DURATION):
-        frame = av.VideoFrame.from_ndarray(
-            np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8), format="rgb24"
+    got = _read_matrix(
+        _encode(
+            lambda stream: stream.set_display_rotation(
+                degrees, hflip=hflip, vflip=vflip
+            )
         )
-        for packet in stream.encode(frame):
-            container.mux(packet)
-    for packet in stream.encode():
-        container.mux(packet)
-    container.close()
-
-    buf.seek(0)
-    got = _read_matrix(_read_frame(buf))
+    )
     if expected == matrix_to_ints(np.eye(3)):
         assert got is None  # identity emits no side data
     else:
         assert got == expected, f"exif {orientation}: wrote {expected}, read {got}"
 
 
-def test_matrix_and_rotation_setters_are_mutually_exclusive() -> None:
-    # Setting one path must clear the other so they don't both apply.
-    buf = io.BytesIO()
-    with av.open(buf, "w", format="mp4") as container:
-        stream = container.add_stream("mpeg4", rate=24)
-        stream.cctx.width = WIDTH
-        stream.cctx.height = HEIGHT
-        stream.cctx.pix_fmt = "yuv420p"
-        stream.set_display_rotation(90)
-        stream.set_display_matrix(None)  # clears both paths
-        frame = av.VideoFrame.from_ndarray(
-            np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8), format="rgb24"
-        )
-        for packet in stream.encode(frame):
-            container.mux(packet)
-        for packet in stream.encode():
-            container.mux(packet)
+@pytest.mark.parametrize("setter", ["rotation", "matrix"])
+def test_set_display_matrix_none_clears(setter: str) -> None:
+    # None clears what either setter set.
+    def configure(stream: VideoStream) -> None:
+        if setter == "rotation":
+            stream.set_display_rotation(90)
+        else:
+            stream.set_display_matrix(matrix_to_ints(EXIF_MATRICES[6]))
+        stream.set_display_matrix(None)
 
-    buf.seek(0)
-    assert _read_matrix(_read_frame(buf)) is None
+    assert _read_matrix(_encode(configure)) is None
 
 
 def test_set_display_matrix_validates_length() -> None:
@@ -229,24 +189,3 @@ def test_set_display_matrix_validates_length() -> None:
         stream = container.add_stream("mpeg4", rate=24)
         with pytest.raises(ValueError):
             stream.set_display_matrix([0, 1, 2])
-
-
-def test_set_display_matrix_none_clears() -> None:
-    buf = io.BytesIO()
-    with av.open(buf, "w", format="mp4") as container:
-        stream = container.add_stream("mpeg4", rate=24)
-        stream.set_display_matrix(matrix_to_ints(EXIF_MATRICES[6]))
-        stream.set_display_matrix(None)  # clear before encoding
-        stream.cctx.width = WIDTH
-        stream.cctx.height = HEIGHT
-        stream.cctx.pix_fmt = "yuv420p"
-        frame = av.VideoFrame.from_ndarray(
-            np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8), format="rgb24"
-        )
-        for packet in stream.encode(frame):
-            container.mux(packet)
-        for packet in stream.encode():
-            container.mux(packet)
-
-    buf.seek(0)
-    assert _read_matrix(_read_frame(buf)) is None

@@ -337,19 +337,55 @@ def test_sw_format_none_for_software_frame() -> None:
     assert VideoFrame(16, 16, "yuv420p").sw_format is None
 
 
-def test_video_frame_from_dlpack_requires_two_planes() -> None:
-    y = numpy.zeros((4, 4), dtype=numpy.uint8)
-    with pytest.raises(ValueError, match="2-plane"):
-        VideoFrame.from_dlpack(y, format="nv12")
+def _zeros(*shape: int, dtype: str = "uint8") -> numpy.ndarray:
+    return numpy.zeros(shape, dtype=dtype)
 
 
-def test_video_frame_from_dlpack_rejects_packed_format() -> None:
-    # Packed formats interleave several components in one plane and cannot be
-    # imported (only planar single-component formats and the nv12 family are).
-    rgb = numpy.zeros((16, 16, 3), dtype=numpy.uint8)
+Y, UV = _zeros(48, 64), _zeros(24, 32, 2)
+SIZE = {"width": 64, "height": 48}
+Y16, UV16 = Y.astype("uint16"), UV.astype("uint16")
+ODD = (_zeros(48, 63), _zeros(24, 32), _zeros(24, 32))
 
-    with pytest.raises(NotImplementedError, match="is not supported"):
-        VideoFrame.from_dlpack((rgb,), format="rgb24")
+# What from_dlpack() rejects: the message, the planes, and any other arguments
+# (the format is nv12 unless given).
+REJECTED: dict[type[Exception], list[tuple[Any, ...]]] = {
+    ValueError: [
+        ("2-plane", Y),
+        (r"requires 3 plane\(s\), got 2", (Y, Y), {"format": "yuv420p"}),
+        ("must be even", ODD, {"format": "yuv420p"}),
+        ("width/height must be even", (_zeros(48, 63), _zeros(24, 63))),
+        ("device_id must be 0 for CPU tensors", (Y, UV), {"device_id": 1}),
+        ("specify both width/height or neither", (Y, UV), {"width": 64, "height": 0}),
+        ("plane 0 shape does not match", (Y, UV), {"width": 66, "height": 48}),
+        ("plane 0 must be contiguous in the last", (_zeros(48, 128)[:, ::2], UV)),
+        ("plane 1 must be contiguous in the last", (Y, _zeros(24, 128)[:, ::2])),
+        ("unexpected UV plane strides", (Y, _zeros(24, 32, 4)[:, :, :2])),
+        ("plane 0 must be 2D", (_zeros(48, 64, 1), UV), SIZE),
+        ("plane 1 must be 2D or 3D", (Y, _zeros(24, 64, 1, 1))),
+    ],
+    TypeError: [
+        ("unexpected dtype for plane 0", (Y16, UV)),
+        ("unexpected dtype for plane 1", (Y, UV16)),
+        ("unexpected dtype for plane 0", (Y, UV), {"format": "p010le"}),
+        ("expected a DLPack capsule", (object(), object()), SIZE),
+    ],
+    NotImplementedError: [
+        # Packed formats interleave several components in one plane.
+        ("is not supported", (_zeros(16, 16, 3),), {"format": "rgb24"}),
+        ("palette", (Y,), {"format": "pal8"}),
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    "error, case", [(error, case) for error in REJECTED for case in REJECTED[error]]
+)
+def test_video_frame_from_dlpack_rejects(
+    error: type[Exception], case: tuple[Any, ...]
+) -> None:
+    match, planes, *kwargs = case
+    with pytest.raises(error, match=match):
+        VideoFrame.from_dlpack(planes, **{"format": "nv12", **dict(*kwargs)})
 
 
 @pytest.mark.parametrize(
@@ -471,146 +507,6 @@ def test_video_frame_from_dlpack_stride_too_large(stride: int) -> None:
         assert [sys.getrefcount(array) for array in arrays] == refs
 
 
-def test_video_frame_from_dlpack_planar_wrong_plane_count() -> None:
-    y = numpy.zeros((48, 64), dtype=numpy.uint8)
-    u = numpy.zeros((24, 32), dtype=numpy.uint8)
-
-    with pytest.raises(ValueError, match=r"requires 3 plane\(s\), got 2"):
-        VideoFrame.from_dlpack((y, u), format="yuv420p")
-
-
-def test_video_frame_from_dlpack_planar_rejects_odd_dimensions() -> None:
-    y = numpy.zeros((48, 63), dtype=numpy.uint8)
-    u = numpy.zeros((24, 32), dtype=numpy.uint8)
-    v = numpy.zeros((24, 32), dtype=numpy.uint8)
-
-    with pytest.raises(ValueError, match="must be even"):
-        VideoFrame.from_dlpack((y, u, v), format="yuv420p")
-
-
-def test_video_frame_from_dlpack_planar_rejects_palette() -> None:
-    idx = numpy.zeros((16, 16), dtype=numpy.uint8)
-
-    with pytest.raises(NotImplementedError, match="palette"):
-        VideoFrame.from_dlpack((idx,), format="pal8")
-
-
-def test_video_frame_from_dlpack_rejects_device_id_for_cpu() -> None:
-    width, height = 64, 48
-    y = numpy.zeros((height, width), dtype=numpy.uint8)
-    uv = numpy.zeros((height // 2, width // 2, 2), dtype=numpy.uint8)
-
-    with pytest.raises(ValueError, match="device_id must be 0 for CPU tensors"):
-        VideoFrame.from_dlpack((y, uv), format="nv12", device_id=1)
-
-
-def test_video_frame_from_dlpack_requires_both_width_height_or_neither() -> None:
-    width, height = 64, 48
-    y = numpy.zeros((height, width), dtype=numpy.uint8)
-    uv = numpy.zeros((height // 2, width // 2, 2), dtype=numpy.uint8)
-
-    with pytest.raises(ValueError, match="either specify both width/height or neither"):
-        VideoFrame.from_dlpack((y, uv), format="nv12", width=width, height=0)
-
-
-def test_video_frame_from_dlpack_rejects_plane0_shape_mismatch_with_width_height() -> (
-    None
-):
-    width, height = 64, 48
-    y = numpy.zeros((height, width), dtype=numpy.uint8)
-    uv = numpy.zeros((height // 2, width // 2, 2), dtype=numpy.uint8)
-
-    with pytest.raises(ValueError, match="plane 0 shape does not match width/height"):
-        VideoFrame.from_dlpack((y, uv), format="nv12", width=width + 2, height=height)
-
-
-def test_video_frame_from_dlpack_rejects_odd_dimensions() -> None:
-    width, height = 63, 48
-    y = numpy.zeros((height, width), dtype=numpy.uint8)
-    uv = numpy.zeros((height // 2, width), dtype=numpy.uint8)
-
-    with pytest.raises(ValueError, match="width/height must be even"):
-        VideoFrame.from_dlpack((y, uv), format="nv12")
-
-
-def test_video_frame_from_dlpack_rejects_noncontiguous_plane0_last_dim() -> None:
-    width, height = 64, 48
-    y_full = numpy.zeros((height, width * 2), dtype=numpy.uint8)
-    y = y_full[:, ::2]
-    uv = numpy.zeros((height // 2, width // 2, 2), dtype=numpy.uint8)
-
-    with pytest.raises(
-        ValueError, match="plane 0 must be contiguous in the last dimension"
-    ):
-        VideoFrame.from_dlpack((y, uv), format="nv12")
-
-
-def test_video_frame_from_dlpack_rejects_noncontiguous_uv_plane_last_dim_2d() -> None:
-    width, height = 64, 48
-    y = numpy.zeros((height, width), dtype=numpy.uint8)
-    uv_full = numpy.zeros((height // 2, width * 2), dtype=numpy.uint8)
-    uv = uv_full[:, ::2]
-
-    with pytest.raises(
-        ValueError, match="plane 1 must be contiguous in the last dimension"
-    ):
-        VideoFrame.from_dlpack((y, uv), format="nv12")
-
-
-def test_video_frame_from_dlpack_rejects_unexpected_uv_strides_3d() -> None:
-    width, height = 64, 48
-    y = numpy.zeros((height, width), dtype=numpy.uint8)
-    uv_full = numpy.zeros((height // 2, width // 2, 4), dtype=numpy.uint8)
-    uv = uv_full[:, :, :2]
-
-    with pytest.raises(ValueError, match="unexpected UV plane strides"):
-        VideoFrame.from_dlpack((y, uv), format="nv12")
-
-
-def test_video_frame_from_dlpack_rejects_wrong_dtype_plane0() -> None:
-    width, height = 64, 48
-    y = numpy.zeros((height, width), dtype=numpy.uint16)
-    uv = numpy.zeros((height // 2, width // 2, 2), dtype=numpy.uint8)
-
-    with pytest.raises(TypeError, match="unexpected dtype for plane 0"):
-        VideoFrame.from_dlpack((y, uv), format="nv12")
-
-
-def test_video_frame_from_dlpack_rejects_wrong_dtype_plane1() -> None:
-    width, height = 64, 48
-    y = numpy.zeros((height, width), dtype=numpy.uint8)
-    uv = numpy.zeros((height // 2, width // 2, 2), dtype=numpy.uint16)
-
-    with pytest.raises(TypeError, match="unexpected dtype for plane 1"):
-        VideoFrame.from_dlpack((y, uv), format="nv12")
-
-
-def test_video_frame_from_dlpack_p010le_requires_uint16() -> None:
-    width, height = 64, 48
-    y = numpy.zeros((height, width), dtype=numpy.uint8)
-    uv = numpy.zeros((height // 2, width // 2, 2), dtype=numpy.uint8)
-
-    with pytest.raises(TypeError, match="unexpected dtype for plane 0"):
-        VideoFrame.from_dlpack((y, uv), format="p010le")
-
-
-def test_video_frame_from_dlpack_rejects_plane0_ndim_not_2() -> None:
-    y = numpy.zeros((4, 4, 1), dtype=numpy.uint8)
-    uv = numpy.zeros((2, 4), dtype=numpy.uint8)
-
-    with pytest.raises(ValueError, match="plane 0 must be 2D"):
-        VideoFrame.from_dlpack((y, uv), format="nv12", width=4, height=4)
-
-
-def test_video_frame_from_dlpack_rejects_plane1_ndim_not_2_or_3() -> None:
-    width, height = 64, 48
-    y = numpy.zeros((height, width), dtype=numpy.uint8)
-    uv = numpy.zeros((height // 2, width, 1, 1), dtype=numpy.uint8)
-
-    with pytest.raises(ValueError, match="plane 1 must be 2D or 3D"):
-        VideoFrame.from_dlpack((y, uv), format="nv12")
-
-
 def test_video_frame_from_dlpack_reusing_capsule_raises_typeerror() -> None:
     width, height = 64, 48
     y = numpy.zeros((height, width), dtype=numpy.uint8)
@@ -623,11 +519,6 @@ def test_video_frame_from_dlpack_reusing_capsule_raises_typeerror() -> None:
 
     with pytest.raises(TypeError, match="expected a DLPack capsule"):
         VideoFrame.from_dlpack((cap0, cap1), format="nv12", width=width, height=height)
-
-
-def test_video_frame_from_dlpack_invalid_plane_object_raises_typeerror() -> None:
-    with pytest.raises(TypeError, match="expected a DLPack capsule"):
-        VideoFrame.from_dlpack((object(), object()), format="nv12", width=64, height=48)
 
 
 def test_cuda_context_flags() -> None:
