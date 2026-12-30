@@ -32,7 +32,7 @@ proc block_size(self: VideoEncParams): csize_t {.def, property.} =
 proc codec_type(self: VideoEncParams): VideoEncParamsType {.def, property.} =
   ## Type of the parameters (the codec they are used with).
   let t: lib.AVVideoEncParamsType = cast[ptr lib.AVVideoEncParams](self.raw.data).`type`
-  VideoEncParamsType(cast[cint](t))
+  VideoEncParamsType(t)
 
 proc qp(self: VideoEncParams): int32 {.def, property.} =
   ## Base quantisation parameter for the frame. The final quantiser for a
@@ -92,7 +92,7 @@ proc `=cinit`(self: VideoBlockParams, video_enc_params: VideoEncParams, idx: cin
 
   # self.ptr points into the parent's side data, so keep it alive.
   self.parent = video_enc_params
-  let base = cast[ptr uint8](video_enc_params.raw.data)
+  let base = video_enc_params.raw.data
   let offset: Py_ssize_t = video_enc_params.blocks_offset + idx * video_enc_params.block_size
   self.raw = cast[ptr lib.AVVideoBlockParams](base + offset)
 

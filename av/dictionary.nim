@@ -114,7 +114,7 @@ proc update(self: Dictionary, other: PyObject = (), _: PosOnly, kwds: PyKwargs) 
   ## Update with key/value pairs from `other` and `kwds`, overwriting
   ## existing keys. Mirrors :meth:`dict.update`.
   if other of Dictionary:
-    discard lib.av_dict_copy(addr self.raw, cast[Dictionary](other).raw, 0)
+    discard lib.av_dict_copy(addr self.raw, other.raw, 0)
   elif hasattr(other, "keys"):
     for key in other.keys():
       self[key] = other[key]

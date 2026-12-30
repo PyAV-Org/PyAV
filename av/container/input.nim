@@ -18,7 +18,7 @@ proc supportsDeviceType(codec: ptr Const[lib.AVCodec], device_type: cint): bool 
     config = lib.avcodec_get_hw_config(codec, i)
     if config == nil:
       return false
-    if (config.methods and lib.AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) != 0 and cint(config.device_type) == device_type:
+    if (config.methods and lib.AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) != 0 and config.device_type == device_type:
       return true
     i += 1
 

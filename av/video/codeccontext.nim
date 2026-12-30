@@ -113,7 +113,7 @@ method prepareFramesForEncode(self: VideoCodecContext, input: OrNone[Frame]): Py
   # Hardware-accelerated encoding: upload the (software) frame to the device.
   if self.raw.hw_frames_ctx != nil:
     return [self.encodeUploadFrame(vframe)]
-  if vframe.raw.format != cint(self.raw.pix_fmt) or vframe.raw.width != self.raw.width or vframe.raw.height != self.raw.height:
+  if vframe.raw.format != self.raw.pix_fmt or vframe.raw.width != self.raw.width or vframe.raw.height != self.raw.height:
     if self.reformatter == nil:
       self.reformatter = VideoReformatter()
     vframe = self.reformatter.reformat(vframe, self.raw.width, self.raw.height, self.format, threads = self.reformatThreads())
@@ -132,14 +132,14 @@ method setupDecodedFrame(self: VideoCodecContext, frame: Frame, packet: Packet) 
   CodecContext.setupDecodedFrame(self, frame, packet)
   let vframe = cast[VideoFrame](frame)
   let f = self.lastFormat
-  if f == nil or cint(f.pix_fmt) != frame.raw.format or cint(f.width) != frame.raw.width or cint(f.height) != frame.raw.height:
+  if f == nil or f.pix_fmt != frame.raw.format or cint(f.width) != frame.raw.width or cint(f.height) != frame.raw.height:
     self.lastFormat = get_video_format(cast[lib.AVPixelFormat](frame.raw.format), frame.raw.width, frame.raw.height)
   vframe.format = self.lastFormat
 
 proc transferHwframe*(self: VideoCodecContext, frame: Frame): Frame =
   if self.hwaccel_ctx == nil:
     return frame
-  if frame.raw.format != cint(self.hwaccel_ctx.config.raw.pix_fmt):
+  if frame.raw.format != self.hwaccel_ctx.config.raw.pix_fmt:
     # If we get a software frame, that means we are in software fallback mode, and don't actually
     # need to transfer.
     return frame
@@ -156,7 +156,7 @@ proc transferHwframe*(self: VideoCodecContext, frame: Frame): Frame =
 
 proc format(self: VideoCodecContext): OrNone[VideoFormat] {.def, property.} =
   ## The pixel :class:`.VideoFormat` of frames encoded/decoded by this context.
-  get_video_format(cast[lib.AVPixelFormat](self.raw.pix_fmt), self.raw.width, self.raw.height)
+  get_video_format(self.raw.pix_fmt, self.raw.width, self.raw.height)
 
 proc `format=`(self: VideoCodecContext, format: OrNone[VideoFormat]) {.def.} =
   if format == nil:
@@ -195,8 +195,8 @@ proc `bits_per_coded_sample=`(self: VideoCodecContext, value: cint) {.def.} =
 
 proc pix_fmt(self: VideoCodecContext): OrNone[PyStr] {.def, property.} =
   ## The pixel format's name.
-  let desc: ptr Const[lib.AVPixFmtDescriptor] = lib.av_pix_fmt_desc_get(cast[lib.AVPixelFormat](self.raw.pix_fmt))
-  if desc == nil: nil else: cast[PyStr](desc.name)
+  let desc: ptr Const[lib.AVPixFmtDescriptor] = lib.av_pix_fmt_desc_get(self.raw.pix_fmt)
+  if desc == nil: nil else: desc.name
 
 proc `pix_fmt=`(self: VideoCodecContext, value: PyObject) {.def.} =
   self.assertNotOpen("pix_fmt")
@@ -208,7 +208,7 @@ proc sw_format(self: VideoCodecContext): OrNone[VideoFormat] {.def, property.} =
   ## software context.
   if self.raw.hw_frames_ctx == nil:
     if self.raw.sw_pix_fmt != lib.AV_PIX_FMT_NONE:
-      return get_video_format(cast[lib.AVPixelFormat](self.raw.sw_pix_fmt), self.raw.width, self.raw.height)
+      return get_video_format(self.raw.sw_pix_fmt, self.raw.width, self.raw.height)
     return nil
   let framesCtx = cast[ptr lib.AVHWFramesContext](self.raw.hw_frames_ctx.data)
   get_video_format(framesCtx.sw_format, self.raw.width, self.raw.height)
@@ -341,7 +341,7 @@ proc field_order(self: VideoCodecContext): lib.AVFieldOrder {.def, property.} =
   self.raw.field_order
 
 proc `field_order=`(self: VideoCodecContext, value: cint) {.def.} =
-  self.raw.field_order = cast[lib.AVFieldOrder](value)
+  self.raw.field_order = value
 
 proc max_b_frames(self: VideoCodecContext): cint {.def, property.} =
   ## The maximum run of consecutive B frames when encoding a video.

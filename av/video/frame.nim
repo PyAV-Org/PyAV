@@ -208,7 +208,7 @@ proc dlpackBuffer(managed: ptr DLManagedTensor, data: ptr uint8, linesize, rowSi
     size = abs(linesize) * (height - 1) + rowSize
     if linesize < 0:
       start = start + linesize * (height - 1)   # the last row comes first
-  result = lib.av_buffer_create(start, csize_t(size), dlpackAvbufferFree, cast[pointer](managed), flags)
+  result = lib.av_buffer_create(start, csize_t(size), dlpackAvbufferFree, managed, flags)
   if result == nil:
     raise MemoryError("av_buffer_create failed")
 
@@ -274,7 +274,7 @@ proc initNpInfo() =
       continue  # not in this FFmpeg
     let (size, dtype) = value
     npInfo[fmt].known = true
-    npInfo[fmt].itemsize = uint8(size)
+    npInfo[fmt].itemsize = size
     for i, dtypeName in npDtypeNames:
       if dtypeName == dtype:
         npInfo[fmt].dtype = uint8(i)
@@ -350,7 +350,7 @@ proc copy_array_to_frame(array: PyObject, frame: VideoFrame) =
   let size = lib.av_image_fill_arrays(addr srcData[0], addr srcLinesize[0], cast[ptr Const[uint8]](view.buf), fmt, frame.raw.width, frame.raw.height, 1)
   if size >= 0 and size <= view.len:
     releaseGil:
-      lib.av_image_copy(addr frame.raw.data[0], cast[ptr Const[cint]](addr frame.raw.linesize[0]), cast[ptr ptr Const[uint8]](addr srcData[0]), cast[ptr Const[cint]](addr srcLinesize[0]), fmt, frame.raw.width, frame.raw.height)
+      lib.av_image_copy(addr frame.raw.data[0], addr frame.raw.linesize[0], cast[ptr ptr Const[uint8]](addr srcData[0]), addr srcLinesize[0], fmt, frame.raw.width, frame.raw.height)
   let length = view.len
   PyBuffer_Release(addr view)
   err_check(size)
@@ -390,7 +390,7 @@ proc swapRow(p: ptr uint8, n: csize_t, itemsize: cint) {.nogil, raises: [].} =
     let d = cast[ptr uint16](p)
     for x in csize_t(0) ..< n:
       let v = d[x]
-      d[x] = uint16((v shr 8) or (v shl 8))
+      d[x] = (v shr 8) or (v shl 8)
   else:
     let d = cast[ptr uint32](p)
     for x in csize_t(0) ..< n:
@@ -403,7 +403,7 @@ proc swapCopyRow(dst {.noalias.}, src {.noalias.}: ptr uint8, n: csize_t, itemsi
     let s = cast[ptr uint16](src)
     for x in csize_t(0) ..< n:
       let v = s[x]
-      d[x] = uint16((v shr 8) or (v shl 8))
+      d[x] = (v shr 8) or (v shl 8)
   else:
     let d = cast[ptr uint32](dst)
     let s = cast[ptr uint32](src)
@@ -977,7 +977,7 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
           if frame.raw.linesize[i] == dstLinesize[i]:
             memcpy(dstData[i], frame.raw.data[i], csize_t(rows) * csize_t(dstLinesize[i]))
           else:
-            lib.av_image_copy_plane(dstData[i], dstLinesize[i], cast[ptr Const[uint8]](frame.raw.data[i]), frame.raw.linesize[i], dstLinesize[i], rows)
+            lib.av_image_copy_plane(dstData[i], dstLinesize[i], frame.raw.data[i], frame.raw.linesize[i], dstLinesize[i], rows)
     PyBuffer_Release(addr view)
     err_check(res)
     return joined.reshape(-1, frame.raw.width)
@@ -1581,7 +1581,7 @@ proc solid(_: typedesc[VideoFrame], width, height: PyInt, color: PyObject = "bla
   fillColor(`block`, color32)
   `block` = `block`.reformat(format = format)
   for i in 0 ..< desc.nb_components:
-    lib.av_read_image_line2(addr color32[i], cast[ptr ptr Const[uint8]](addr `block`.raw.data[0]), cast[ptr Const[cint]](addr `block`.raw.linesize[0]), desc, 0, 0, cint(i), 1, 0, 4)
+    lib.av_read_image_line2(addr color32[i], cast[ptr ptr Const[uint8]](addr `block`.raw.data[0]), addr `block`.raw.linesize[0], desc, 0, 0, i, 1, 0, 4)
   fillColor(result, color32)
   result.raw.colorspace = `block`.raw.colorspace
   result.raw.color_range = `block`.raw.color_range
@@ -1659,11 +1659,11 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
     if m0.dl_tensor.ndim != 2:
       raise ValueError("plane 0 must be 2D (H, W)")
 
-    let y_h = cast[int64](m0.dl_tensor.shape[0])
-    let y_w = cast[int64](m0.dl_tensor.shape[1])
+    let y_h = m0.dl_tensor.shape[0]
+    let y_w = m0.dl_tensor.shape[1]
     if width == 0 and height == 0:
-      width = cast[PyInt](y_w)
-      height = cast[PyInt](y_h)
+      width = y_w
+      height = y_h
     elif width == 0 or height == 0:
       raise ValueError("either specify both width/height or neither")
     else:
@@ -1678,17 +1678,17 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
       if m0.dl_tensor.strides[1] != 1:
         raise ValueError("plane 0 must be contiguous in the last dimension")
 
-      y_pitch_elems = cast[int64](m0.dl_tensor.strides[0])
+      y_pitch_elems = m0.dl_tensor.strides[0]
     else:
-      y_pitch_elems = cast[int64](width)
+      y_pitch_elems = width
     let y_linesize = cast[PyInt](y_pitch_elems * itemsize)
     let uv_ndim = m1.dl_tensor.ndim
     let uv_h_expected = height div 2
     var uv_pitch_elems: int64
     var uv_h: PyInt
     if uv_ndim == 2:
-      uv_h = cast[PyInt](m1.dl_tensor.shape[0])
-      let uv_w = cast[PyInt](m1.dl_tensor.shape[1])
+      uv_h = m1.dl_tensor.shape[0]
+      let uv_w = m1.dl_tensor.shape[1]
       if uv_h != uv_h_expected or uv_w != width:
         raise ValueError("plane 1 must have shape (H/2, W) for 2D UV")
 
@@ -1696,13 +1696,13 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
         if m1.dl_tensor.strides[1] != 1:
           raise ValueError("plane 1 must be contiguous in the last dimension")
 
-        uv_pitch_elems = cast[int64](m1.dl_tensor.strides[0])
+        uv_pitch_elems = m1.dl_tensor.strides[0]
       else:
-        uv_pitch_elems = cast[int64](uv_w)
+        uv_pitch_elems = uv_w
     elif uv_ndim == 3:
-      uv_h = cast[PyInt](m1.dl_tensor.shape[0])
-      let uv_w2 = cast[PyInt](m1.dl_tensor.shape[1])
-      let uv_c = cast[PyInt](m1.dl_tensor.shape[2])
+      uv_h = m1.dl_tensor.shape[0]
+      let uv_w2 = m1.dl_tensor.shape[1]
+      let uv_c = m1.dl_tensor.shape[2]
       if uv_h != uv_h_expected or uv_w2 != width div 2 or uv_c != 2:
         raise ValueError("plane 1 must have shape (H/2, W/2, 2) for 3D UV")
 
@@ -1710,9 +1710,9 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
         if m1.dl_tensor.strides[2] != 1 or m1.dl_tensor.strides[1] != 2:
           raise ValueError("unexpected UV plane strides for (H/2, W/2, 2)")
 
-        uv_pitch_elems = cast[int64](m1.dl_tensor.strides[0])
+        uv_pitch_elems = m1.dl_tensor.strides[0]
       else:
-        uv_pitch_elems = cast[int64](width)
+        uv_pitch_elems = width
     else:
       raise ValueError("plane 1 must be 2D or 3D")
 
@@ -1746,8 +1746,8 @@ proc from_dlpack(_: typedesc[VideoFrame], planes: PyObject, format: PyStr = "nv1
       frame.itsCudaCtx = ctx
     else:
       frame.raw.format = swFmt
-    let y_ptr = cast[ptr uint8](m0.dl_tensor.data) + cast[csize_t](m0.dl_tensor.byte_offset)
-    let uv_ptr = cast[ptr uint8](m1.dl_tensor.data) + cast[csize_t](m1.dl_tensor.byte_offset)
+    let y_ptr = cast[ptr uint8](m0.dl_tensor.data) + m0.dl_tensor.byte_offset
+    let uv_ptr = cast[ptr uint8](m1.dl_tensor.data) + m1.dl_tensor.byte_offset
     let readonly = dlpackReadonly(planes[0]) or dlpackReadonly(planes[1])
     let bufFlags: cint = (if readonly: lib.AV_BUFFER_FLAG_READONLY else: 0)
     frame.readonly = readonly
@@ -1787,14 +1787,14 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: l
 
   var nbPlanes: cint = 0
   for i in 0 ..< desc.nb_components:
-    if cast[cint](desc.comp[i].plane) + 1 > nbPlanes:
+    if desc.comp[i].plane + 1 > nbPlanes:
       nbPlanes = desc.comp[i].plane + 1
   var count: cint
   var comp_of_plane: PyList = [0] * nbPlanes
   for p in 0 ..< nbPlanes:
     count = 0
     for i in 0 ..< desc.nb_components:
-      if cast[cint](desc.comp[i].plane) == p:
+      if desc.comp[i].plane == p:
         comp_of_plane[p] = i
         count += 1
     if count != 1:
@@ -1816,8 +1816,8 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: l
   if device_id != nil and device_id != 0:
     raise ValueError("device_id must be 0 for CPU tensors")
 
-  let log2W: cint = cint(desc.log2_chroma_w)
-  let log2H: cint = cint(desc.log2_chroma_h)
+  let log2W: cint = desc.log2_chroma_w
+  let log2H: cint = desc.log2_chroma_h
   var frame: OrNone[VideoFrame] = nil
   var m: ptr DLManagedTensor = nil
   try:
@@ -1842,12 +1842,12 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: l
       if m.dl_tensor.ndim != 2:
         raise ValueError(&"plane {p} must be 2D (H, W)")
 
-      let ph = cast[int64](m.dl_tensor.shape[0])
-      let pw = cast[int64](m.dl_tensor.shape[1])
+      let ph = m.dl_tensor.shape[0]
+      let pw = m.dl_tensor.shape[1]
       if p == 0:
         if width == 0 and height == 0:
-          width = cast[PyInt](pw)
-          height = cast[PyInt](ph)
+          width = pw
+          height = ph
         elif width == 0 or height == 0:
           raise ValueError("either specify both width/height or neither")
         elif pw != width or ph != height:
@@ -1870,11 +1870,11 @@ proc `_ from_dlpack_planar`(_: typedesc[VideoFrame], planes: PyObject, sw_fmt: l
         if m.dl_tensor.strides[1] != 1:
           raise ValueError(&"plane {p} must be contiguous in the last dimension")
 
-        pitch_elems = cast[int64](m.dl_tensor.strides[0])
+        pitch_elems = m.dl_tensor.strides[0]
       else:
-        pitch_elems = cast[int64](exp_w)
+        pitch_elems = exp_w
       let linesize = cast[PyInt](pitch_elems * itemsize)
-      let raw = cast[ptr uint8](m.dl_tensor.data) + cast[csize_t](m.dl_tensor.byte_offset)
+      let raw = cast[ptr uint8](m.dl_tensor.data) + m.dl_tensor.byte_offset
       frame.raw.buf[p] = dlpackBuffer(m, raw, linesize, exp_w * itemsize, exp_h, bufFlags)
       frame.raw.data[p] = raw
       frame.raw.linesize[p] = linesize

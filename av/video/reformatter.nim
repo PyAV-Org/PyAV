@@ -365,7 +365,7 @@ proc reformatFrame(self: VideoReformatter, frame: VideoFrame, width, height: cin
     setFrameColorspace(result.raw, dst_colorspace, dst_color_range)
     if src_color_range != lib.AVCOL_RANGE_UNSPECIFIED:
       # So that swscale takes the range asked for, not a J format's.
-      frame.raw.format = cint(withoutJ(cast[lib.AVPixelFormat](frame.raw.format)))
+      frame.raw.format = withoutJ(cast[lib.AVPixelFormat](frame.raw.format))
     # swscale scales the fields of a frame flagged as interlaced one by
     # one, which the scale filter does only when asked (interl=1).
     frame.raw.flags = frame.raw.flags and not lib.AV_FRAME_FLAG_INTERLACED

@@ -27,12 +27,12 @@ proc `=cinit`(self: BitStreamFilterContext, filter_description: PyObject, in_str
 
   err_check(res)
   if in_stream of Stream:
-    cast[Stream](in_stream).assertOpen()
+    in_stream.assertOpen()
     releaseGil:
-      res = lib.avcodec_parameters_copy(self.raw.par_in, cast[Stream](in_stream).raw.codecpar)
+      res = lib.avcodec_parameters_copy(self.raw.par_in, in_stream.raw.codecpar)
 
     err_check(res)
-    self.raw.time_base_in = cast[Stream](in_stream).raw.time_base
+    self.raw.time_base_in = in_stream.raw.time_base
   elif in_stream != nil:
     # A Codec or codec name only pins the input codec, which is enough for
     # codec-specific filters (e.g. h264_mp4toannexb) to initialize.

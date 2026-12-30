@@ -221,7 +221,7 @@ proc `=cinit`(self: BitmapSubtitlePlane, subtitle: BitmapSubtitle, index: cint) 
   self.subtitle = subtitle
   self.index = index
   self.buffer_size = subtitle.raw.w * subtitle.raw.h
-  self.buffer = cast[pointer](subtitle.raw.data[index])
+  self.buffer = subtitle.raw.data[index]
 
 # New-style buffer support.
 proc `=getbuffer`(self: BitmapSubtitlePlane, view: ptr Py_buffer, flags: cint) =
