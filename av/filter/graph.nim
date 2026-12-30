@@ -13,6 +13,7 @@ from av/error import err_check
 from av/filter/filter import Filter
 from av/frame import Frame
 from av/rational import AVRational, from_avrational
+from av/stream import Stream, isOpen
 from av/video/format import VideoFormat
 from av/video/frame import VideoFrame, needsPadding, paddedCopy
 
@@ -258,7 +259,14 @@ proc addBufferOf(self: Graph, width, height, format, name, timeBase: PyObject, `
       let ret = lib.av_buffersrc_parameters_set(result.raw, params)
       lib.av_free(params)
       err_check(ret)
-    result.init(video_size = &"{width}x{height}", pix_fmt = PyStr(PyInt(VideoFormat(format))), time_base = PyStr(timeBase), pixel_aspect = "1/1")
+    # Square pixels unless the template says otherwise. A stream whose
+    # container is closed has nothing left to read the ratio from.
+    var sar: PyObject = nil
+    if `template` of VideoFrame:
+      sar = from_avrational(cast[Frame](`template`).raw.sample_aspect_ratio)
+    elif not (`template` of Stream) or cast[Stream](`template`).isOpen():
+      sar = getattr(`template`, "sample_aspect_ratio", nil)
+    result.init(video_size = &"{width}x{height}", pix_fmt = PyStr(PyInt(VideoFormat(format))), time_base = PyStr(timeBase), pixel_aspect = (if sar: PyStr(sar) else: "1/1"))
   except Exception:
     self.dropContext(result)
     raise
@@ -272,6 +280,7 @@ proc add_buffer(self: Graph, `template`, width, height, format, name, time_base:
   ## taken from `template`, a :class:`.VideoFrame` or :class:`.VideoStream`.
   ## A :class:`.VideoFrame` on a hardware device also gives the source its
   ## hardware frames context, which hardware filters after it need.
+  ## The pixel aspect ratio is the template's, or 1/1 if it has none.
   if `template` == nil:
     return self.addBufferOf(width, height, format, name, time_base)
 

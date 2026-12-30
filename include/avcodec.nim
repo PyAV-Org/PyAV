@@ -347,6 +347,7 @@ type AVFrame* {.importc: "struct AVFrame".} = object
   height*: cint
   nb_samples*: cint
   format*: cint
+  sample_aspect_ratio*: AVRational
   pict_type*: AVPictureType
   repeat_pict*: cint
   pts*: int64

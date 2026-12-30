@@ -1,4 +1,5 @@
 import errno
+import io
 from fractions import Fraction
 
 import numpy as np
@@ -387,6 +388,30 @@ class TestFilters(TestCase):
         frame = graph.vpull()
         assert frame.format.name == "nv12"
         assert (frame.width, frame.height) == (64, 64)
+
+    def test_video_buffer_keeps_pixel_aspect_ratio(self) -> None:
+        output = io.BytesIO()
+        with av.open(output, "w", format="mp4") as container:
+            stream = container.add_stream("mpeg4", rate=25)
+            stream.codec_context.width = 720
+            stream.codec_context.height = 576
+            stream.codec_context.sample_aspect_ratio = Fraction(16, 15)
+            container.mux(stream.encode(VideoFrame(720, 576, "yuv420p")))
+            container.mux(stream.encode(None))
+
+        output.seek(0)
+        with av.open(output, "r") as container:
+            video = container.streams.video[0]
+            frame = next(container.decode(video))
+            for template in (video, frame):
+                graph = Graph()
+                graph.link_nodes(
+                    graph.add_buffer(template=template, time_base=video.time_base),
+                    graph.add("scale", "trunc(iw*sar):ih"),
+                    graph.add("buffersink"),
+                ).configure()
+                graph.vpush(frame)
+                assert graph.vpull().width == 768
 
     def test_EOF(self) -> None:
         input_container = av.open(format="lavfi", file="color=c=pink:duration=1:r=30")
