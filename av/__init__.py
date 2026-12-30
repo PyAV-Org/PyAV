@@ -1,7 +1,6 @@
 # The compiled modules of this package are linked into one binary, av._bundle,
 # rather than one shared library each. This finder hands them out under their
 # own names, so it has to be installed before any of them is imported.
-import importlib.abc as _abc
 import importlib.machinery as _machinery
 import sys as _sys
 from collections.abc import Sequence as _Sequence
@@ -10,7 +9,7 @@ from types import ModuleType as _ModuleType
 from av import _bundle
 
 
-class _BundleFinder(_abc.MetaPathFinder, _abc.Loader):
+class _BundleFinder:
     _names = frozenset(_bundle.names())
 
     def find_spec(
