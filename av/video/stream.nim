@@ -4,7 +4,6 @@ from av/stream import Stream, encodeFrame, assertHasCodecContext, assertOpen, is
 from av/video/frame import VideoFrame
 import libav as lib
 from av/rational import from_avrational, AVRational
-from libc/string import memcpy
 export Packet, Stream, VideoFrame
 
 type VideoStream* {.final.} = ref object of Stream
@@ -123,7 +122,7 @@ proc applyDisplayMatrix*(self: VideoStream) =
   if sd == nil:
     raise MemoryError("could not allocate display matrix side data")
 
-  memcpy(sd.data, self.displayMatrix, n)
+  copyMem(sd.data, self.displayMatrix, n)
 
 proc set_display_matrix(self: VideoStream, matrix: PyObject) {.def.} =
   ## Set the display matrix written to the container as coded side data.

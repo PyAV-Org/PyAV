@@ -1,7 +1,6 @@
 from cpython/buffer import Py_buffer, PyBUF_SIMPLE, PyBuffer_Release, PyObject_CheckBuffer, PyObject_GetBuffer
 from cpython import PyBUF_WRITABLE, PyBuffer_FillInfo
 from cpython/unicode import PyUnicode_AsUTF8AndSize
-from libc/string import memcpy
 export Py_buffer
 
 type ByteSource* {.final.} = ref object of RootObj
@@ -96,4 +95,4 @@ proc update(self: Buffer, input: PyObject) {.def.} =
   if source.length != size:
     raise ValueError(&"got {source.length} bytes; need {size} bytes")
 
-  memcpy(self.bufPtr(), source.raw, size)
+  copyMem(self.bufPtr(), source.raw, size)

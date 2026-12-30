@@ -1,7 +1,6 @@
 import libav as lib
 
 from libc/stddef import ptrdiff_t
-from libc/string import memcpy
 from libc/stdint import uintptr_t
 
 from cpython/buffer import Py_buffer, PyBUF_SIMPLE, PyBUF_WRITABLE, PyBuffer_Release, PyObject_GetBuffer
@@ -288,11 +287,11 @@ proc flipRow(dst {.noalias.}, src {.noalias.}: ptr uint8, width, bytes_per_pixel
   if bytes_per_pixel == 1:
     for x in csize_t(0) ..< width: dst[x] = src[width - 1 - x]
   elif bytes_per_pixel == 2:
-    for x in csize_t(0) ..< width: memcpy(dst + 2 * x, src + 2 * (width - 1 - x), 2)
+    for x in csize_t(0) ..< width: copyMem(dst + 2 * x, src + 2 * (width - 1 - x), 2)
   elif bytes_per_pixel == 4:
-    for x in csize_t(0) ..< width: memcpy(dst + 4 * x, src + 4 * (width - 1 - x), 4)
+    for x in csize_t(0) ..< width: copyMem(dst + 4 * x, src + 4 * (width - 1 - x), 4)
   else:
-    for x in csize_t(0) ..< width: memcpy(dst + bytes_per_pixel * x, src + bytes_per_pixel * (width - 1 - x), bytes_per_pixel)
+    for x in csize_t(0) ..< width: copyMem(dst + bytes_per_pixel * x, src + bytes_per_pixel * (width - 1 - x), bytes_per_pixel)
 
 proc copyBytesToPlane(img_bytes: PyObject, plane: VideoPlane, bytes_per_pixel: csize_t, flip_horizontal, flip_vertical: bool) =
   let i_buf: MemoryView[Const[uint8]] = img_bytes
@@ -465,7 +464,7 @@ proc copyYuv422(frame: ptr lib.AVFrame, arr: ptr uint16, channelLast, unpack: bo
       packedRow422(arr + row * w * 3, y, u, v, w div 2, unpack)
     else:
       let py = arr + row * w
-      if unpack: memcpy(y, py, w * 2) else: memcpy(py, y, w * 2)
+      if unpack: copyMem(y, py, w * 2) else: copyMem(py, y, w * 2)
       chromaRow422(arr + (h + row) * w, u, w div 2, unpack)
       chromaRow422(arr + (2 * h + row) * w, v, w div 2, unpack)
 
@@ -975,7 +974,7 @@ proc makeNdarray(self: VideoFrame, channel_last: PyObject, kwargs: PyDict): PyOb
           # A plane without padding is one block, which copies faster
           # than its rows one at a time.
           if frame.raw.linesize[i] == dstLinesize[i]:
-            memcpy(dstData[i], frame.raw.data[i], csize_t(rows) * csize_t(dstLinesize[i]))
+            copyMem(dstData[i], frame.raw.data[i], csize_t(rows) * csize_t(dstLinesize[i]))
           else:
             lib.av_image_copy_plane(dstData[i], dstLinesize[i], frame.raw.data[i], frame.raw.linesize[i], dstLinesize[i], rows)
     PyBuffer_Release(addr view)

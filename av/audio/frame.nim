@@ -6,7 +6,6 @@ from av/audio/plane import AudioPlane
 from av/error import err_check
 from av/utils import check_ndarray
 from cpython/buffer import Py_buffer, PyBUF_SIMPLE, PyBUF_WRITABLE, PyBuffer_Release, PyObject_GetBuffer
-from libc/string import memcpy
 export AudioFormat, AudioLayout, Frame
 
 let format_dtypes = PyDict(dbl = "f8", dblp = "f8", flt = "f4", fltp = "f4", s16 = "i2", s16p = "i2", s32 = "i4", s32p = "i4", u8 = "u1", u8p = "u1")
@@ -103,7 +102,7 @@ proc from_ndarray(_: typedesc[AudioFrame], array: PyObject, format: PyObject = "
     PyObject_GetBuffer(array, addr view, PyBUF_SIMPLE)
     let fits = csize_t(view.len) == result.bufSize
     if fits:
-      memcpy(result.buffer, view.buf, result.bufSize)
+      copyMem(result.buffer, view.buf, result.bufSize)
     PyBuffer_Release(addr view)
     if fits:
       return
@@ -183,5 +182,5 @@ proc to_ndarray(self: AudioFrame, copy: PyObject = nil): PyObject {.def.} =
   PyObject_GetBuffer(result, addr view, PyBUF_WRITABLE)
   let dst = cast[ptr uint8](view.buf)
   for i in 0 ..< nbPlanes:
-    memcpy(dst + csize_t(i) * rowSize, self.raw.extended_data[i], rowSize)
+    copyMem(dst + csize_t(i) * rowSize, self.raw.extended_data[i], rowSize)
   PyBuffer_Release(addr view)
