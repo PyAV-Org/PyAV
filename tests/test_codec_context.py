@@ -669,34 +669,37 @@ class TestEncoding(TestCase):
             assert frame.layout.nb_channels == 2
 
 
+def mpeg4_encoder() -> VideoCodecContext:
+    ctx = av.CodecContext.create("mpeg4", "w")
+    assert isinstance(ctx, VideoCodecContext)
+    ctx.width = ctx.height = 64
+    ctx.pix_fmt = "yuv420p"
+    ctx.framerate = Fraction(30)
+    return ctx
+
+
 class TestNewlyExposedFields(TestCase):
     def test_encoder_scalars_roundtrip(self) -> None:
         ctx = av.CodecContext.create("libx264", "w")
         assert isinstance(ctx, av.video.codeccontext.VideoCodecContext)
 
-        ctx.bit_rate_tolerance = 4000
-        ctx.max_bit_rate = 2_000_000
-        ctx.min_bit_rate = 500_000
-        ctx.rc_buffer_size = 1_000_000
-        ctx.compression_level = 5
-        ctx.bits_per_raw_sample = 8
-        ctx.trailing_padding = 0
-        ctx.chroma_sample_location = 1
-        ctx.refs = 3
-        ctx.mb_decision = 2
-        ctx.pkt_timebase = Fraction(1, 1000)
-
-        assert ctx.bit_rate_tolerance == 4000
-        assert ctx.max_bit_rate == 2_000_000
-        assert ctx.min_bit_rate == 500_000
-        assert ctx.rc_buffer_size == 1_000_000
-        assert ctx.compression_level == 5
-        assert ctx.bits_per_raw_sample == 8
-        assert ctx.trailing_padding == 0
-        assert ctx.chroma_sample_location == 1
-        assert ctx.refs == 3
-        assert ctx.mb_decision == 2
-        assert ctx.pkt_timebase == Fraction(1, 1000)
+        values = {
+            "bit_rate_tolerance": 4000,
+            "max_bit_rate": 2_000_000,
+            "min_bit_rate": 500_000,
+            "rc_buffer_size": 1_000_000,
+            "compression_level": 5,
+            "bits_per_raw_sample": 8,
+            "trailing_padding": 0,
+            "chroma_sample_location": 1,
+            "refs": 3,
+            "mb_decision": 2,
+            "pkt_timebase": Fraction(1, 1000),
+        }
+        for name, value in values.items():
+            setattr(ctx, name, value)
+        for name, value in values.items():
+            assert getattr(ctx, name) == value, name
         assert ctx.frame_num == 0
 
     def test_stats_in_rejects_junk(self) -> None:
@@ -716,11 +719,7 @@ class TestNewlyExposedFields(TestCase):
 
     def test_stats_out_after_encode(self) -> None:
         def make(flag: Flags) -> VideoCodecContext:
-            ctx = av.CodecContext.create("mpeg4", "w")
-            assert isinstance(ctx, VideoCodecContext)
-            ctx.width = ctx.height = 64
-            ctx.pix_fmt = "yuv420p"
-            ctx.framerate = Fraction(30)
+            ctx = mpeg4_encoder()
             ctx.bit_rate = 200_000
             ctx.flags |= flag
             return ctx
@@ -776,11 +775,7 @@ class TestNewlyExposedFields(TestCase):
         assert ctx.global_quality == 5
 
     def test_encode_leaves_video_frame_times(self) -> None:
-        ctx = av.CodecContext.create("mpeg4", "w")
-        assert isinstance(ctx, VideoCodecContext)
-        ctx.width = ctx.height = 64
-        ctx.pix_fmt = "yuv420p"
-        ctx.framerate = Fraction(30)
+        ctx = mpeg4_encoder()
 
         # A still image: the same frame, in the encoder's format, every time.
         frame = VideoFrame(64, 64, "yuv420p")
@@ -794,11 +789,7 @@ class TestNewlyExposedFields(TestCase):
 
         # The count is in the encoder's time base, whatever the frame's is.
         frame.time_base = Fraction(1, 1000)
-        ctx = av.CodecContext.create("mpeg4", "w")
-        assert isinstance(ctx, VideoCodecContext)
-        ctx.width = ctx.height = 64
-        ctx.pix_fmt = "yuv420p"
-        ctx.framerate = Fraction(30)
+        ctx = mpeg4_encoder()
         packets = []
         for _ in range(3):
             packets.extend(ctx.encode(frame))
@@ -809,11 +800,7 @@ class TestNewlyExposedFields(TestCase):
 
         frame.pts = 9000
         frame.time_base = Fraction(1, 90000)
-        ctx = av.CodecContext.create("mpeg4", "w")
-        assert isinstance(ctx, VideoCodecContext)
-        ctx.width = ctx.height = 64
-        ctx.pix_fmt = "yuv420p"
-        ctx.framerate = Fraction(30)
+        ctx = mpeg4_encoder()
         packets = ctx.encode(frame) + ctx.encode(None)
         assert [packet.pts for packet in packets] == [3]
         assert frame.pts == 9000

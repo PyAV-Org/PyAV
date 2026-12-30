@@ -9,36 +9,11 @@ import av
 from .common import fate_suite
 
 
-def test_path_input() -> None:
-    path = Path(fate_suite("h264/interlaced_crop.mp4"))
-    assert isinstance(path, Path)
-
-    container = av.open(path)
-    assert type(container) is av.container.InputContainer
-
-
-def test_str_input() -> None:
-    path = fate_suite("h264/interlaced_crop.mp4")
-    assert type(path) is str
-
-    container = av.open(path)
-    assert type(container) is av.container.InputContainer
-
-
-def test_path_output() -> None:
-    path = Path(fate_suite("h264/interlaced_crop.mp4"))
-    assert isinstance(path, Path)
-
-    container = av.open(path, "w")
-    assert type(container) is av.container.OutputContainer
-
-
-def test_str_output() -> None:
-    path = fate_suite("h264/interlaced_crop.mp4")
-    assert type(path) is str
-
-    container = av.open(path, "w")
-    assert type(container) is av.container.OutputContainer
+@pytest.mark.parametrize("path_type", [Path, str])
+def test_path_types(path_type: type[Path] | type[str]) -> None:
+    path = path_type(fate_suite("h264/interlaced_crop.mp4"))
+    assert type(av.open(path)) is av.container.InputContainer
+    assert type(av.open(path, "w")) is av.container.OutputContainer
 
 
 def _container_no_close() -> None:

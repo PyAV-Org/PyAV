@@ -22,41 +22,16 @@ class TestSeek(TestCase):
         container = av.open(fate_suite("h264/interlaced_crop.mp4"))
         container.seek(2**32)
 
-    def test_seek_start(self) -> None:
-        container = av.open(fate_suite("h264/interlaced_crop.mp4"))
-
-        # count all the packets
-        total_packet_count = 0
-        for packet in container.demux():
-            total_packet_count += 1
-
-        # seek to beginning
-        container.seek(-1)
-
-        # count packets again
-        seek_packet_count = 0
-        for packet in container.demux():
-            seek_packet_count += 1
-
-        assert total_packet_count == seek_packet_count
-
-    def test_seek_middle(self) -> None:
+    def test_seek_start_and_middle(self) -> None:
         container = av.open(fate_suite("h264/interlaced_crop.mp4"))
         assert container.duration is not None
+        total_packet_count = len(list(container.demux()))
 
-        # count all the packets
-        total_packet_count = 0
-        for packet in container.demux():
-            total_packet_count += 1
+        container.seek(-1)
+        assert len(list(container.demux())) == total_packet_count
 
-        # seek to middle
         container.seek(container.duration // 2)
-
-        seek_packet_count = 0
-        for packet in container.demux():
-            seek_packet_count += 1
-
-        assert seek_packet_count < total_packet_count
+        assert len(list(container.demux())) < total_packet_count
 
     def test_seek_end(self) -> None:
         container = av.open(fate_suite("h264/interlaced_crop.mp4"))

@@ -20,18 +20,6 @@ from av.video.reformatter import ColorRange, Colorspace, Interpolation
 from .common import assertNdarraysEqual, fate_png, fate_suite, has_pillow
 
 
-def assertPixelValue16(
-    plane: av.video.plane.VideoPlane, expected: int, byteorder: str
-) -> None:
-    view = memoryview(plane)
-    if byteorder == "big":
-        assert view[0] == (expected >> 8 & 0xFF)
-        assert view[1] == expected & 0xFF
-    else:
-        assert view[0] == expected & 0xFF
-        assert view[1] == (expected >> 8 & 0xFF)
-
-
 def test_frame_duration_matches_packet() -> None:
     with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
         packet_durations = [
@@ -56,67 +44,33 @@ def test_invalid_pixel_format() -> None:
 
 def test_null_constructor() -> None:
     frame = VideoFrame()
-    assert frame.width == 0
-    assert frame.height == 0
-    assert frame.format.name == "yuv420p"
-
-
-def test_manual_yuv_constructor() -> None:
-    frame = VideoFrame(640, 480, "yuv420p")
-    assert frame.width == 640
-    assert frame.height == 480
-    assert frame.format.name == "yuv420p"
-
-
-def test_manual_rgb_constructor() -> None:
-    frame = VideoFrame(640, 480, "rgb24")
-    assert frame.width == 640
-    assert frame.height == 480
-    assert frame.format.name == "rgb24"
-
-
-def test_null_planes() -> None:
-    frame = VideoFrame()  # yuv420p
+    assert (frame.width, frame.height, frame.format.name) == (0, 0, "yuv420p")
     assert len(frame.planes) == 0
 
 
-def test_yuv420p_planes() -> None:
-    frame = VideoFrame(640, 480, "yuv420p")
-    assert len(frame.planes) == 3
-    assert frame.planes[0].width == 640
-    assert frame.planes[0].height == 480
-    assert frame.planes[0].line_size == 640
-    assert frame.planes[0].buffer_size == 640 * 480
-    for i in range(1, 3):
-        assert frame.planes[i].width == 320
-        assert frame.planes[i].height == 240
-        assert frame.planes[i].line_size == 320
-        assert frame.planes[i].buffer_size == 320 * 240
+@pytest.mark.parametrize("format", ["yuv420p", "rgb24"])
+def test_manual_constructor(format: str) -> None:
+    frame = VideoFrame(640, 480, format)
+    assert (frame.width, frame.height, frame.format.name) == (640, 480, format)
 
 
-def test_yuv420p_planes_align() -> None:
-    # If we request 8-byte alignment for a width which is not a multiple of 8,
-    # the line sizes are larger than the plane width.
-    frame = VideoFrame(318, 238, "yuv420p")
-    assert len(frame.planes) == 3
-    assert frame.planes[0].width == 318
-    assert frame.planes[0].height == 238
-    assert frame.planes[0].line_size == 320
-    assert frame.planes[0].buffer_size == 320 * 238
-    for i in range(1, 3):
-        assert frame.planes[i].width == 159
-        assert frame.planes[i].height == 119
-        assert frame.planes[i].line_size == 160
-        assert frame.planes[i].buffer_size == 160 * 119
-
-
-def test_rgb24_planes() -> None:
-    frame = VideoFrame(640, 480, "rgb24")
-    assert len(frame.planes) == 1
-    assert frame.planes[0].width == 640
-    assert frame.planes[0].height == 480
-    assert frame.planes[0].line_size == 640 * 3
-    assert frame.planes[0].buffer_size == 640 * 480 * 3
+@pytest.mark.parametrize(
+    "format, size, planes",
+    [
+        ("yuv420p", (640, 480), [(640, 480, 640)] + [(320, 240, 320)] * 2),
+        # For a width which is not a multiple of 8, the line sizes are larger
+        # than the plane width.
+        ("yuv420p", (318, 238), [(318, 238, 320)] + [(159, 119, 160)] * 2),
+        ("rgb24", (640, 480), [(640, 480, 640 * 3)]),
+    ],
+)
+def test_planes(
+    format: str, size: tuple[int, int], planes: list[tuple[int, int, int]]
+) -> None:
+    frame = VideoFrame(*size, format)
+    assert [(p.width, p.height, p.line_size) for p in frame.planes] == planes
+    for plane in frame.planes:
+        assert plane.buffer_size == plane.line_size * plane.height
 
 
 @pytest.mark.parametrize(
@@ -330,123 +284,81 @@ def test_ndarray_copy_pal8() -> None:
         frame.to_ndarray(copy=False)
 
 
-def test_ndarray_gray() -> None:
-    array = numpy.random.randint(0, 256, size=(480, 640), dtype=numpy.uint8)
-    for format in ("gray", "gray8"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == "gray"
-        assertNdarraysEqual(frame.to_ndarray(), array)
+# The formats whose arrays go through a frame unchanged: the bits of a sample
+# ("f" for a float), and the array's shape for a frame of (h, w) pixels.
+NDARRAY_FORMATS = [
+    ("8", "h,w", "gray gray8 rgb8 bgr8"),
+    ("8", "h,w", "bayer_bggr8 bayer_gbrg8 bayer_grbg8 bayer_rggb8"),
+    ("9", "h,w", "gray9be gray9le"),
+    ("10", "h,w", "gray10be gray10le"),
+    ("12", "h,w", "gray12be gray12le"),
+    ("14", "h,w", "gray14be gray14le"),
+    ("16", "h,w", "gray16be gray16le"),
+    ("16", "h,w", "bayer_bggr16be bayer_gbrg16be bayer_grbg16be bayer_rggb16be"),
+    ("16", "h,w", "bayer_bggr16le bayer_gbrg16le bayer_grbg16le bayer_rggb16le"),
+    ("f32", "h,w", "grayf32be grayf32le"),
+    ("8", "h,w,2", "yuyv422"),
+    ("8", "h,w,3", "rgb24 bgr24 gbrp"),
+    ("9", "h,w,3", "gbrp9be gbrp9le"),
+    ("10", "h,w,3", "gbrp10be gbrp10le"),
+    ("12", "h,w,3", "gbrp12be gbrp12le"),
+    ("14", "h,w,3", "gbrp14be gbrp14le"),
+    ("16", "h,w,3", "gbrp16be gbrp16le rgb48be rgb48le bgr48be bgr48le"),
+    ("16", "h,w,3", "yuv444p16be yuv444p16le"),
+    ("f32", "h,w,3", "rgbf32be rgbf32le gbrpf32be gbrpf32le"),
+    ("8", "h,w,4", "argb rgba abgr bgra gbrap"),
+    ("10", "h,w,4", "gbrap10be gbrap10le"),
+    ("12", "h,w,4", "gbrap12be gbrap12le"),
+    ("14", "h,w,4", "gbrap14be gbrap14le"),
+    ("16", "h,w,4", "gbrap16be gbrap16le rgba64be rgba64le bgra64be bgra64le"),
+    ("16", "h,w,4", "yuva444p16be yuva444p16le"),
+    ("f16", "h,w,4", "rgbaf16be rgbaf16le"),
+    ("f32", "h,w,4", "rgbaf32be rgbaf32le gbrapf32be gbrapf32le"),
+    ("8", "3,h,w", "yuvj444p"),
+    ("8", "h*3//2,w", "yuv420p yuvj420p nv12"),
+    ("10", "h*3//2,w", "yuv420p10le"),
+    ("8", "h*2,w", "yuv422p"),
+]
 
 
-def test_ndarray_gray_align() -> None:
-    array = numpy.random.randint(0, 256, size=(238, 318), dtype=numpy.uint8)
-    for format in ("gray", "gray8"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == "gray"
-        assertNdarraysEqual(frame.to_ndarray(), array)
+# 318 wide: the planes' rows are padded.
+@pytest.mark.parametrize("w, h", [(640, 480), (318, 238)])
+@pytest.mark.parametrize(
+    "format, bits, shape",
+    [
+        (name, bits, shape)
+        for bits, shape, row in NDARRAY_FORMATS
+        for name in row.split()
+    ],
+)
+def test_ndarray_round_trip(format: str, bits: str, shape: str, w: int, h: int) -> None:
+    size = {
+        "h,w": (h, w),
+        "h,w,2": (h, w, 2),
+        "h,w,3": (h, w, 3),
+        "h,w,4": (h, w, 4),
+        "3,h,w": (3, h, w),
+        "h*3//2,w": (h * 3 // 2, w),
+        "h*2,w": (h * 2, w),
+    }[shape]
+    array: numpy.ndarray
+    if bits.startswith("f"):
+        array = numpy.random.random_sample(size).astype(bits.replace("f", "float"))
+    else:
+        dtype = numpy.uint8 if bits == "8" else numpy.uint16
+        array = numpy.random.randint(0, 2 ** int(bits), size=size, dtype=dtype)
 
-
-def test_ndarray_gray9be() -> None:
-    array = numpy.random.randint(0, 512, size=(480, 640), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="gray9be")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "gray9be"
+    assert format in supported_np_pix_fmts
+    frame = VideoFrame.from_ndarray(array, format=format)
+    assert frame.width == w and frame.height == h
+    assert frame.format.name == ("gray" if format == "gray8" else format)
     assertNdarraysEqual(frame.to_ndarray(), array)
 
-    # check endianness by examining value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0], "big")
-
-
-def test_ndarray_gray9le() -> None:
-    array = numpy.random.randint(0, 512, size=(480, 640), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="gray9le")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "gray9le"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0], "little")
-
-
-def test_ndarray_gray10be() -> None:
-    array = numpy.random.randint(0, 1024, size=(480, 640), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="gray10be")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "gray10be"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0], "big")
-
-
-def test_ndarray_gray10le() -> None:
-    array = numpy.random.randint(0, 1024, size=(480, 640), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="gray10le")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "gray10le"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0], "little")
-
-
-def test_ndarray_gray12be() -> None:
-    array = numpy.random.randint(0, 4096, size=(480, 640), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="gray12be")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "gray12be"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0], "big")
-
-
-def test_ndarray_gray12le() -> None:
-    array = numpy.random.randint(0, 4096, size=(480, 640), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="gray12le")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "gray12le"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0], "little")
-
-
-def test_ndarray_gray14be() -> None:
-    array = numpy.random.randint(0, 16384, size=(480, 640), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="gray14be")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "gray14be"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0], "big")
-
-
-def test_ndarray_gray14le() -> None:
-    array = numpy.random.randint(0, 16384, size=(480, 640), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="gray14le")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "gray14le"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0], "little")
-
-
-def test_ndarray_gray16be() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="gray16be")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "gray16be"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0], "big")
+    # gbr's first plane is green.
+    first = array.flat[1 if format.startswith("gbr") else 0]
+    order = ">" if format.endswith("be") else "<"
+    stored = numpy.frombuffer(frame.planes[0], order + array.dtype.str[1:])
+    assert stored[0] == first
 
 
 @pytest.mark.parametrize(
@@ -478,388 +390,6 @@ def test_ndarray_big_endian_layouts(
         assert first[0] == layout.reshape(238, 318, -1)[0, 0, channel]
 
 
-def test_ndarray_gray16le() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="gray16le")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "gray16le"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0], "little")
-
-
-def test_ndarray_grayf32() -> None:
-    array = numpy.random.random_sample(size=(480, 640)).astype(numpy.float32)
-    for format in ("grayf32be", "grayf32le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_grayf32_align() -> None:
-    array = numpy.random.random_sample(size=(238, 318)).astype(numpy.float32)
-    for format in ("grayf32be", "grayf32le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_rgb() -> None:
-    array = numpy.random.randint(0, 256, size=(480, 640, 3), dtype=numpy.uint8)
-    for format in ("rgb24", "bgr24"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_rgb_align() -> None:
-    array = numpy.random.randint(0, 256, size=(238, 318, 3), dtype=numpy.uint8)
-    for format in ("rgb24", "bgr24"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_rgbf32() -> None:
-    array = numpy.random.random_sample(size=(480, 640, 3)).astype(numpy.float32)
-    for format in ("rgbf32be", "rgbf32le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_rgba() -> None:
-    array = numpy.random.randint(0, 256, size=(480, 640, 4), dtype=numpy.uint8)
-    for format in ("argb", "rgba", "abgr", "bgra"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_rgba_align() -> None:
-    array = numpy.random.randint(0, 256, size=(238, 318, 4), dtype=numpy.uint8)
-    for format in ("argb", "rgba", "abgr", "bgra"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_bayer8() -> None:
-    array = numpy.random.randint(0, 256, size=(480, 640), dtype=numpy.uint8)
-    for format in ("bayer_bggr8", "bayer_gbrg8", "bayer_grbg8", "bayer_rggb8"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_bayer16() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640), dtype=numpy.uint16)
-    for format in (
-        "bayer_bggr16be",
-        "bayer_bggr16le",
-        "bayer_gbrg16be",
-        "bayer_gbrg16le",
-        "bayer_grbg16be",
-        "bayer_grbg16le",
-        "bayer_rggb16be",
-        "bayer_rggb16le",
-    ):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrap() -> None:
-    array = numpy.random.randint(0, 256, size=(480, 640, 4), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="gbrap")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "gbrap"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrap_align() -> None:
-    array = numpy.random.randint(0, 256, size=(238, 318, 4), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="gbrap")
-    assert frame.width == 318 and frame.height == 238
-    assert frame.format.name == "gbrap"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrap10() -> None:
-    array = numpy.random.randint(0, 1024, size=(480, 640, 4), dtype=numpy.uint16)
-    for format in ("gbrap10be", "gbrap10le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrap10_align() -> None:
-    array = numpy.random.randint(0, 1024, size=(238, 318, 4), dtype=numpy.uint16)
-    for format in ("gbrap10be", "gbrap10le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrap12() -> None:
-    array = numpy.random.randint(0, 4096, size=(480, 640, 4), dtype=numpy.uint16)
-    for format in ("gbrap12be", "gbrap12le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrap12_align() -> None:
-    array = numpy.random.randint(0, 4096, size=(238, 318, 4), dtype=numpy.uint16)
-    for format in ("gbrap12be", "gbrap12le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrap14() -> None:
-    array = numpy.random.randint(0, 16384, size=(480, 640, 4), dtype=numpy.uint16)
-    for format in ("gbrap14be", "gbrap14le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrap14_align() -> None:
-    array = numpy.random.randint(0, 16384, size=(238, 318, 4), dtype=numpy.uint16)
-    for format in ("gbrap14be", "gbrap14le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrap16() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640, 4), dtype=numpy.uint16)
-    for format in ("gbrap16be", "gbrap16le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrap16_align() -> None:
-    array = numpy.random.randint(0, 65536, size=(238, 318, 4), dtype=numpy.uint16)
-    for format in ("gbrap16be", "gbrap16le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrapf32() -> None:
-    array = numpy.random.random_sample(size=(480, 640, 4)).astype(numpy.float32)
-    for format in ("gbrapf32be", "gbrapf32le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrapf32_align() -> None:
-    array = numpy.random.random_sample(size=(238, 318, 4)).astype(numpy.float32)
-    for format in ("gbrapf32be", "gbrapf32le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrp() -> None:
-    array = numpy.random.randint(0, 256, size=(480, 640, 3), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="gbrp")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "gbrp"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrp_align() -> None:
-    array = numpy.random.randint(0, 256, size=(238, 318, 3), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="gbrp")
-    assert frame.width == 318 and frame.height == 238
-    assert frame.format.name == "gbrp"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrp9() -> None:
-    array = numpy.random.randint(0, 512, size=(480, 640, 3), dtype=numpy.uint16)
-    for format in ("gbrp9be", "gbrp9le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrp9_align() -> None:
-    array = numpy.random.randint(0, 512, size=(238, 318, 3), dtype=numpy.uint16)
-    for format in ("gbrp9be", "gbrp9le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrp10() -> None:
-    array = numpy.random.randint(0, 1024, size=(480, 640, 3), dtype=numpy.uint16)
-    for format in ("gbrp10be", "gbrp10le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrp10_align() -> None:
-    array = numpy.random.randint(0, 1024, size=(238, 318, 3), dtype=numpy.uint16)
-    for format in ("gbrp10be", "gbrp10le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrp12() -> None:
-    array = numpy.random.randint(0, 4096, size=(480, 640, 3), dtype=numpy.uint16)
-    for format in ("gbrp12be", "gbrp12le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrp12_align() -> None:
-    array = numpy.random.randint(0, 4096, size=(238, 318, 3), dtype=numpy.uint16)
-    for format in ("gbrp12be", "gbrp12le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrp14() -> None:
-    array = numpy.random.randint(0, 16384, size=(480, 640, 3), dtype=numpy.uint16)
-    for format in ("gbrp14be", "gbrp14le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrp14_align() -> None:
-    array = numpy.random.randint(0, 16384, size=(238, 318, 3), dtype=numpy.uint16)
-    for format in ("gbrp14be", "gbrp14le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrp16() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640, 3), dtype=numpy.uint16)
-    for format in ("gbrp16be", "gbrp16le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrp16_align() -> None:
-    array = numpy.random.randint(0, 65536, size=(238, 318, 3), dtype=numpy.uint16)
-    for format in ("gbrp16be", "gbrp16le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert format in supported_np_pix_fmts
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrpf32() -> None:
-    array = numpy.random.random_sample(size=(480, 640, 3)).astype(numpy.float32)
-    for format in ("gbrpf32be", "gbrpf32le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_gbrpf32_align() -> None:
-    array = numpy.random.random_sample(size=(238, 318, 3)).astype(numpy.float32)
-    for format in ["gbrpf32be", "gbrpf32le"]:
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_yuv420p() -> None:
-    array = numpy.random.randint(0, 256, size=(720, 640), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="yuv420p")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "yuv420p"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_yuv420p10le() -> None:
-    array = numpy.random.randint(0, 1024, size=(720, 640), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="yuv420p10le")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "yuv420p10le"
-    assert "yuv420p10le" in supported_np_pix_fmts
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_yuv420p10le_align() -> None:
-    array = numpy.random.randint(0, 1024, size=(357, 318), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="yuv420p10le")
-    assert frame.width == 318 and frame.height == 238
-    assert frame.format.name == "yuv420p10le"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
 def test_ndarray_yuv420p10le_zero_size() -> None:
     # A frame with zero width and/or height has no allocated planes; conversions
     # should degrade gracefully instead of raising IndexError.
@@ -874,15 +404,6 @@ def test_ndarray_yuv420p10le_zero_size() -> None:
     assert frame.width == 0 and frame.height == 0
     assert frame.format.name == "yuv420p10le"
     assertNdarraysEqual(frame.to_ndarray(), empty)
-
-
-def test_ndarray_yuv422p() -> None:
-    array = numpy.random.randint(0, 256, size=(960, 640), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="yuv422p")
-    assert "yuv422p" in supported_np_pix_fmts
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "yuv422p"
-    assertNdarraysEqual(frame.to_ndarray(), array)
 
 
 def test_supported_np_pix_fmts_matches_to_ndarray() -> None:
@@ -905,84 +426,29 @@ def test_supported_np_pix_fmts_matches_to_ndarray() -> None:
         VideoFrame(32, 16, name).to_ndarray()
 
 
-def test_ndarray_yuv420p_align() -> None:
-    array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="yuv420p")
-    assert frame.width == 318 and frame.height == 238
-    assert frame.format.name == "yuv420p"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_yuvj420p() -> None:
-    array = numpy.random.randint(0, 256, size=(720, 640), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="yuvj420p")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "yuvj420p"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_yuyv422() -> None:
-    array = numpy.random.randint(0, 256, size=(480, 640, 2), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="yuyv422")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "yuyv422"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
 def test_ndarray_yuv444p() -> None:
     array = numpy.random.randint(0, 256, size=(3, 480, 640), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="yuv444p")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "yuv444p"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    array = numpy.random.randint(0, 256, size=(3, 480, 640), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, channel_last=False, format="yuv444p")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "yuv444p"
-    assertNdarraysEqual(frame.to_ndarray(channel_last=False), array)
-    assert array.shape != frame.to_ndarray(channel_last=True).shape
-    assert (
-        frame.to_ndarray(channel_last=False).shape
-        != frame.to_ndarray(channel_last=True).shape
-    )
-
-
-def test_ndarray_yuvj444p() -> None:
-    array = numpy.random.randint(0, 256, size=(3, 480, 640), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="yuvj444p")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "yuvj444p"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_yuv444p16() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640, 3), dtype=numpy.uint16)
-    for format in ("yuv444p16be", "yuv444p16le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
+    for frame in (
+        VideoFrame.from_ndarray(array, format="yuv444p"),
+        VideoFrame.from_ndarray(array, channel_last=False, format="yuv444p"),
+    ):
         assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
+        assert frame.format.name == "yuv444p"
         assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_yuv422p10le() -> None:
-    array = numpy.random.randint(0, 65536, size=(3, 480, 640), dtype=numpy.uint16)
-    for format in ("yuv422p10le",):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assert format in supported_np_pix_fmts
+        assertNdarraysEqual(frame.to_ndarray(channel_last=False), array)
+        assert frame.to_ndarray(channel_last=True).shape == (480, 640, 3)
 
 
 @pytest.mark.parametrize("channel_last", [False, True])
-def test_ndarray_yuv422p10le_chroma(channel_last: bool) -> None:
+@pytest.mark.parametrize("w, h", [(640, 480), (318, 238)])
+def test_ndarray_yuv422p10le_chroma(channel_last: bool, w: int, h: int) -> None:
     # 318 wide: the planes' rows are padded.
-    array = numpy.random.randint(0, 1024, size=(3, 238, 318), dtype=numpy.uint16)
+    array = numpy.random.randint(0, 1024, size=(3, h, w), dtype=numpy.uint16)
     array[1:, :, 1::2] = array[1:, :, ::2]  # a chroma sample for each pair
     if channel_last:
         array = numpy.moveaxis(array, 0, 2)  # not contiguous
     frame = VideoFrame.from_ndarray(array, "yuv422p10le", channel_last=channel_last)
-    assert frame.width == 318 and frame.height == 238
+    assert (frame.width, frame.height, frame.format.name) == (w, h, "yuv422p10le")
     assertNdarraysEqual(frame.to_ndarray(channel_last=channel_last), array)
 
 
@@ -990,185 +456,6 @@ def test_ndarray_yuv422p10le_ndim() -> None:
     for shape in ((3, 4), (3, 4, 4, 0)):
         with pytest.raises(ValueError, match="shape"):
             VideoFrame.from_ndarray(numpy.zeros(shape, numpy.uint16), "yuv422p10le")
-
-
-def test_ndarray_yuv444p16_align() -> None:
-    array = numpy.random.randint(0, 65536, size=(238, 318, 3), dtype=numpy.uint16)
-    for format in ("yuv444p16be", "yuv444p16le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_yuva444p16() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640, 4), dtype=numpy.uint16)
-    for format in ("yuva444p16be", "yuva444p16le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_yuva444p16_align() -> None:
-    array = numpy.random.randint(0, 65536, size=(238, 318, 4), dtype=numpy.uint16)
-    for format in ("yuva444p16be", "yuva444p16le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert frame.width == 318 and frame.height == 238
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_yuyv422_align() -> None:
-    array = numpy.random.randint(0, 256, size=(238, 318, 2), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="yuyv422")
-    assert frame.width == 318 and frame.height == 238
-    assert frame.format.name == "yuyv422"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_rgb48be() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640, 3), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="rgb48be")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "rgb48be"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining red value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0][0], "big")
-
-
-def test_ndarray_bgr48be() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640, 3), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="bgr48be")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "bgr48be"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining blue value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0][0], "big")
-
-
-def test_ndarray_rgb48le() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640, 3), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="rgb48le")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "rgb48le"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining red value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0][0], "little")
-
-
-def test_ndarray_bgr48le() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640, 3), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="bgr48le")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "bgr48le"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining blue value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0][0], "little")
-
-
-def test_ndarray_rgb48le_align() -> None:
-    array = numpy.random.randint(0, 65536, size=(238, 318, 3), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="rgb48le")
-    assert frame.width == 318 and frame.height == 238
-    assert frame.format.name == "rgb48le"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining red value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0][0], "little")
-
-
-def test_ndarray_bgr48le_align() -> None:
-    array = numpy.random.randint(0, 65536, size=(238, 318, 3), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="bgr48le")
-    assert frame.width == 318 and frame.height == 238
-    assert frame.format.name == "bgr48le"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining blue value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0][0], "little")
-
-
-def test_ndarray_rgba64be() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640, 4), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="rgba64be")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "rgba64be"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining red value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0][0], "big")
-
-
-def test_ndarray_bgra64be() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640, 4), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="bgra64be")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "bgra64be"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining blue value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0][0], "big")
-
-
-def test_ndarray_rgba64le() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640, 4), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="rgba64le")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "rgba64le"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining red value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0][0], "little")
-
-
-def test_ndarray_bgra64le() -> None:
-    array = numpy.random.randint(0, 65536, size=(480, 640, 4), dtype=numpy.uint16)
-    frame = VideoFrame.from_ndarray(array, format="bgra64le")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "bgra64le"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # check endianness by examining blue value of first pixel
-    assertPixelValue16(frame.planes[0], array[0][0][0], "little")
-
-
-def test_ndarray_rgbaf16() -> None:
-    array = numpy.random.random_sample(size=(480, 640, 4)).astype(numpy.float16)
-    for format in ("rgbaf16be", "rgbaf16le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_rgbaf32() -> None:
-    array = numpy.random.random_sample(size=(480, 640, 4)).astype(numpy.float32)
-    for format in ("rgbaf32be", "rgbaf32le"):
-        frame = VideoFrame.from_ndarray(array, format=format)
-        assert frame.width == 640 and frame.height == 480
-        assert frame.format.name == format
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_rgb8() -> None:
-    array = numpy.random.randint(0, 256, size=(480, 640), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="rgb8")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "rgb8"
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_bgr8() -> None:
-    array = numpy.random.randint(0, 256, size=(480, 640), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="bgr8")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "bgr8"
-    assertNdarraysEqual(frame.to_ndarray(), array)
 
 
 def test_ndarray_pal8() -> None:
@@ -1182,23 +469,6 @@ def test_ndarray_pal8() -> None:
     assert type(returned) is tuple and len(returned) == 2
     assertNdarraysEqual(returned[0], array)
     assertNdarraysEqual(returned[1], palette)
-
-
-def test_ndarray_nv12() -> None:
-    array = numpy.random.randint(0, 256, size=(720, 640), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="nv12")
-    assert frame.width == 640 and frame.height == 480
-    assert frame.format.name == "nv12"
-    assert frame.format.name in supported_np_pix_fmts
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_ndarray_nv12_align() -> None:
-    array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    frame = VideoFrame.from_ndarray(array, format="nv12")
-    assert frame.width == 318 and frame.height == 238
-    assert frame.format.name == "nv12"
-    assertNdarraysEqual(frame.to_ndarray(), array)
 
 
 def test_make_writable_with_plane_views() -> None:
@@ -1242,251 +512,53 @@ def test_plane_view_collected_with_plane() -> None:
     frame.make_writable()
 
 
-def test_shares_memory_gray() -> None:
-    array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    frame = VideoFrame.from_numpy_buffer(array, "gray")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # repeat the test, but with an array that is not fully contiguous, though the
-    # pixels in a row are
-    array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    array = array[:, :300]
-    assert not array.data.c_contiguous
-    frame = VideoFrame.from_numpy_buffer(array, "gray")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
+def _random_u8(shape: tuple[int, ...]) -> numpy.ndarray:
+    return numpy.random.randint(0, 256, size=shape, dtype=numpy.uint8)
 
 
-def test_shares_memory_gray8() -> None:
-    array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    frame = VideoFrame.from_numpy_buffer(array, "gray8")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # repeat the test, but with an array that is not fully contiguous, though the
-    # pixels in a row are
-    array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    array = array[:, :300]
-    assert not array.data.c_contiguous
-    frame = VideoFrame.from_numpy_buffer(array, "gray8")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_shares_memory_rgb8() -> None:
-    array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    frame = VideoFrame.from_numpy_buffer(array, "rgb8")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # repeat the test, but with an array that is not fully contiguous, though the
-    # pixels in a row are
-    array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    array = array[:, :300]
-    assert not array.data.c_contiguous
-    frame = VideoFrame.from_numpy_buffer(array, "rgb8")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_shares_memory_bgr8() -> None:
-    array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    frame = VideoFrame.from_numpy_buffer(array, "bgr8")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # repeat the test, but with an array that is not fully contiguous, though the
-    # pixels in a row are
-    array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-    array = array[:, :300]
-    assert not array.data.c_contiguous
-    frame = VideoFrame.from_numpy_buffer(array, "bgr8")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_shares_memory_rgb24() -> None:
-    array = numpy.random.randint(0, 256, size=(357, 318, 3), dtype=numpy.uint8)
-    frame = VideoFrame.from_numpy_buffer(array, "rgb24")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=(357, 318, 3), dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # repeat the test, but with an array that is not fully contiguous, though the
-    # pixels in a row are
-    array = numpy.random.randint(0, 256, size=(357, 318, 3), dtype=numpy.uint8)
-    array = array[:, :300, :]
-    assert not array.data.c_contiguous
-    frame = VideoFrame.from_numpy_buffer(array, "rgb24")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_shares_memory_rgba() -> None:
-    array = numpy.random.randint(0, 256, size=(357, 318, 4), dtype=numpy.uint8)
-    frame = VideoFrame.from_numpy_buffer(array, "rgba")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=(357, 318, 4), dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # repeat the test, but with an array that is not fully contiguous, though the
-    # pixels in a row are
-    array = numpy.random.randint(0, 256, size=(357, 318, 4), dtype=numpy.uint8)
-    array = array[:, :300, :]
-    assert not array.data.c_contiguous
-    frame = VideoFrame.from_numpy_buffer(array, "rgba")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_shares_memory_bayer8() -> None:
-    for format in ("bayer_rggb8", "bayer_bggr8", "bayer_grbg8", "bayer_gbrg8"):
-        array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-        frame = VideoFrame.from_numpy_buffer(array, format)
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-        array[...] = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-        array = numpy.random.randint(0, 256, size=(357, 318), dtype=numpy.uint8)
-        array = array[:, :300]
+@pytest.mark.parametrize(
+    "format, shape",
+    [(name, (357, 318)) for name in ("gray", "gray8", "rgb8", "bgr8")]
+    + [(f"bayer_{name}8", (357, 318)) for name in ("rggb", "bggr", "grbg", "gbrg")]
+    + [(name, (357, 318, 3)) for name in ("rgb24", "bgr24")]
+    + [(name, (357, 318, 4)) for name in ("rgba", "bgra")]
+    + [("nv12", (768, 256))],
+)
+@pytest.mark.parametrize("contiguous", [True, False])
+def test_shares_memory(format: str, shape: tuple[int, ...], contiguous: bool) -> None:
+    array = _random_u8(shape)
+    if not contiguous:  # though the pixels in a row are
+        array = array[:, :200]
         assert not array.data.c_contiguous
+    frame = VideoFrame.from_numpy_buffer(array, format)
+    assertNdarraysEqual(frame.to_ndarray(), array)
+
+    # Overwrite the array's contents, and make sure the frame reflects that.
+    array[...] = _random_u8(array.shape)
+    assertNdarraysEqual(frame.to_ndarray(), array)
+
+
+@pytest.mark.parametrize("format", ["yuv420p", "yuvj420p"])
+@pytest.mark.parametrize("width", [256, 200])
+def test_shares_memory_yuv420p(format: str, width: int) -> None:
+    # With padding, the uv rows have half of it in the middle of a row, and the
+    # other half at the end. to_ndarray() strips it out.
+    height, stride = 512, 256
+    array = _random_u8((height * 3 // 2, stride))
+    if width == stride:
         frame = VideoFrame.from_numpy_buffer(array, format)
-        assertNdarraysEqual(frame.to_ndarray(), array)
+    else:
+        frame = VideoFrame.from_numpy_buffer(array, format, width=width)
 
-        array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-        assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_shares_memory_yuv420p() -> None:
-    array = numpy.random.randint(0, 256, size=(512 * 6 // 4, 256), dtype=numpy.uint8)
-    frame = VideoFrame.from_numpy_buffer(array, "yuv420p")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # repeat the test, but with an array where there are some padding bytes
-    # note that the uv rows have half the padding in the middle of a row, and the
-    # other half at the end
-    height = 512
-    stride = 256
-    width = 200
-    array = numpy.random.randint(
-        0, 256, size=(height * 6 // 4, stride), dtype=numpy.uint8
-    )
-    uv_width = width // 2
-    uv_stride = stride // 2
-
-    # compare carefully, avoiding all the padding bytes which to_ndarray strips out
-    frame = VideoFrame.from_numpy_buffer(array, "yuv420p", width=width)
-    frame_array = frame.to_ndarray()
-    assertNdarraysEqual(frame_array[:height, :width], array[:height, :width])
-    assertNdarraysEqual(frame_array[height:, :uv_width], array[height:, :uv_width])
-    assertNdarraysEqual(
-        frame_array[height:, uv_width:],
-        array[height:, uv_stride : uv_stride + uv_width],
-    )
-
-    # overwrite the array, and check the shared frame buffer changed too!
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    frame_array = frame.to_ndarray()
-    assertNdarraysEqual(frame_array[:height, :width], array[:height, :width])
-    assertNdarraysEqual(frame_array[height:, :uv_width], array[height:, :uv_width])
-    assertNdarraysEqual(
-        frame_array[height:, uv_width:],
-        array[height:, uv_stride : uv_stride + uv_width],
-    )
-
-
-def test_shares_memory_yuvj420p() -> None:
-    array = numpy.random.randint(0, 256, size=(512 * 6 // 4, 256), dtype=numpy.uint8)
-    frame = VideoFrame.from_numpy_buffer(array, "yuvj420p")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # repeat the test with padding, just as we did in the yuv420p case
-    height = 512
-    stride = 256
-    width = 200
-    array = numpy.random.randint(
-        0, 256, size=(height * 6 // 4, stride), dtype=numpy.uint8
-    )
-    uv_width = width // 2
-    uv_stride = stride // 2
-
-    # compare carefully, avoiding all the padding bytes which to_ndarray strips out
-    frame = VideoFrame.from_numpy_buffer(array, "yuvj420p", width=width)
-    frame_array = frame.to_ndarray()
-    assertNdarraysEqual(frame_array[:height, :width], array[:height, :width])
-    assertNdarraysEqual(frame_array[height:, :uv_width], array[height:, :uv_width])
-    assertNdarraysEqual(
-        frame_array[height:, uv_width:],
-        array[height:, uv_stride : uv_stride + uv_width],
-    )
-
-    # overwrite the array, and check the shared frame buffer changed too!
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    frame_array = frame.to_ndarray()
-    assertNdarraysEqual(frame_array[:height, :width], array[:height, :width])
-    assertNdarraysEqual(frame_array[height:, :uv_width], array[height:, :uv_width])
-    assertNdarraysEqual(
-        frame_array[height:, uv_width:],
-        array[height:, uv_stride : uv_stride + uv_width],
-    )
+    for _ in range(2):
+        result = frame.to_ndarray()
+        assert result.shape == (height * 3 // 2, width)
+        assertNdarraysEqual(result[:height], array[:height, :width])
+        u, v = array[height:, : width // 2], array[height:, stride // 2 :]
+        assertNdarraysEqual(result[height:, : width // 2], u)
+        assertNdarraysEqual(result[height:, width // 2 :], v[:, : width // 2])
+        # Overwrite the array, and check the shared frame buffer changed too.
+        array[...] = _random_u8(array.shape)
 
 
 @pytest.mark.parametrize("format", ["yuv420p", "yuvj420p", "nv12"])
@@ -1494,78 +566,6 @@ def test_from_numpy_buffer_yuv420_height_not_multiple_of_4(format: str) -> None:
     array = numpy.random.randint(0, 256, size=(6 * 3 // 2, 8), dtype=numpy.uint8)
     frame = VideoFrame.from_numpy_buffer(array, format)
     assert frame.height == 6
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_shares_memory_nv12() -> None:
-    array = numpy.random.randint(0, 256, size=(512 * 6 // 4, 256), dtype=numpy.uint8)
-    frame = VideoFrame.from_numpy_buffer(array, "nv12")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # repeat the test, but with an array that is not fully contiguous, though the
-    # pixels in a row are
-    array = numpy.random.randint(0, 256, size=(512 * 6 // 4, 256), dtype=numpy.uint8)
-    array = array[:, :200]
-    assert not array.data.c_contiguous
-    frame = VideoFrame.from_numpy_buffer(array, "nv12")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_shares_memory_bgr24() -> None:
-    array = numpy.random.randint(0, 256, size=(357, 318, 3), dtype=numpy.uint8)
-    frame = VideoFrame.from_numpy_buffer(array, "bgr24")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=(357, 318, 3), dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # repeat the test, but with an array that is not fully contiguous, though the
-    # pixels in a row are
-    array = numpy.random.randint(0, 256, size=(357, 318, 3), dtype=numpy.uint8)
-    array = array[:, :300, :]
-    assert not array.data.c_contiguous
-    frame = VideoFrame.from_numpy_buffer(array, "bgr24")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-
-def test_shares_memory_bgra() -> None:
-    array = numpy.random.randint(0, 256, size=(357, 318, 4), dtype=numpy.uint8)
-    frame = VideoFrame.from_numpy_buffer(array, "bgra")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=(357, 318, 4), dtype=numpy.uint8)
-    # Make sure the frame reflects that
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # repeat the test, but with an array that is not fully contiguous, though the
-    # pixels in a row are
-    array = numpy.random.randint(0, 256, size=(357, 318, 4), dtype=numpy.uint8)
-    array = array[:, :300, :]
-    assert not array.data.c_contiguous
-    frame = VideoFrame.from_numpy_buffer(array, "bgra")
-    assertNdarraysEqual(frame.to_ndarray(), array)
-
-    # overwrite the array, the contents thereof
-    array[...] = numpy.random.randint(0, 256, size=array.shape, dtype=numpy.uint8)
-    # Make sure the frame reflects that
     assertNdarraysEqual(frame.to_ndarray(), array)
 
 

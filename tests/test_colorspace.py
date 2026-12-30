@@ -141,16 +141,11 @@ def test_reformat_dst_color_primaries() -> None:
     assert rgb.color_primaries == ColorPrimaries.BT709
 
 
-def test_reformat_preserves_color_trc() -> None:
-    # When dst_color_trc is not specified, the source frame's value is preserved.
+def test_reformat_preserves_color_trc_and_primaries() -> None:
+    # What is not specified keeps the source frame's value.
     frame = av.VideoFrame(width=64, height=64, format="yuv420p")
     frame.color_trc = ColorTrc.BT709
-    rgb = frame.reformat(format="rgb24")
-    assert rgb.color_trc == ColorTrc.BT709
-
-
-def test_reformat_preserves_color_primaries() -> None:
-    # When dst_color_primaries is not specified, the source frame's value is preserved.
+    assert frame.reformat(format="rgb24").color_trc == ColorTrc.BT709
     frame = av.VideoFrame(width=64, height=64, format="yuv420p")
     frame.color_primaries = ColorPrimaries.BT709
     rgb = frame.reformat(format="rgb24")
