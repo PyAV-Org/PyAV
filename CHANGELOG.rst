@@ -55,7 +55,7 @@ Performance:
 
 Fixes:
 
-- ``add_stream_from_template()`` no longer raises ``UnknownCodecError`` for a video stream whose decoder has no encoder of the same name, such as AV1 decoded by ``libdav1d``, by :gh-user:`Keval-P`.
+- ``add_stream_from_template()`` no longer raises ``UnknownCodecError`` for a video stream whose decoder has no encoder of the same name, such as AV1 decoded by ``libdav1d``, by :gh-user:`Keval-P` in (:pr:`2645`).
 - Encoding with a ``d3d11va`` hwaccel, such as ``h264_amf`` on AMD GPUs, no longer fails with "Could not create the texture": the encoder's frame pool now makes one D3D11 texture per frame instead of a fixed texture array, by :gh-user:`Kruk2` in (:pr:`2608`).
 - ``loudnorm.stats()`` no longer leaves FFmpeg's log callback installed when it fails, and raises when the decoder can't be set up, by :gh-user:`WyattBlue` in (:pr:`2575`).
 - ``Packet(size)`` raises ``OverflowError`` for a size over ``INT_MAX`` instead of wrapping it, by :gh-user:`WyattBlue` in (:pr:`2575`).
