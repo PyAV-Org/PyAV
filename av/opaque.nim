@@ -1,5 +1,4 @@
 import libav as lib
-from libc/string import memcpy
 
 var opaque_container*: OpaqueContainer
 # type:ignore
@@ -32,7 +31,7 @@ proc add*(self: OpaqueContainer, v: PyObject): ptr lib.AVBufferRef =
   if data == nil:
     raise MemoryError("Failed to allocate memory for key")
 
-  memcpy(data, addr key, csize_t(sizeof(uint64)))
+  copyMem(data, addr key, sizeof(uint64))
   # Create the buffer with our free callback
   result = lib.av_buffer_create(data, csize_t(sizeof(uint64)), key_free, nil, 0)
   if result == nil:

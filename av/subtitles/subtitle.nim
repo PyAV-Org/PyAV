@@ -1,7 +1,6 @@
 import libav as lib
 from cpython import PyBuffer_FillInfo, PyBytes_FromString
 from cpython/buffer import Py_buffer
-from libc/string import memcpy
 
 type SubtitleProxy* {.final.} = ref object of RootObj
   struct*: lib.AVSubtitle
@@ -72,7 +71,7 @@ proc create(_: typedesc[SubtitleSet], text: PyBytes, start, `end`: PyInt, pts: P
   if rect.ass == nil:
     raise MemoryError("Failed to allocate subtitle text")
 
-  memcpy(rect.ass, cast[ptr cchar](text), csize_t(textLen))
+  copyMem(rect.ass, cast[ptr cchar](text), textLen)
   rect.ass[textLen] = 0
   result.rects = (AssSubtitle(result, 0),)
 

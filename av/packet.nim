@@ -8,7 +8,6 @@ from av/opaque import opaque_container, add, get
 from av/rational import AVRational, from_avrational
 from av/utils import to_avrational
 from cpython/`ref` import Py_DECREF, Py_INCREF
-from libc/string import memcpy
 export Buffer, ByteSource, Stream
 
 # Check https://github.com/FFmpeg/FFmpeg/blob/master/libavcodec/packet.h#L41
@@ -91,7 +90,7 @@ proc to_packet(self: PacketSideData, packet: Packet, move: bool = false) {.def.}
       if data == nil:
         raise MemoryError("Failed to allocate memory")
 
-      memcpy(data, self.data, self.size)
+      copyMem(data, self.data, self.size)
     let res = lib.av_packet_add_side_data(packet.raw, self.dtype, data, self.size)
     if res < 0 and not move:
       lib.av_free(data)   # the packet did not take our copy
@@ -138,7 +137,7 @@ proc packetSidedataFromPacket(packet: ptr lib.AVPacket, dtype: lib.AVPacketSideD
   result = PacketSideData(dtype, (if found: c_ptr.size else: 0))
   releaseGil:
     if found:
-      memcpy(result.data, c_ptr.data, c_ptr.size)
+      copyMem(result.data, c_ptr.data, c_ptr.size)
 
 proc pythonFree(opaque: pointer, data: ptr uint8) {.cdecl, nogil, raises: [].} =
   if opaque != nil:
@@ -225,7 +224,7 @@ proc refPadded*(packet: Packet, dst: ptr lib.AVPacket): cint =
   result = lib.av_new_packet(dst, packet.raw.size)   # zeroes the padding
   if result < 0:
     return
-  memcpy(dst.data, packet.raw.data, cast[csize_t](packet.raw.size))
+  copyMem(dst.data, packet.raw.data, packet.raw.size)
   result = lib.av_packet_copy_props(dst, packet.raw)
   if result < 0:
     lib.av_packet_unref(dst)

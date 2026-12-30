@@ -4,7 +4,7 @@ from av/container/core import Container, ContainerFlag, assertIdle
 from av/error import err_check
 from av/logging import restoreCallback, vsnprintf
 from libc/errno import EAGAIN
-from libc/string import memcpy, memset, strlen, strstr
+from libc/string import strlen, strstr
 export AudioStream
 
 # The loudnorm filter reports its measurements by logging them, so they are
@@ -20,7 +20,7 @@ proc captureJson(raw: pointer, level: cint, format: ptr Const[cchar], args: lib.
   let start: ptr cchar = strstr(line, "{")
   if start != nil:
     let size: csize_t = min(strlen(start), 2047)
-    memcpy(jsonBuffer, start, size)
+    copyMem(addr jsonBuffer[0], start, size)
     jsonBuffer[size] = '\0'
     jsonCaptured = true
 
@@ -149,7 +149,7 @@ proc stats*(loudnorm_args: PyStr, stream: AudioStream): PyBytes {.cpdef.} =
     let cArgs: ptr Const[cchar] = pyArgs
 
     jsonCaptured = false
-    memset(jsonBuffer, 0, 2048)
+    zeroMem(addr jsonBuffer[0], 2048)
     releaseGil:
       lib.av_log_set_callback(captureJson)
       configured = measure(formatPtr, codecCtx, streamIndex, cSrcArgs, cArgs)

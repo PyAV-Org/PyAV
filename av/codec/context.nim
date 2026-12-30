@@ -1,7 +1,7 @@
 import libav as lib
 
 from libc/errno import EAGAIN
-from libc/string import memcpy, memset, strcmp
+from libc/string import strcmp
 
 from cpython/bytes import PyBytes_FromString, PyBytes_FromStringAndSize
 
@@ -402,10 +402,10 @@ proc `extradata=`(self: CodecContext, data: PyObject) {.def.} =
     if buf == nil:
       raise MemoryError("Cannot allocate extradata")
 
-    memcpy(buf, source.raw, source.length)
+    copyMem(buf, source.raw, source.length)
     # FFmpeg requires zeroed padding: bitstream readers read into it, and it
     # NUL-terminates text such as an ASS header.
-    memset(buf + source.length, 0, lib.AV_INPUT_BUFFER_PADDING_SIZE)
+    zeroMem(buf + source.length, lib.AV_INPUT_BUFFER_PADDING_SIZE)
     self.raw.extradata = buf
     self.raw.extradata_size = cast[cint](source.length)
 
@@ -541,8 +541,8 @@ proc parse(self: CodecContext, raw_input: PyObject = nil): PyListOf[Packet] {.de
     padded = cast[ptr cuchar](lib.av_malloc(cast[csize_t](inSize) + lib.AV_INPUT_BUFFER_PADDING_SIZE))
     if padded == nil:
       raise MemoryError("Could not allocate parser input")
-    memcpy(padded, source.raw, cast[csize_t](inSize))
-    memset(padded + inSize, 0, lib.AV_INPUT_BUFFER_PADDING_SIZE)
+    copyMem(padded, source.raw, inSize)
+    zeroMem(padded + inSize, lib.AV_INPUT_BUFFER_PADDING_SIZE)
   var inData: ptr cuchar = padded
   try:
     var outData: ptr cuchar
@@ -570,7 +570,7 @@ proc parse(self: CodecContext, raw_input: PyObject = nil): PyListOf[Packet] {.de
         #
         # ... but this results in corruption.
         let packet = Packet(outSize)
-        memcpy(packet.raw.data, outData, csize_t(outSize))
+        copyMem(packet.raw.data, outData, outSize)
         # Propagate the timing information the parser inferred for
         # this frame onto the packet (mirrors FFmpeg's parse_packet).
         packet.raw.pts = self.parser.pts

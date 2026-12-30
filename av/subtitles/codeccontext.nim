@@ -5,7 +5,6 @@ from av/buffer import ByteSource, bytesource
 from av/error import err_check
 from av/subtitles/subtitle import SubtitleProxy, SubtitleSet
 from cpython/bytes import PyBytes_FromStringAndSize
-from libc/string import memcpy, memset
 export CodecContext, Packet
 
 type SubtitleCodecContext* {.final.} = ref object of CodecContext
@@ -29,10 +28,10 @@ proc `subtitle_header=`(self: SubtitleCodecContext, data: OrNone[PyBytes]) {.def
     if buf == nil:
       raise MemoryError("Cannot allocate subtitle_header")
 
-    memcpy(buf, source.raw, source.length)
+    copyMem(buf, source.raw, source.length)
     # FFmpeg requires zeroed padding: bitstream readers read into it, and it
     # NUL-terminates text such as an ASS header.
-    memset(buf + source.length, 0, lib.AV_INPUT_BUFFER_PADDING_SIZE)
+    zeroMem(buf + source.length, lib.AV_INPUT_BUFFER_PADDING_SIZE)
     self.raw.subtitle_header = buf
     self.raw.subtitle_header_size = cast[cint](source.length)
   self.subtitle_header_set = true
@@ -66,7 +65,7 @@ proc encode_subtitle(self: SubtitleCodecContext, subtitle: SubtitleSet): Packet 
     lib.av_free(buf)
     err_check(ret, "avcodec_encode_subtitle()")
   result = Packet(ret)
-  memcpy(result.raw.data, buf, csize_t(ret))
+  copyMem(result.raw.data, buf, ret)
   lib.av_free(buf)
   result.raw.pts = subtitle.proxy.struct.pts
   result.raw.dts = subtitle.proxy.struct.pts
