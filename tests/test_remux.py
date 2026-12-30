@@ -453,6 +453,35 @@ def test_template_keeps_stream_fields() -> None:
         assert 29 < video.average_rate < 31
 
 
+def test_template_of_a_decoder_without_an_encoder() -> None:
+    # AV1 is decoded by libdav1d, which is not the name of any encoder.
+    if not {"libdav1d", "libsvtav1"} <= av.codecs_available:
+        pytest.skip("requires libdav1d and libsvtav1")
+
+    source = io.BytesIO()
+    with av.open(source, "w", format="mp4") as output:
+        stream = output.add_stream("libsvtav1", rate=24)
+        stream.codec_context.width = stream.codec_context.height = 64
+        for _ in range(3):
+            output.mux(stream.encode(av.VideoFrame(64, 64, "yuv420p")))
+        output.mux(stream.encode(None))
+
+    source.seek(0)
+    buf = io.BytesIO()
+    with av.open(source, "r") as input_, av.open(buf, "w", format="mp4") as output:
+        in_stream = input_.streams.video[0]
+        assert in_stream.codec_context.name == "libdav1d"
+        out_stream = output.add_stream_from_template(in_stream)
+        for packet in input_.demux(in_stream):
+            if packet.dts is not None:
+                packet.stream = out_stream
+                output.mux(packet)
+
+    buf.seek(0)
+    with av.open(buf, "r") as result:
+        assert len(list(result.decode(video=0))) == 3
+
+
 def test_template_copies_timecode_track() -> None:
     # mov writes a tmcd data stream for the timecode; copying it needs its rate.
     source = io.BytesIO()

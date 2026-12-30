@@ -4,6 +4,7 @@ from av/packet import Packet, rebaseTime, refPadded
 from av/stream import Stream, assertOpen, wrap_stream
 from av/bitstream import BitStreamFilterContext
 from av/codec/codec import Codec
+from py/av/codec/codec import UnknownCodecError
 from av/codec/context import CodecContext, CtxFlag, wrap_codec_context
 from av/codec/hwaccel import HWAccel
 from av/container/streams import StreamContainer, add_stream
@@ -362,8 +363,17 @@ proc add_stream_from_template(self: OutputContainer, `template`: Stream, opaque:
     # Copy ctx from template.
     codec_obj = `template`.cctx.codec
   else:
-    # Construct new codec object.
-    codec_obj = Codec(`template`.cctx.codec.name, "w")
+    # Construct new codec object. A decoder's name may not be an encoder's,
+    # such as libdav1d, so then look for an encoder of the codec itself. With
+    # none, keep the decoder, which is enough to remux.
+    codec_obj = `template`.cctx.codec
+    try:
+      codec_obj = Codec(codec_obj.name, "w")
+    except UnknownCodecError:
+      try:
+        codec_obj = Codec(codec_obj.canonical_name, "w")
+      except UnknownCodecError:
+        discard
   var codec: ptr Const[lib.AVCodec] = codec_obj.raw
   # Assert that this format supports the requested codec.
   if lib.avformat_query_codec(self.raw.oformat, codec.id, lib.FF_COMPLIANCE_NORMAL) == 0:
