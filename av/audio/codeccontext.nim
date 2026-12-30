@@ -32,7 +32,7 @@ method setupDecodedFrame(self: AudioCodecContext, frame: Frame, packet: Packet) 
   let aframe = cast[AudioFrame](frame)
   if self.lastLayout == nil or lib.av_channel_layout_compare(addr self.lastLayout.layout, addr frame.raw.ch_layout) != 0:
     self.lastLayout = get_audio_layout(frame.raw.ch_layout)
-  if self.lastFormat == nil or cint(self.lastFormat.sample_fmt) != frame.raw.format:
+  if self.lastFormat == nil or self.lastFormat.sample_fmt != frame.raw.format:
     self.lastFormat = get_audio_format(cast[lib.AVSampleFormat](frame.raw.format))
   aframe.layout = self.lastLayout
   aframe.format = self.lastFormat

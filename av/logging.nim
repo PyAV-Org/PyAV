@@ -237,7 +237,7 @@ proc log(level: cint, name, message: PyStr) {.cpdef.} =
   try:
     obj.`class _` = addr log_class
     obj.name = name   # may raise, for a str that is not valid UTF-8
-    lib.av_log(cast[pointer](obj), level, "%s", cast[ptr cchar](message_bytes))
+    lib.av_log(obj, level, "%s", cast[ptr cchar](message_bytes))
   finally:
     free(obj)
 

@@ -19,7 +19,7 @@ proc captureJson(raw: pointer, level: cint, format: ptr Const[cchar], args: lib.
   discard vsnprintf(line, 2048, format, args)
   let start: ptr cchar = strstr(line, "{")
   if start != nil:
-    let size: csize_t = min(strlen(start), csize_t(2047))
+    let size: csize_t = min(strlen(start), 2047)
     memcpy(jsonBuffer, start, size)
     jsonBuffer[size] = '\0'
     jsonCaptured = true

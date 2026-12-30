@@ -370,7 +370,7 @@ proc dump_codecs() {.def.} =
     " ------"
   for name, (long_name, media_type, props, can_decode, can_encode) in sorted(get_codec_summaries().items()):
     echo(
-      &" {\".D\"[can_decode]}{\".E\"[can_encode]}{typeChar(media_type)}{\".I\"[PyBool(cint(props) and cint(lib.AV_CODEC_PROP_INTRA_ONLY))]}{\".L\"[PyBool(cint(props) and cint(lib.AV_CODEC_PROP_LOSSY))]}{\".S\"[PyBool(cint(props) and cint(lib.AV_CODEC_PROP_LOSSLESS))]} {name:<18} {long_name}"
+      &" {\".D\"[can_decode]}{\".E\"[can_encode]}{typeChar(media_type)}{\".I\"[PyBool(props and lib.AV_CODEC_PROP_INTRA_ONLY)]}{\".L\"[PyBool(props and lib.AV_CODEC_PROP_LOSSY)]}{\".S\"[PyBool(props and lib.AV_CODEC_PROP_LOSSLESS)]} {name:<18} {long_name}"
     )
 
 proc dump_hwconfigs() {.def.} =
@@ -409,9 +409,9 @@ proc find_best_pix_fmt_of_list(pix_fmts, src_pix_fmt: PyObject, has_alpha: PyObj
   if not pix_fmts:
     return (nil, PixFmtLoss.NONE)
   if src_pix_fmt of VideoFormat:
-    src = cast[VideoFormat](src_pix_fmt).pix_fmt
+    src = src_pix_fmt.pix_fmt
   else:
-    src = get_pix_fmt(cast[PyStr](src_pix_fmt))
+    src = get_pix_fmt(src_pix_fmt)
   n = len(pix_fmts)
   cList = cast[ptr lib.AVPixelFormat](malloc(csize_t((n + 1) * sizeof(lib.AVPixelFormat))))
   if cList == nil:
@@ -421,9 +421,9 @@ proc find_best_pix_fmt_of_list(pix_fmts, src_pix_fmt: PyObject, has_alpha: PyObj
     for i in 0 ..< n:
       item = pix_fmts[i]
       if item of VideoFormat:
-        cList[i] = cast[VideoFormat](item).pix_fmt
+        cList[i] = item.pix_fmt
       else:
-        cList[i] = get_pix_fmt(cast[PyStr](item))
+        cList[i] = get_pix_fmt(item)
     cList[n] = lib.AV_PIX_FMT_NONE
     cLoss = 0
     best = lib.avcodec_find_best_pix_fmt_of_list(cList, src, (if has_alpha: 1 else: 0), addr cLoss)

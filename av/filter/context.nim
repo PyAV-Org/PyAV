@@ -189,7 +189,7 @@ proc process_command(self: FilterContext, cmd: PyObject, arg: PyObject = nil, re
 
   err_check(ret)
   # The filter writes a NUL-terminated reply into the buffer.
-  res.setLen(strlen(cstring(res)))
+  res.setLen(strlen(res))
   if res.len > 0:
     return res
   nil

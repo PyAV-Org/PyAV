@@ -386,7 +386,7 @@ proc extradata(self: CodecContext): OrNone[PyBytes] {.def, property.} =
   if self.raw is nil:
     return nil
   if self.raw.extradata_size > 0:
-    cast[PyBytes](cast[ptr uint8](self.raw.extradata)[0..<self.raw.extradata_size])
+    self.raw.extradata[0..<self.raw.extradata_size]
   else:
     nil
 
@@ -630,7 +630,7 @@ proc setupEncodeHwframes(self: CodecContext) =
   if self.raw.hw_frames_ctx != nil:
     return  # Already set up.
   let hwFormat: lib.AVPixelFormat = self.hwaccel_ctx.config.raw.pix_fmt
-  var swFormat: lib.AVPixelFormat = cast[lib.AVPixelFormat](self.raw.sw_pix_fmt)
+  var swFormat: lib.AVPixelFormat = self.raw.sw_pix_fmt
   # The codec context's sw_pix_fmt holds the software format the user
   # wants the hardware frames context to use. Fall back to pix_fmt to
   # preserve the existing stream.pix_fmt configuration path.
@@ -979,7 +979,7 @@ proc global_quality(self: CodecContext): cint {.def, property.} =
 
 proc `global_quality=`(self: CodecContext, value: cint) {.def.} =
   let scaled = int64(value) * int64(lib.FF_QP2LAMBDA)
-  if scaled < int64(low(cint)) or scaled > int64(high(cint)):
+  if scaled < low(cint) or scaled > high(cint):
     raise OverflowError("global_quality is too large")
 
   self.raw.global_quality = cint(scaled)

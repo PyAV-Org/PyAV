@@ -105,7 +105,7 @@ proc pyio_read_gil(opaque: pointer, buf: Buf, buf_size: cint): cint {.raises: []
     if len(res) > buf_size:
       raise ValueError(&"read({buf_size}) returned {len(res)} bytes; expected at most {buf_size}")
 
-    memcpy(buf, cast[pointer](cast[ptr cchar](res)), csize_t(len(res)))
+    memcpy(buf, cast[ptr cchar](res), csize_t(len(res)))
     self.pos += len(res)
     if not res:
       return lib.AVERROR_EOF

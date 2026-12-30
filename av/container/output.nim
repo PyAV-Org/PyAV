@@ -40,7 +40,7 @@ proc checkStreamAttrs(kwargs: PyDict) =
     elif k == "disposition":
       number = v
     elif k == "discard":
-      number = cint(Discard(v))
+      number = Discard(v)
     elif k == "time_base":
       to_avrational(v, rational)
 
@@ -466,7 +466,7 @@ proc add_attachment(self: OutputContainer, name, mimetype: PyStr, data: PyBytes)
   stream.codecpar.codec_id = lib.AV_CODEC_ID_NONE
   # The payload is stored as codecpar.extradata, with FFmpeg's zeroed padding.
   if data:
-    setCodecparExtradata(stream, cast[ptr uint8](cast[ptr cchar](data)), cast[cint](len(data)))
+    setCodecparExtradata(stream, cast[ptr uint8](data), cast[cint](len(data)))
   # Wrap as user-land stream.
   let meta_ptr = addr stream.metadata
   err_check(lib.av_dict_set(meta_ptr, "filename", cName, 0))

@@ -48,7 +48,7 @@ proc pyav_io_open_gil(s: ptr lib.AVFormatContext, pb: ptr ptr lib.AVIOContext, u
     container = cast[Container](dereference(s).opaque)
     var options_dict: PyObject
     if options isnot nil:
-      options_dict = avdict_to_dict(dereference(cast[ptr ptr lib.AVDictionary](options)))
+      options_dict = avdict_to_dict(dereference(options))
     else:
       options_dict = {:}
     file = container.io_open((if url isnot nil: cast[PyStr](url) else: ""), flags, options_dict)
@@ -88,7 +88,7 @@ proc freeChapterArray(chapters: ptr AVChapterPtrPtr, count: Py_ssize_t) {.nogil,
         if chapters[0][i].metadata != nil:
           lib.av_dict_free(addr chapters[0][i].metadata)
         lib.av_freep(cast[ptr pointer](addr chapters[0][i]))
-    lib.av_freep(cast[ptr pointer](chapters))
+    lib.av_freep(chapters)
 
 proc freeChapters(ctx: ptr lib.AVFormatContext) {.nogil, raises: [].} =
   freeChapterArray(addr ctx.chapters, Py_ssize_t(ctx.nb_chapters))
@@ -375,7 +375,7 @@ proc dumps_format(self: Container): PyStr {.def.} =
   ## instead of writing it to stderr.
   self.assertOpen()
   with LogCapture() as logs:
-    lib.av_dump_format(self.raw, 0, "", cint(self of OutputContainer))
+    lib.av_dump_format(self.raw, 0, "", self of OutputContainer)
   var lines = PyList()
   for log in logs:
     lines.add log[2]
@@ -472,8 +472,8 @@ proc set_chapters(self: Container, chapters: PyObject) {.def.} =
 
       chArray[i] = ch
       ch.id = entry["id"]
-      ch.start = cast[int64](entry["start"])
-      ch.`end` = cast[int64](entry["end"])
+      ch.start = entry["start"]
+      ch.`end` = entry["end"]
       to_avrational(entry["time_base"], ch.time_base)
       if "metadata" in entry:
         dict_to_avdict(addr ch.metadata, entry["metadata"])

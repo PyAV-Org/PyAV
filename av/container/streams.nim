@@ -54,7 +54,7 @@ proc `[]`(self: StreamContainer, index: PyObject): PyObject =
   if index of PyInt:
     self.streams[index]
   elif isinstance(index, slice):
-    cast[PyList](self.streams)[index]
+    self.streams[index]
   else:
     self.get(index)
 
@@ -147,7 +147,7 @@ proc best(self: StreamContainer, `type`: PyStr, _: PosOnly, related: OrNone[Stre
   ## :rtype: Stream | None
   if len(self.streams) == 0:
     return nil
-  let first_stream = cast[Stream](self.streams[0])
+  let first_stream = self.streams[0]
   first_stream.container.assertOpen()
   if related != nil:
     related.assertOpen()

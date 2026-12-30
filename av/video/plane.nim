@@ -146,7 +146,7 @@ proc `=releasebuffer`(self: VideoPlane, view: ptr Py_buffer) =
 
 proc `=dlpack_device`(self: VideoPlane): PyTuple {.def.} =
   if self.frame.raw.hw_frames_ctx != nil:
-    if cast[lib.AVPixelFormat](self.frame.raw.format) != get_pix_fmt("cuda"):
+    if self.frame.raw.format != get_pix_fmt("cuda"):
       raise NotImplementedError("DLPack export is only implemented for CUDA hw frames")
 
     (kCuda, cast[VideoFrame](self.frame).itsDeviceId)
@@ -161,7 +161,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
   var deviceType: DeviceType
   var deviceId: cint
   if self.frame.raw.hw_frames_ctx != nil:
-    if cast[lib.AVPixelFormat](self.frame.raw.format) != get_pix_fmt("cuda"):
+    if self.frame.raw.format != get_pix_fmt("cuda"):
       raise NotImplementedError("DLPack export is only implemented for CUDA hw frames")
 
     if stream != nil:
@@ -199,8 +199,8 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
     elif self.index == 1:
       ndim = 3
       # the plane's own size: chroma rounds up for an odd frame
-      s0 = int64(self.itsHeight)
-      s1 = int64(self.itsWidth)
+      s0 = self.itsHeight
+      s1 = self.itsWidth
       s2 = 2
       st0 = line_size
       st1 = 2
@@ -221,8 +221,8 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
       st1 = 1
     elif self.index == 1:
       ndim = 3
-      s0 = int64(self.itsHeight)
-      s1 = int64(self.itsWidth)
+      s0 = self.itsHeight
+      s1 = self.itsWidth
       s2 = 2
       st0 = line_size div itemsize
       st1 = 2
@@ -250,7 +250,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
       if desc.comp[i].plane == self.index:
         if ncomp == 0:
           stepBytes = desc.comp[i].step
-        elif cast[cint](desc.comp[i].step) != stepBytes:
+        elif desc.comp[i].step != stepBytes:
           raise NotImplementedError("mixed component step is not supported for DLPack export")
 
         ncomp += 1
@@ -275,14 +275,14 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
 
     if ncomp == 1:
       ndim = 2
-      s0 = int64(self.itsHeight)
-      s1 = int64(self.itsWidth)
+      s0 = self.itsHeight
+      s1 = self.itsWidth
       st0 = line_size div itemsize
       st1 = 1
     else:
       ndim = 3
-      s0 = int64(self.itsHeight)
-      s1 = int64(self.itsWidth)
+      s0 = self.itsHeight
+      s1 = self.itsWidth
       s2 = ncomp
       st0 = line_size div itemsize
       st1 = ncomp
@@ -346,7 +346,7 @@ proc `=dlpack`(self: VideoPlane, _: KwOnly, stream: OrNone[PyInt] = nil): PyObje
   managed.manager_ctx = cast[pointer](ctx)
   managed.deleter = dlpackManagedTensorDeleter
   try:
-    result = PyCapsule_New(cast[pointer](managed), "dltensor", dlpackCapsuleDestructor)
+    result = PyCapsule_New(managed, "dltensor", dlpackCapsuleDestructor)
   except Exception:
     dlpackManagedTensorDeleter(managed)
     raise

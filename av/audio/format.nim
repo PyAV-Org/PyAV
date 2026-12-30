@@ -15,7 +15,7 @@ proc toSampleFmt*(name: PyObject): lib.AVSampleFormat =
   ## The sample format `name` (a str or an AudioFormat) names, without
   ## making an AudioFormat.
   if name of AudioFormat:
-    result = cast[AudioFormat](name).sample_fmt
+    result = name.sample_fmt
   else:
     result = lib.av_get_sample_fmt(name)
   if result < 0:

@@ -119,7 +119,7 @@ proc alloc_filter_pads*(filter: Filter, raw: ptr Const[lib.AVFilterPad], is_inpu
   # We need to be careful and check our bounds if we know what they are,
   # since the arrays on a AVFilterContext are not NULL terminated.
   var i: cint = 0
-  let count = cint(if context == nil: lib.avfilter_filter_pad_count(filter.raw, cint(not is_input))
+  let count = cint(if context == nil: lib.avfilter_filter_pad_count(filter.raw, not is_input)
     elif is_input: context.raw.nb_inputs else: context.raw.nb_outputs)
   var pad: FilterPad
   while i < count:
