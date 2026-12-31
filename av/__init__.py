@@ -3,35 +3,30 @@
 # own names, so it has to be installed before any of them is imported.
 import importlib.machinery as _machinery
 import sys as _sys
-from collections.abc import Sequence as _Sequence
-from types import ModuleType as _ModuleType
 
 from av import _bundle
 
+from typing import TYPE_CHECKING
 
-class _BundleFinder:
-    _names = frozenset(_bundle.names())
+if not TYPE_CHECKING:
 
-    def find_spec(
-        self,
-        fullname: str,
-        path: _Sequence[str] | None = None,
-        target: _ModuleType | None = None,
-    ) -> _machinery.ModuleSpec | None:
-        if fullname not in self._names:
-            return None
-        spec = _machinery.ModuleSpec(fullname, self, origin=_bundle.__file__)
-        spec.has_location = True
-        return spec
+    class _BundleFinder:
+        _names = frozenset(_bundle.names())
 
-    def create_module(self, spec: _machinery.ModuleSpec) -> _ModuleType:
-        return _bundle.create(spec)
+        def find_spec(self, fullname, path=None, target=None):
+            if fullname not in self._names:
+                return None
+            spec = _machinery.ModuleSpec(fullname, self, origin=_bundle.__file__)
+            spec.has_location = True
+            return spec
 
-    def exec_module(self, module: _ModuleType) -> None:
-        _bundle.exec(module)
+        def create_module(self, spec):
+            return _bundle.create(spec)
 
+        def exec_module(self, module):
+            _bundle.exec(module)
 
-_sys.meta_path.insert(0, _BundleFinder())
+    _sys.meta_path.insert(0, _BundleFinder())
 
 # MUST import the core before anything else in order to initialize the underlying
 # library that is being wrapped.

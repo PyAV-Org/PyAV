@@ -1,7 +1,7 @@
 import libav as lib
 
 var opaque_container*: OpaqueContainer
-# type:ignore
+
 proc key_free(opaque: pointer, data: ptr uint8) {.cdecl, raises: [], nogil.} =
   let name = cast[ptr cchar](data)
   acquireGil:
