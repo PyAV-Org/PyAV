@@ -77,6 +77,7 @@ All contributors (by number of commits):
 - Radek Senfeld <rush@logic.cz>; `@radek-senfeld <https://github.com/radek-senfeld>`_
 - robinechuca <serveurpython.oz@gmail.com>
 - Trevor Gamblin <tgamblin@baylibre.com>
+- c4p0 <1123578+c4p0@users.noreply.github.com>
 - 2000gautammehta-cell <2000gautammehta@gmail.com>
 - hallo1 <2302004040@qq.com>
 - Nick <24689722+ntjohnson1@users.noreply.github.com>
@@ -99,6 +100,7 @@ All contributors (by number of commits):
 - egao1980 <egao1980@gmail.com>
 - Eric Kalosa-Kenyon <ekalosak@gmail.com>
 - elxy <elxy@outlook.com>
+- LNH <fr0styx@users.noreply.github.com>
 - Gemfield <gemfield@civilnet.cn>
 - henri-gasc <henri.gasc@eurecom.fr>
 - Jonathan Martin <homerunisgood@hotmail.com>
@@ -110,11 +112,13 @@ All contributors (by number of commits):
 - Kazuki Oikawa <k@oikw.org>
 - Kian-Meng Ang <kianmeng@cpan.org>
 - Philipp Klaus <klaus@physik.uni-frankfurt.de>
+- leocarboo <leocarbo33@gmail.com>
 - Marcell Pardavi <marcell.pardavi@gmail.com>
 - mark-oshea <mark.oshea96@rocketmail.com>
 - Matteo Destro <matteo@cerrion.com>
 - Max Ehrlich <max.ehr@gmail.com>
 - Manuel Goacolou <mgoacolou@cls.fr>
+- Kruk2 <myprotonmailkekw@proton.me>
 - Julian Schweizer <neuneck@gmail.com>
 - Nikhil Idiculla <nikhilidiculla@gmail.com>
 - Ömer Sezgin Uğurlu <omer@ugurlu.org>
