@@ -51,7 +51,7 @@ Performance:
 - ``AudioFrame.to_ndarray()`` is 4.7-7.4x faster, and 6.3-7.6x faster, and ``AudioFrame.from_ndarray()`` 2.5-3.2x faster, for frames of 1024 ``fltp`` samples, by :gh-user:`WyattBlue` in (:pr:`2598`).
 - Small frames cost less-make: ``from_ndarray()`` on a 64×64 array is 3.9-5.7x faster for ``rgb24``, and 21-17x faster for ``gbrp``. ``container.streams[0]`` is 8.6-12x faster, by :gh-user:`WyattBlue` in (:pr:`2598`, :pr:`2599`).
 - Whole jobs that go through NumPy gain accordingly. Resampling a minute of 48 kHz stereo-16 kHz mono arrays is 1.4-2.4x faster, writing 1280×720 ``gbrp10le`` arrays as DNxHR 444 is 1.4-1.8x faster, writing ``gbrpf32le`` arrays as raw video is 1.9-2.6x faster, and decoding H.264-``gbrpf32le`` arrays is 1.15-1.23x faster.
-- ``import av`` loads 14 fewer standard-library modules and allocates 11% less memory, by :gh-user:`WyattBlue`.
+- ``import av`` is 1.4x faster, loads 63 fewer standard-library modules and allocates 66% less memory, by :gh-user:`WyattBlue`.
 
 Fixes:
 
