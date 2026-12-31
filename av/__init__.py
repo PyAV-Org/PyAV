@@ -6,7 +6,7 @@ import sys as _sys
 
 from av import _bundle
 
-from typing import TYPE_CHECKING
+TYPE_CHECKING = False
 
 if not TYPE_CHECKING:
 
