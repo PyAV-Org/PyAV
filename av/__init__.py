@@ -28,8 +28,8 @@ if not TYPE_CHECKING:
 
     _sys.meta_path.insert(0, _BundleFinder())
 
-# MUST import the core before anything else in order to initialize the underlying
-# library that is being wrapped.
+# Import the core first: it registers libavdevice's formats, which av.format
+# lists once at import to build formats_available.
 from av._core import time_base, library_versions, ffmpeg_version_info
 
 # Capture logging (by importing it).
@@ -88,17 +88,3 @@ __all__ = (
     "VideoFrame",
     "VideoStream",
 )
-
-
-def get_include() -> str:
-    """
-    Returns the path to the `include` folder to be used when building extensions to av.
-    """
-    import os
-
-    # Installed package
-    include_path = os.path.join(os.path.dirname(__file__), "include")
-    if os.path.exists(include_path):
-        return include_path
-    # Running from source directory
-    return os.path.join(os.path.dirname(__file__), os.pardir, "include")
