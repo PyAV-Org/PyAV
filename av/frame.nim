@@ -162,6 +162,40 @@ proc make_writable(self: Frame) {.def.} =
   if copied:
     self.readonly = false   # the data is now the frame's own
 
+proc copy_props_from(self: Frame, source: Frame, side_data: bool = true) {.def.} =
+  ## Copy the properties of ``source`` onto this frame, leaving this frame's
+  ## data, format, and dimensions (or samples and layout) as they are.
+  ##
+  ## The timestamps and time base, color properties, picture type, flags,
+  ## crop, sample aspect ratio, sample rate, :attr:`opaque`, and
+  ## :attr:`metadata` are copied. This frame's metadata is replaced.
+  ##
+  ## :param Frame source: The frame to copy from.
+  ## :param bool side_data: Replace this frame's :attr:`side_data` with a
+  ##     copy of the source's. When false, this frame keeps its own side
+  ##     data, e.g. to drop HDR metadata after tone mapping.
+  ##
+  ## This is a wrapper around :ffmpeg:`av_frame_copy_props`.
+  if self.raw == source.raw:
+    return
+  var kept: ptr ptr lib.AVFrameSideData = nil
+  var keptCount: cint = 0
+  if side_data:
+    lib.av_frame_side_data_free(addr self.raw.side_data, addr self.raw.nb_side_data)
+  else:
+    # FFmpeg copies the source's; set this frame's aside until it has.
+    kept = self.raw.side_data
+    keptCount = self.raw.nb_side_data
+    self.raw.side_data = nil
+    self.raw.nb_side_data = 0
+  lib.av_dict_free(addr self.raw.metadata)
+  let res = lib.av_frame_copy_props(self.raw, source.raw)
+  if not side_data:
+    lib.av_frame_side_data_free(addr self.raw.side_data, addr self.raw.nb_side_data)
+    self.raw.side_data = kept
+    self.raw.nb_side_data = keptCount
+  err_check(res)
+
 proc opaque(self: Frame): PyObject {.def, property.} =
   ## Arbitrary user data attached to this frame, or ``None``.
   ##

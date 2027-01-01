@@ -249,7 +249,9 @@ def ffmpeg_role(name, rawtext, text, lineno, inliner, options={}, content=[]):
         fragment = {
             "avformat_seek_file": "group__lavf__decoding.html#ga3b40fc8d2fda6992ae6ea2567d71ba30",
             "av_find_best_stream": "avformat_8c.html#a8d4609a8f685ad894c1503ffd1b610b4",
+            "av_frame_copy_props": "group__lavu__frame.html#gab9b275b114ace0db95c5796bc71f3012",
             "av_frame_make_writable": "group__lavu__frame.html#gadd5417c06f5a6b419b0dbd8f0ff363fd",
+            "av_frame_remove_side_data": "group__lavu__frame.html#ga132d6c01d0a21e5b48b96cd7c988de91",
             "avformat_write_header": "group__lavf__encoding.html#ga18b7b10bb5b94c4842de18166bc677cb",
             "av_guess_frame_rate": "group__lavf__misc.html#ga698e6aa73caa9616851092e2be15875d",
             "av_guess_sample_aspect_ratio": "group__lavf__misc.html#gafa6fbfe5c1bf6792fd6e33475b6056bd",

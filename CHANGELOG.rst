@@ -33,7 +33,8 @@ v19.2.1 (Unreleased)
 
 Features:
 
--
+- Add ``Frame.copy_props_from()`` to copy the timestamps, color properties, metadata, and side data of another frame onto one that keeps its own data, format, and size; ``side_data=False`` leaves the side data out, by :gh-user:`WyattBlue`, closes :issue:`2659`.
+- Add ``Frame.side_data.remove()`` to remove the side data of a type from a frame, by :gh-user:`WyattBlue`.
 
 Performance:
 
