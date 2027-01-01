@@ -160,6 +160,95 @@ def test_opaque_shared_between_frames() -> None:
     assert ref() is None
 
 
+def _frame_with_motion_vectors() -> VideoFrame:
+    with av.open(fate_suite("h264/interlaced_crop.mp4")) as container:
+        stream = container.streams.video[0]
+        stream.cctx.options = {"flags2": "+export_mvs"}
+        for frame in container.decode(stream):
+            if frame.side_data.get("MOTION_VECTORS") is not None:
+                return frame
+    raise AssertionError("no frame with motion vectors")
+
+
+def test_copy_props_from() -> None:
+    source = _frame_with_motion_vectors()
+    source.opaque = "tag"
+    source.color_range = ColorRange.JPEG
+    source.colorspace = Colorspace.ITU709
+    vectors = bytes(source.side_data["MOTION_VECTORS"])
+
+    array = numpy.zeros((48, 64, 3), dtype=numpy.uint8)
+    frame = VideoFrame.from_ndarray(array, format="rgb24")
+    assert frame.pts is None and not len(frame.side_data)
+
+    # Twice: the side data is replaced, not added to.
+    for _ in range(2):
+        frame.copy_props_from(source)
+        assert (frame.pts, frame.dts) == (source.pts, source.dts)
+        assert frame.time_base == source.time_base
+        assert frame.duration == source.duration
+        assert frame.pict_type == source.pict_type
+        assert frame.key_frame == source.key_frame
+        assert frame.color_range == ColorRange.JPEG
+        assert frame.colorspace == Colorspace.ITU709
+        assert frame.opaque == "tag"
+        assert frame.metadata == source.metadata
+        assert len(frame.side_data) == len(source.side_data)
+        assert bytes(frame.side_data["MOTION_VECTORS"]) == vectors
+
+    # Its own data, format, and size are as they were.
+    assert (frame.width, frame.height, frame.format.name) == (64, 48, "rgb24")
+    assertNdarraysEqual(frame.to_ndarray(), array)
+
+    # Copying from itself changes nothing.
+    source.copy_props_from(source)
+    assert bytes(source.side_data["MOTION_VECTORS"]) == vectors
+
+
+def test_copy_props_from_without_side_data() -> None:
+    source = _frame_with_motion_vectors()
+    frame = VideoFrame(64, 48, "yuv420p")
+    frame.copy_props_from(source, side_data=False)
+    assert (frame.pts, frame.time_base) == (source.pts, source.time_base)
+    assert not len(frame.side_data)
+
+    # A frame keeps the side data it has.
+    plain = VideoFrame(64, 48, "yuv420p")
+    plain.pts = 7
+    held = source.side_data["MOTION_VECTORS"]
+    source.copy_props_from(plain, side_data=False)
+    assert source.pts == 7
+    assert len(source.side_data) == 1
+    assert bytes(source.side_data["MOTION_VECTORS"]) == bytes(held)
+
+    # With it, a frame that has none takes the other's away.
+    source.copy_props_from(plain)
+    assert not len(source.side_data)
+    assert len(bytes(held)) > 0  # the object keeps its own reference
+
+
+@pytest.mark.parametrize("by_name", [True, False])
+def test_side_data_remove(by_name: bool) -> None:
+    frame = _frame_with_motion_vectors()
+    side_data = frame.side_data
+    held = side_data["MOTION_VECTORS"]
+    vectors = bytes(held)
+
+    side_data.remove("MOTION_VECTORS" if by_name else held.type)
+    assert len(side_data) == 0 and len(frame.side_data) == 0
+    assert side_data.get("MOTION_VECTORS") is None
+    assert side_data.get(0) is None
+    assert bytes(held) == vectors  # the object keeps its own reference
+
+    for missing in ("MOTION_VECTORS", held.type, "nope"):
+        with pytest.raises(KeyError):
+            side_data.remove(missing)
+
+    # The frame can take side data again afterwards.
+    frame.copy_props_from(_frame_with_motion_vectors())
+    assert len(frame.side_data) == 1
+
+
 def test_interpolation() -> None:
     container = av.open(fate_png())
     for _ in container.decode(video=0):

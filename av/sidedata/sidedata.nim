@@ -163,4 +163,24 @@ proc get(self: `_ SideDataContainer`, key: PyObject, default: PyObject = nil): P
   except KeyError, IndexError:
     return default
 
+proc remove(self: `_ SideDataContainer`, key: PyObject) {.def.} =
+  ## Remove the side data of a :class:`Type`, or of its name, from the frame.
+  ##
+  ## Raises :exc:`KeyError` when the frame has none of it. A
+  ## :class:`SideData` taken before keeps its data.
+  ##
+  ## This is a wrapper around :ffmpeg:`av_frame_remove_side_data`.
+  let kind: PyObject = if isinstance(key, PyStr): Type[key] else: key
+  let entry: SideData = self.byType[kind]
+  lib.av_frame_remove_side_data(self.frame.raw, entry.raw.`type`)
+  discard self.byType.pop(kind)
+  var kept: PyListOf[SideData] = []
+  for data in self.byIndex:
+    if data.raw.`type` != entry.raw.`type`:
+      kept.append(data)
+  self.byIndex = kept
+
 type SideDataContainer {.pyclass, bases: [`_ SideDataContainer`, Mapping].} = ref object
+  ## The side data of a frame, as :attr:`Frame.side_data <av.frame.Frame.side_data>`
+  ## gives it: a mapping from :class:`Type` to :class:`SideData`. A name, an
+  ## integer index, or a slice are keys too.

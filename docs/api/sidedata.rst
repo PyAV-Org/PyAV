@@ -7,6 +7,9 @@ Side Data
     .. autoclass:: SideData
         :members:
 
+    .. autoclass:: SideDataContainer
+        :members: remove
+
 .. autoclass:: av.sidedata.sidedata.Type
 .. enumtable:: av.sidedata.sidedata.Type
 

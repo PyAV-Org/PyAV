@@ -1,3 +1,4 @@
+from fractions import Fraction
 from re import escape
 
 import numpy as np
@@ -38,6 +39,25 @@ def test_manual_constructor(
     assert frame.layout.name == layout
     assert [plane.buffer_size for plane in frame.planes] == sizes
     assert frame.samples == samples
+
+
+def test_copy_props_from() -> None:
+    source = AudioFrame(format="s16", layout="stereo", samples=1024)
+    source.sample_rate = 48000
+    source.pts = 2048
+    source.time_base = Fraction(1, 48000)
+    source.opaque = "tag"
+
+    frame = AudioFrame(format="fltp", layout="mono", samples=256)
+    frame.copy_props_from(source)
+    assert frame.pts == 2048
+    assert frame.time_base == Fraction(1, 48000)
+    assert (frame.sample_rate, frame.opaque) == (48000, "tag")
+    assert (frame.format.name, frame.layout.name, frame.samples) == (
+        "fltp",
+        "mono",
+        256,
+    )
 
 
 # With 8 planes, extended_data points at the frame's data[8] array, which is not
