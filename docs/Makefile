@@ -22,7 +22,7 @@ html: $(RENDERED)
 	sphinx-build -b html $(ALLSPHINXOPTS) $(BUILDDIR)/html
 
 test:
-	PYAV_SKIP_DOXYLINK=1 sphinx-build -b doctest $(ALLSPHINXOPTS) $(BUILDDIR)/doctest
+	sphinx-build -b doctest $(ALLSPHINXOPTS) $(BUILDDIR)/doctest
 
 open:
 	open _build/html/index.html
