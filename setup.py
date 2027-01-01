@@ -366,20 +366,26 @@ class build_bundle(build_ext):
         return [*(s for s in ext.export_symbols if s != init), init]
 
     def accepts(self, flags):
-        """Whether the compiler and the linker both take `flags`."""
+        """Whether the compiler and the linker both take `flags`, and the
+        library they make has the code in it.
+
+        lld links GCC's -flto objects without an error, but can't read
+        them, and leaves their functions out.
+        """
+        name = "pyav_flags_probe"
         with tempfile.TemporaryDirectory() as tmp:
-            source = os.path.join(tmp, "probe.c")
-            pathlib.Path(source).write_text("int probe(void) { return 0; }\n")
+            source = os.path.join(tmp, "check.c")
+            library = os.path.join(tmp, "check.so")
+            pathlib.Path(source).write_text(f"int {name}(void) {{ return 0; }}\n")
             try:
                 objects = self.compiler.compile(
                     [source], output_dir=tmp, extra_postargs=flags
                 )
-                self.compiler.link_shared_object(
-                    objects, os.path.join(tmp, "probe.so"), extra_postargs=flags
-                )
+                self.compiler.link_shared_object(objects, library, extra_postargs=flags)
             except (CompileError, LinkError):
                 return False
-        return True
+            # The library names the functions it exports.
+            return name.encode() in pathlib.Path(library).read_bytes()
 
     def release_flags(self):
         """The (compiler, linker) arguments for a release build.
