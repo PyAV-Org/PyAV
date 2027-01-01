@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import logging
 import json
 import os
@@ -28,6 +29,11 @@ def get_platform():
         return "unknown"
 
 
+def get_sha256(path):
+    with open(path, "rb") as fp:
+        return hashlib.file_digest(fp, "sha256").hexdigest()
+
+
 parser = argparse.ArgumentParser(description="Fetch and extract tarballs")
 parser.add_argument("destination_dir")
 parser.add_argument("--cache-dir", default="tarballs")
@@ -43,18 +49,39 @@ logging.info(f"Creating directory {args.destination_dir}")
 if not os.path.exists(args.destination_dir):
     os.makedirs(args.destination_dir)
 
-tarball_url = config["url"].replace("{platform}", get_platform())
+target = get_platform()
+tarball_url = config["url"].replace("{platform}", target)
+expected_sha256 = config["sha256"].get(target)
+if expected_sha256 is None:
+    raise SystemExit(f"{args.config_file} has no SHA-256 for {target}")
 
-# download tarball
+# Download the tarball. Its name is the same in every release, so a cached file
+# may come from another one.
 tarball_name = tarball_url.split("/")[-1]
 tarball_file = os.path.join(args.cache_dir, tarball_name)
-if not os.path.exists(tarball_file):
+if not os.path.exists(tarball_file) or get_sha256(tarball_file) != expected_sha256:
     logging.info(f"Downloading {tarball_url}")
     if not os.path.exists(args.cache_dir):
         os.mkdir(args.cache_dir)
     subprocess.check_call(
-        ["curl", "--location", "--output", tarball_file, "--silent", tarball_url]
+        [
+            "curl",
+            "--fail",
+            "--location",
+            "--output",
+            tarball_file,
+            "--show-error",
+            "--silent",
+            tarball_url,
+        ]
     )
+    actual_sha256 = get_sha256(tarball_file)
+    if actual_sha256 != expected_sha256:
+        raise SystemExit(
+            f"SHA-256 mismatch for {tarball_url}\n"
+            f"expected: {expected_sha256}\n"
+            f"actual:   {actual_sha256}"
+        )
 
 logging.info(f"Extracting {tarball_name}")
 subprocess.check_call(["tar", "-C", args.destination_dir, "-xf", tarball_file])

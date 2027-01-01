@@ -1,3 +1,19 @@
 {
-    "url": "https://github.com/PyAV-Org/pyav-ffmpeg/releases/download/8.1.3-1/ffmpeg-{platform}.tar.gz"
+    "url": "https://github.com/PyAV-Org/pyav-ffmpeg/releases/download/8.1.3-1/ffmpeg-{platform}.tar.gz",
+    "sha256": {
+        "macos-arm64": "ae66617bdfd4edbb50e0f90e1bc15dfe1acb60b7e95248479d7fe06a66cb9327",
+        "macos-x86_64": "8e9dc26081d0c1dd2627d0a6d38867562d27b6c3c6e819ad642f522c2c11f5c4",
+        "manylinux-aarch64": "42991215a1816a0f998b63474b6d785a772439cfffaa04195750dcc74a3529a1",
+        "manylinux-armv7l": "25594588f48afa1bb1036f516690e73ee5407d4cfbf2d0192e057603f4ef7ff5",
+        "manylinux-ppc64le": "aaceb2ba927c664dc05a59b57ca9d49abfbcffaaab4edef38172fcaa965dc6b9",
+        "manylinux-riscv64": "52c4ca30204fbc2d474aa4253d941fac8be490092945ec8ca97d9c0130c3f7b8",
+        "manylinux-x86_64": "4d59bd414a731e2876c0b4cc88f5435385904727d47b0b7da5c5530048423099",
+        "musllinux-aarch64": "6f1140c5d7cb7ae22d2952313c5d784bdfd4d15f3e6316b9a72703ca38827ab3",
+        "musllinux-armv7l": "4f8cf33667392df6af4a77562bf464526eaee05457ccfe2ff03b803767612388",
+        "musllinux-ppc64le": "63e2f478c554524978285464d6549511f7cacb8da0368db5362e0bb234b7bdda",
+        "musllinux-riscv64": "30499001ec9cbfa476b3f8428f47be60fad5be4824cd62982cb7b14143d17b5a",
+        "musllinux-x86_64": "8ebdf223fe73ddd94f69e78fcb63e29ec3f87c3a7cf0c1881bf7027cbacc0566",
+        "windows-aarch64": "28c8b4169ca1dc522abb9a25d56d7308c86a32e51f9eaec4213ae983e94db76c",
+        "windows-x86_64": "e35e85e109dc1ecca15860a6070d9be6eb366159e4d21833ea214b7f68aa30c1"
+    }
 }
