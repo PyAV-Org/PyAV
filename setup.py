@@ -407,10 +407,13 @@ class build_bundle(build_ext):
         # about a quarter of the file.
         link_args = ["-Wl,-x,-S" if sys.platform == "darwin" else "-Wl,--strip-all"]
         # Link-time optimization drops what one module leaves unused and
-        # shares code between them.
-        if self.accepts(["-flto"]):
-            compile_args.append("-flto")
-            link_args += ["-flto", *level]
+        # shares code between them. With "auto", GCC runs that step on every
+        # core; an older compiler only knows the plain flag.
+        for lto in ("-flto=auto", "-flto"):
+            if self.accepts([lto]):
+                compile_args.append(lto)
+                link_args += [lto, *level]
+                break
         return compile_args, link_args
 
     def build_extension(self, ext):
