@@ -456,7 +456,7 @@ proc set_chapters(self: Container, chapters: PyObject) {.def.} =
   var ch: ptr lib.AVChapter
   var entry: PyDict
   chArray = nil
-  if count != 0:
+  if count > 0:
     chArray = cast[AVChapterPtrPtr](lib.av_mallocz(csize_t(count * sizeof(ptr lib.AVChapter))))
     if chArray == nil:
       raise MemoryError("av_malloc failed for chapters")
