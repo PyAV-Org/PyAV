@@ -219,7 +219,7 @@ proc `=exit`(self: Capture, `type _`, value, traceback: PyObject) {.def.} =
   self.captures.pop()
 
 let log_context = cython.struct(`class _` = cython.pointer[lib.AVClass], name = ptr cchar)
-let item_name_func = cython.typedef("const char *(*item_name_func)(void *) noexcept nogil")
+type item_name_func = proc (p: pointer): ptr Const[cchar] {.cdecl, raises: [], nogil.}
 proc log_context_name(raw: pointer): ptr cchar {.nogil, raises: [].} =
   let obj: ptr log_context = cast[ptr log_context](raw)
   obj.name

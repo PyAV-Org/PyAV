@@ -7,7 +7,7 @@ from cpython/memoryview import PyMemoryView_FromMemory
 # type: ignore
 type Buf = ptr uint8
 type BufC = ptr Const[uint8]
-let seek_func_t = cython.typedef("int64_t (*seek_func_t)(void *opaque, int64_t offset, int whence) noexcept nogil")
+type seek_func_t = proc (opaque: pointer; offset: int64; whence: cint): int64 {.cdecl, raises: [], nogil.}
 # noGcClear: a held file's AVIOContext must outlive the container's
 # context, so the GC can't clear `heldNext` out from under it.
 type PyIOFile* {.final, noGcClear.} = ref object of RootObj
