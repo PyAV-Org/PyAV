@@ -1325,7 +1325,7 @@ proc `_ image_fill_pointers_numpy`(self: VideoFrame, buffer, width, height: PyOb
   if known and required > available:
     raise ValueError(&"the frame needs {required} bytes of the array's memory, which has {available}")
 
-  let py_buf = cast[PyObject](buffer)
+  let py_buf {.cursor.} = cast[PyObject](buffer)
   # The data is borrowed from the array, which may be read-only. (Read this,
   # which may raise, before taking the reference FFmpeg's buffer will own.)
   self.readonly = not buffer.flags.writeable

@@ -23,7 +23,7 @@ type VideoFormat* {.final.} = ref object of RootObj
 
 proc `=cinit`(self: VideoFormat, name: PyObject, width, height: PyObject = 0) =
   if name of VideoFormat:
-    let other = cast[VideoFormat](name)
+    let other {.cursor.} = cast[VideoFormat](name)
     self.setup(other.pix_fmt, pyOr(width, other.width), pyOr(height, other.height))
     return
   self.setup(get_pix_fmt(name), width, height)

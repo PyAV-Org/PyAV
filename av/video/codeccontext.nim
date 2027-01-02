@@ -130,8 +130,8 @@ method prepareFramesForEncode(self: VideoCodecContext, input: OrNone[Frame]): Py
 
 method setupDecodedFrame(self: VideoCodecContext, frame: Frame, packet: Packet) =
   CodecContext.setupDecodedFrame(self, frame, packet)
-  let vframe = cast[VideoFrame](frame)
-  let f = self.lastFormat
+  let vframe {.cursor.} = cast[VideoFrame](frame)
+  let f {.cursor.} = self.lastFormat
   if f == nil or f.pix_fmt != frame.raw.format or cint(f.width) != frame.raw.width or cint(f.height) != frame.raw.height:
     self.lastFormat = get_video_format(cast[lib.AVPixelFormat](frame.raw.format), frame.raw.width, frame.raw.height)
   vframe.format = self.lastFormat
