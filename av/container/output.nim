@@ -184,19 +184,16 @@ proc add_stream(self: OutputContainer, codec_name: PyObject, rate: PyObject = ni
   ##     the file header opens all stream codec contexts, after which structural
   ##     properties such as format, dimensions, layout, and rate cannot change.
   self.assertCanAddStream()
-  let codec_obj = Codec(codec_name, "w")
-  let codec = codec_obj.raw
-  # Assert that this format supports the requested codec.
+  let codecObj = Codec(codec_name, "w")
+  let codec = codecObj.raw
   if lib.avformat_query_codec(self.raw.oformat, codec.id, lib.FF_COMPLIANCE_NORMAL) == 0:
-    raise ValueError(&"{self.format.name!r} format does not support {codec_obj.name!r} codec")
+    raise ValueError(&"{self.format.name!r} format does not support '{codecObj.name}' codec")
 
-  var cTimeBase: lib.AVRational
-  var cFramerate: lib.AVRational
+  var cTimeBase, cFramerate: lib.AVRational
   let hasTimeBase = "time_base" in kwargs
   if hasTimeBase:
     to_avrational(kwargs.pop("time_base"), cTimeBase)
-  var cWidth: cint = 0
-  var cHeight: cint = 0
+  var cWidth, cHeight: cint = 0
   var cBitRate: int64 = 0
   var cBitRateTolerance: cint = 0
   var cSampleRate: cint = 48000
@@ -356,20 +353,14 @@ proc add_stream_from_template(self: OutputContainer, `template`: Stream, opaque:
     opaque = `template`.`type` != "video"
   if `template`.cctx == nil:
     return self.`_ add_stream_without_codec_from_template`(`template`, **kwargs)
-  var codec_obj: Codec
-  if opaque:
-    # Copy ctx from template.
-    codec_obj = `template`.cctx.codec
-  else:
-    # Construct new codec object.
-    codec_obj = Codec(`template`.cctx.codec.name, "w")
-  var codec: ptr Const[lib.AVCodec] = codec_obj.raw
-  # Assert that this format supports the requested codec.
-  if lib.avformat_query_codec(self.raw.oformat, codec.id, lib.FF_COMPLIANCE_NORMAL) == 0:
-    raise ValueError(&"{self.format.name!r} format does not support {codec_obj.name!r} codec")
+  let codecObj =
+    if opaque: `template`.cctx.codec
+    else: Codec(`template`.cctx.codec.canonical_name, "w")
 
-  # Set AVCodecContext values. The stream comes last, once nothing can
-  # raise: FFmpeg cannot remove one again.
+  var codec: ptr Const[lib.AVCodec] = codecObj.raw
+  if lib.avformat_query_codec(self.raw.oformat, codec.id, lib.FF_COMPLIANCE_NORMAL) == 0:
+    raise ValueError(&"{self.format.name!r} format does not support '{codecObj.name}' codec")
+
   var ctx: ptr lib.AVCodecContext = lib.avcodec_alloc_context3(codec)
   if ctx == nil:
     raise MemoryError("Could not allocate codec context")

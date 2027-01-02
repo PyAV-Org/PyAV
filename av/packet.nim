@@ -158,7 +158,7 @@ type Packet* {.final.} = ref object of Buffer
     ## AV_INPUT_BUFFER_PADDING_SIZE bytes FFmpeg's readers may read past
     ## its end; `refPadded` gives FFmpeg a padded copy.
 
-proc `=class_getitem`(cls: typedesc[Packet], item: PyObject): PyObject {.def, classmethod, binding.} =
+proc `=class_getitem`(cls: typedesc[Packet], item: PyObject): PyObject {.def, classmethod.} =
   # Packet is generic over its stream type in the stubs.
   GenericAlias(cls, item)
 
