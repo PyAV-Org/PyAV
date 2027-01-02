@@ -17,7 +17,7 @@ type AudioCodecContext* {.final.} = ref object of CodecContext
 method prepareFramesForEncode(self: AudioCodecContext, input_frame: OrNone[Frame]): PyListOf[OrNone[Frame]] =
   if input_frame != nil and not (input_frame of AudioFrame):
     raise TypeError("an audio codec context encodes only an AudioFrame")
-  let frame = cast[AudioFrame](input_frame)
+  let frame {.cursor.} = cast[AudioFrame](input_frame)
   let allowVarFrameSize: bool = (self.raw.codec.capabilities and lib.AV_CODEC_CAP_VARIABLE_FRAME_SIZE) != 0
   # Note that the resampler will simply return an input frame if there is
   # no resampling to be done. The control flow was just a little easier this way.
@@ -29,7 +29,7 @@ method prepareFramesForEncode(self: AudioCodecContext, input_frame: OrNone[Frame
 
 method setupDecodedFrame(self: AudioCodecContext, frame: Frame, packet: Packet) =
   CodecContext.setupDecodedFrame(self, frame, packet)
-  let aframe = cast[AudioFrame](frame)
+  let aframe {.cursor.} = cast[AudioFrame](frame)
   if self.lastLayout == nil or lib.av_channel_layout_compare(addr self.lastLayout.layout, addr frame.raw.ch_layout) != 0:
     self.lastLayout = get_audio_layout(frame.raw.ch_layout)
   if self.lastFormat == nil or self.lastFormat.sample_fmt != frame.raw.format:

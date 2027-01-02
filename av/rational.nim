@@ -197,7 +197,7 @@ proc `=reduce`(self: AVRational): PyTuple =
 
 proc `=eq`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
-    let o: AVRational = other
+    let o {.cursor.}: AVRational = other
     return self.num == o.num and self.den == o.den
   if self.den == 0:
     let cb = orderClass(other)
@@ -231,7 +231,7 @@ proc `=neg`(self: AVRational): AVRational =
 
 proc `=mul`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
-    let o: AVRational = other
+    let o {.cursor.}: AVRational = other
     from_avrational(lib.av_mul_q(self.q(), o.q()))
   else:
     toFraction(self.num, self.den).`=mul`(other)
@@ -241,7 +241,7 @@ proc `=rmul`(self: AVRational, other: PyObject): PyObject =
 
 proc `=truediv`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
-    let o: AVRational = other
+    let o {.cursor.}: AVRational = other
     if o.num == 0:
       raise ZeroDivisionError(&"{self} / {other}")
 
@@ -254,7 +254,7 @@ proc `=rtruediv`(self: AVRational, other: PyObject): PyObject =
 
 proc `=add`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
-    let o: AVRational = other
+    let o {.cursor.}: AVRational = other
     from_avrational(lib.av_add_q(self.q(), o.q()))
   else:
     toFraction(self.num, self.den).`=add`(other)
@@ -264,7 +264,7 @@ proc `=radd`(self: AVRational, other: PyObject): PyObject =
 
 proc `=sub`(self: AVRational, other: PyObject): PyObject =
   if builtins.type(other) is AVRational:
-    let o: AVRational = other
+    let o {.cursor.}: AVRational = other
     from_avrational(lib.av_sub_q(self.q(), o.q()))
   else:
     toFraction(self.num, self.den).`=sub`(other)
@@ -274,7 +274,7 @@ proc `=rsub`(self: AVRational, other: PyObject): PyObject =
 
 proc orderClass(v: PyObject): OrderClass =
   if builtins.type(v) is AVRational:
-    let o: AVRational = v
+    let o {.cursor.}: AVRational = v
     if o.den != 0: ocFinite
     elif o.num == 0: ocUndef
     elif o.num > 0: ocPosInf
